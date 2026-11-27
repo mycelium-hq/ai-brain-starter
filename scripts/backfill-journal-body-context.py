@@ -371,6 +371,49 @@ _BODY_TRACK_SECTION_RE = re.compile(
 )
 
 
+def _inject_body_frontmatter(text: str, body: dict[str, Any], recovery: dict[str, Any] | None,
+                              sleep_score: dict[str, Any] | None) -> str:
+    """Add/update body-metric frontmatter fields so Dataview can query them
+    directly (the prose Body track section alone isn't structured data).
+    Only sets a field when the source value is present; never touches any
+    other frontmatter key or the body. Idempotent: replaces its own prior
+    values on --force re-runs instead of duplicating lines."""
+    if not text.startswith("---\n"):
+        return text
+    end = text.find("\n---", 4)
+    if end < 0:
+        return text
+    head = text[4:end]
+    # One schema, the "health-mcp fields" block of daily-journal's SKILL.md, so an
+    # entry the journal wrote and one this backfill wrote answer the same query.
+    fields: dict[str, Any] = {}
+    hrv, rhr = body.get("hrv_ms"), body.get("rhr_bpm")
+    if hrv is not None:
+        fields["hrv"] = round(hrv, 1)
+    if rhr is not None:
+        fields["rhr"] = round(rhr)
+    asleep_min = body.get("sleep_asleep_min")
+    if asleep_min:
+        fields["sleep_h"] = round(asleep_min / 60, 1)
+    steps = body.get("steps_total")
+    if steps:
+        fields["steps"] = steps
+    workouts = body.get("workout_count")
+    if workouts:
+        fields["workouts"] = workouts
+    if recovery and recovery.get("score") is not None:
+        fields["recovery"] = recovery["score"]
+    if sleep_score and sleep_score.get("score") is not None:
+        fields["sleep_score"] = sleep_score["score"]
+    for k, v in fields.items():
+        line = f"{k}: {v}"
+        if re.search(rf"(?m)^{re.escape(k)}:.*$", head):
+            head = re.sub(rf"(?m)^{re.escape(k)}:.*$", line, head, count=1)
+        else:
+            head = head.rstrip("\n") + "\n" + line + "\n"
+    return text[:4] + head + text[end:]
+
+
 def _strip_existing_body_track(text: str) -> str:
     """Remove a previously-appended body-track section from a journal file.
 
@@ -483,6 +526,7 @@ def main() -> int:
             # in-place instead of appending duplicates.
             base_text = _strip_existing_body_track(text) if args.force else text
             new_text = base_text.rstrip() + section
+            new_text = _inject_body_frontmatter(new_text, data["body"], data["recovery"], data["sleep_score"])
             p.write_text(new_text, encoding="utf-8")
         backfilled += 1
         if backfilled % 25 == 0:
