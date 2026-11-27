@@ -120,6 +120,20 @@ whatsapp_filters:
 
 One calendar day is still one entry regardless of format (the skill resumes and updates the same file). If your `CLAUDE.md` states a filename rule, set this field to match it — `CLAUDE.md` is the tiebreaker if they ever disagree.
 
+## Vault additions
+
+Anything this vault adds to `/journal` goes in a `## Vault additions` section of this file, not in the skill: an extra pull at Step 0 (a script of your own), a frontmatter field your hub notes query, a section every entry should carry. The skill reads it at Step 0-pre and applies each item at the step it names, so editing `SKILL.md` is never needed and the skill keeps receiving updates. Additions add steps; they cannot switch off a privacy default. Example:
+
+```markdown
+## Vault additions
+
+- **Step 0, after the calendar pull** (when `data_sources.calendar_snapshot: on`): run
+  `python3 "Meta/scripts/calendar-snapshot.py" compare <date>` and put its output in a
+  `## Plan vs reality` section right after `## Today`.
+- **Frontmatter:** every entry also gets `hub:` set to its tier note
+  (`"[[Low Floors]]"`, `"[[Middle Floors]]"` or `"[[High Floors]]"`), matching `floor_level`.
+```
+
 ## How the skill installs this file
 
 If `Meta/journal-config.md` (or `⚙️ Meta/journal-config.md` for emoji-prefixed vaults) does not exist when `/journal` runs, the skill copies this template into your vault and asks once whether to opt in to any cross-platform sources. Your answer is recorded in the file. The skill never re-prompts after that — you stay in control of what gets pulled by editing the file directly.
