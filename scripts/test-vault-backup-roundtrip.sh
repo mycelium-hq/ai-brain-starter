@@ -302,6 +302,74 @@ for bad in "Nope" "*" "../x"; do
   fi
 done
 
+# ---- 9. file types left out: --exclude-ext, any depth, any letter case ----
+# Raw video is the usual reason a vault backup outgrows its destination, and it
+# sits in many folders, so a path list cannot keep up with it. The type is matched
+# on the file NAME: a folder or a note whose name only contains "mp4" stays.
+V_EXT="$ROOT/Brain_ext"; DEST_EXT="$ROOT/destExt"
+mkdir -p "$V_EXT/Reels/2026-01 take/Crudos" "$V_EXT/clips.mp4.d"
+printf '# CLAUDE.md\n'          > "$V_EXT/CLAUDE.md"
+printf 'EXCLUDED-video\n'       > "$V_EXT/Reels/2026-01 take/Crudos/a.mp4"
+printf 'EXCLUDED-video-upper\n' > "$V_EXT/Reels/2026-01 take/B.MP4"
+printf 'EXCLUDED-mov\n'         > "$V_EXT/c.Mov"
+printf 'kept review note\n'     > "$V_EXT/Reels/2026-01 take/review.md"
+printf 'kept, name has mp4\n'   > "$V_EXT/mp4 notes.md"
+printf 'kept, in a .mp4.d dir\n' > "$V_EXT/clips.mp4.d/keep.md"
+bash "$BACKUP" setup --vault "$V_EXT" --dest "$DEST_EXT" --schedule none \
+  --exclude-ext mp4 --exclude-ext ".MOV" >/dev/null 2>&1 \
+  && pass "setup --exclude-ext ran" || fail "setup --exclude-ext failed"
+sleep 1
+bash "$BACKUP" run --vault "$V_EXT" >/dev/null 2>&1   # the scheduled run: no flags
+n_ext=$(ls -1 "$DEST_EXT"/vault-backup-* 2>/dev/null | wc -l | tr -d ' ')
+[ "$n_ext" = "2" ] && pass "setup snapshot plus a flag-less run ($n_ext)" || fail "expected 2 snapshots, got $n_ext"
+for arc_ext in "$DEST_EXT"/vault-backup-*; do
+  l_ext="$(tar -tzf "$arc_ext" 2>/dev/null)"
+  if printf '%s\n' "$l_ext" | grep -qi '\.mp4$\|\.mov$'; then
+    fail "a video is in $(basename "$arc_ext")"
+  elif printf '%s\n' "$l_ext" | grep -q 'Reels/2026-01 take/review.md' \
+       && printf '%s\n' "$l_ext" | grep -q 'mp4 notes.md' \
+       && printf '%s\n' "$l_ext" | grep -q 'clips.mp4.d/keep.md'; then
+    pass "$(basename "$arc_ext"): .mp4/.MP4/.Mov out at every depth, notes beside them kept"
+  else
+    fail "a note that should be kept is missing from $(basename "$arc_ext")"
+  fi
+done
+bash "$BACKUP" status --vault "$V_EXT" 2>&1 | grep -q '\*\.mp4, \*\.mov' \
+  && pass "status lists the file types left out" || fail "status does not list the file types left out"
+
+# Negative controls: anything but letters and digits is refused before a snapshot,
+# so no entry can turn into a pattern that empties the archive.
+V_EXTBAD="$ROOT/BrainExtBad"; DEST_EXTBAD="$ROOT/destExtBad"
+mkdir -p "$V_EXTBAD"; printf '# CLAUDE.md\n' > "$V_EXTBAD/CLAUDE.md"
+for bad in "*" "m*" "" "mp4/../x" "a.b" "abcdefghijk"; do
+  rc=0; bash "$BACKUP" setup --vault "$V_EXTBAD" --dest "$DEST_EXTBAD" --schedule none --exclude-ext "$bad" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ] && [ -z "$(ls -1 "$DEST_EXTBAD"/vault-backup-* 2>/dev/null)" ]; then
+    pass "setup refuses --exclude-ext '$bad' (rc=$rc, no snapshot)"
+  else
+    fail "setup accepted --exclude-ext '$bad' (rc=$rc)"
+  fi
+done
+
+# ---- 10. a failed snapshot leaves no archive behind ----
+# One unreadable file makes tar exit non-zero after writing most of the archive.
+# That file used to stay in the destination under a snapshot's name and, since
+# rotate() runs only after a success, one more piled up on every failing night.
+V_FAIL="$ROOT/BrainFail"; DEST_FAIL="$ROOT/destFail"
+mkdir -p "$V_FAIL"; printf '# CLAUDE.md\n' > "$V_FAIL/CLAUDE.md"
+printf 'unreadable\n' > "$V_FAIL/locked.md"; chmod 000 "$V_FAIL/locked.md"
+if [ -r "$V_FAIL/locked.md" ]; then
+  echo "SKIP  failed-snapshot cleanup (running as a user who can read mode-000 files)"
+else
+  rc=0; bash "$BACKUP" setup --vault "$V_FAIL" --dest "$DEST_FAIL" --schedule none >/dev/null 2>&1 || rc=$?
+  left_fail="$(ls -1 "$DEST_FAIL"/vault-backup-* 2>/dev/null)"
+  if [ "$rc" -ne 0 ] && [ -z "$left_fail" ]; then
+    pass "a failed snapshot exits non-zero and leaves no archive (rc=$rc)"
+  else
+    fail "failed snapshot: rc=$rc, left behind: ${left_fail:-nothing}"
+  fi
+fi
+chmod 600 "$V_FAIL/locked.md" 2>/dev/null
+
 echo
 if [ "$fails" -gt 0 ]; then echo "FAILED: $fails"; exit 1; fi
 echo "ALL TESTS PASSED"

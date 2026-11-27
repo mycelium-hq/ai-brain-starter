@@ -32,7 +32,7 @@
 #
 # Usage:
 #   bash vault-backup.sh setup  [--vault PATH] [--dest DIR] [--encrypt] [--keep N] [--schedule daily|none]
-#                               [--exclude PATH]...
+#                               [--exclude PATH]... [--exclude-ext EXT]...
 #   bash vault-backup.sh run    [--vault PATH]
 #   bash vault-backup.sh verify [--vault PATH]
 #   bash vault-backup.sh status [--vault PATH]
@@ -42,6 +42,11 @@
 # for several). PATH is relative to the vault root, no wildcards. It is saved in
 # the config as "excludes", which is what the daily run reads, so it keeps holding
 # after setup. Passing --exclude to setup replaces the saved list.
+#
+# --exclude-ext keeps every file of one type out of every archive, wherever it sits
+# in the vault ("mp4", "mov": raw video that would otherwise dwarf the notes). EXT
+# is letters and digits only, matched case-insensitively ("mov" also drops .MOV).
+# Saved as "exclude_exts"; passing it to setup replaces that list too.
 #
 # Config:  ~/.claude/.vault-backup.conf  (JSON, keyed by resolved vault path)
 # Marker:  ~/.claude/.vault-backup-last  (ISO8601 of the last successful run)
@@ -135,28 +140,30 @@ PY
 # (a huge media folder, a copy of something that is already backed up elsewhere).
 # Stored as a JSON list under the vault's entry, so the scheduled `run` honours it
 # with no flag.
-conf_get_excludes() { # <vault-key> -> one saved path per line (nothing when unset)
-  python3 - "$CONF" "$1" <<'PY'
+# The same helpers hold "exclude_exts" (file types, see --exclude-ext) when that
+# field is named: conf_get_excludes <vault-key> exclude_exts.
+conf_get_excludes() { # <vault-key> [field] -> one saved entry per line (nothing when unset)
+  python3 - "$CONF" "$1" "${2:-excludes}" <<'PY'
 import json, sys
 try:
     d = json.load(open(sys.argv[1]))
 except Exception:
     raise SystemExit(0)
-for p in ((d.get("vaults") or {}).get(sys.argv[2]) or {}).get("excludes") or []:
+for p in ((d.get("vaults") or {}).get(sys.argv[2]) or {}).get(sys.argv[3]) or []:
     print(p)
 PY
 }
 
-conf_set_excludes() { # <vault-key> <path>...  (replaces the saved list)
-  local key="$1"; shift
-  python3 - "$CONF" "$key" "$@" <<'PY'
+conf_set_excludes() { # <vault-key> <field> <entry>...  (replaces the saved list)
+  local key="$1" field="$2"; shift 2
+  python3 - "$CONF" "$key" "$field" "$@" <<'PY'
 import json, os, sys
-conf_path, key = sys.argv[1], sys.argv[2]
+conf_path, key, field = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
     d = json.load(open(conf_path))
 except Exception:
     d = {}
-d.setdefault("vaults", {}).setdefault(key, {})["excludes"] = sys.argv[3:]
+d.setdefault("vaults", {}).setdefault(key, {})[field] = sys.argv[4:]
 os.makedirs(os.path.dirname(conf_path), exist_ok=True)
 tmp = conf_path + ".tmp"
 json.dump(d, open(tmp, "w"), indent=2)
@@ -180,6 +187,31 @@ normalize_exclude() { # <entry> <vault> -> relative path on stdout
     *[*?[\\]*) echo "wildcards and backslashes are not supported in an exclude: '$1'" >&2; return 1;;
   esac
   printf '%s' "$rel"
+}
+
+# A file type to leave out ("mp4", ".MOV", "*.m4v"). Prints it normalised to the bare
+# lowercase extension. Letters and digits only, 1-10 of them: the tar pattern is BUILT
+# from it (exclude_ext_pattern), never taken from the user, so no entry can grow into
+# a "*" that empties the archive. Returns 1, reason on stderr, for anything else.
+normalize_exclude_ext() { # <entry> -> bare lowercase extension on stdout
+  local ext="$1"
+  case "$ext" in '*.'*) ext="${ext#\*.}";; .*) ext="${ext#.}";; esac
+  case "$ext" in
+    ''|*[!A-Za-z0-9]*) echo "a file type is letters and digits only, like 'mp4': '$1'" >&2; return 1;;
+  esac
+  [ "${#ext}" -le 10 ] || { echo "a file type is at most 10 characters: '$1'" >&2; return 1; }
+  printf '%s' "$ext" | tr '[:upper:]' '[:lower:]'
+}
+
+# "mp4" -> "*.[mM][pP]4": case-insensitive on both GNU tar and bsdtar, which share no
+# ignore-case flag for --exclude. Bracket classes work in both.
+exclude_ext_pattern() { # <bare lowercase ext> -> tar --exclude pattern
+  local ext="$1" out="*." c u i
+  for ((i = 0; i < ${#ext}; i++)); do
+    c="${ext:i:1}"; u="$(printf '%s' "$c" | tr '[:lower:]' '[:upper:]')"
+    if [ "$c" = "$u" ]; then out="$out$c"; else out="$out[$c$u]"; fi
+  done
+  printf '%s' "$out"
 }
 
 realpath_py() { python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
@@ -266,6 +298,15 @@ make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -
     excl+=("--exclude=$anchor./$rel")
   done < <(conf_get_excludes "$vault")
 
+  # File types left out (exclude_exts): a pattern on the file NAME, so it holds at
+  # any depth, which is the point ("every .mp4", not "the .mp4s in one folder").
+  while IFS= read -r e; do
+    [ -n "$e" ] || continue
+    rel="$(normalize_exclude_ext "$e")" \
+      || { warn "ignoring the exclude_exts entry '$e' (reason above)" >&2; continue; }
+    excl+=("--exclude=$(exclude_ext_pattern "$rel")")
+  done < <(conf_get_excludes "$vault" exclude_exts)
+
   # FOREIGN CHECKOUTS NESTED IN THE VAULT — excluded by PROPERTY, not by name.
   #
   # `EXCLUDES` above is a denylist against an open set: it names
@@ -310,12 +351,14 @@ make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -
         | gpg --batch --yes --pinentry-mode loopback --passphrase "$pass" \
               -c --cipher-algo AES256 -o "$out" 2>"$errf" \
         && { rm -f "$errf"; echo "$out"; return 0; }
+      rm -f "$out"  # never leave a partial archive behind (see the plain branch)
       die "gpg encryption failed: $(err_tail)"
     elif command -v openssl >/dev/null 2>&1; then
       local out="$outbase.tar.gz.enc"
       tar -cz "${excl[@]}" -C "$vault" . 2>/dev/null \
         | openssl enc -aes-256-cbc -pbkdf2 -salt -pass "pass:$pass" -out "$out" 2>"$errf" \
         && { rm -f "$errf"; echo "$out"; return 0; }
+      rm -f "$out"
       die "openssl encryption failed: $(err_tail)"
     else
       rm -f "$errf"; die "--encrypt needs gpg or openssl; neither found"
@@ -323,6 +366,10 @@ make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -
   else
     local out="$outbase.tar.gz"
     tar -czf "$out" "${excl[@]}" -C "$vault" . 2>"$errf" && { rm -f "$errf"; echo "$out"; return 0; }
+    # A failed tar (one unreadable file is enough) still leaves a file named like a
+    # snapshot. Nothing ever rotates it, because rotate() only runs after a success,
+    # so each failing night added one more until the destination filled up.
+    rm -f "$out"
     die "tar failed: $(err_tail)"
   fi
 }
@@ -422,7 +469,7 @@ human_size() { # <file>
 # ============================ subcommands ============================
 
 cmd_setup() {
-  local vault="" dest="" encrypt=0 keep=7 schedule="daily" ex_given=()
+  local vault="" dest="" encrypt=0 keep=7 schedule="daily" ex_given=() ext_given=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --vault) vault="$2"; shift 2;;
@@ -432,6 +479,7 @@ cmd_setup() {
               valid_keep "$keep" || die "--keep needs a whole number of at least 1 (got '$keep')";;
       --schedule) schedule="$2"; shift 2;;
       --exclude) ex_given+=("$2"); shift 2;;
+      --exclude-ext) ext_given+=("$2"); shift 2;;
       *) die "unknown setup arg: $1";;
     esac
   done
@@ -446,6 +494,11 @@ cmd_setup() {
     rel="$(normalize_exclude "$ex" "$vault")" || die "unusable --exclude '$ex'"
     [ -e "$vault/$rel" ] || die "--exclude '$ex' is not in the vault (looked for $vault/$rel). Check the spelling."
     ex_set+=("$rel")
+  done
+  local ext_set=()
+  for ex in ${ext_given[@]+"${ext_given[@]}"}; do
+    rel="$(normalize_exclude_ext "$ex")" || die "unusable --exclude-ext '$ex'"
+    ext_set+=("$rel")
   done
 
   # Destination — prompt if not given.
@@ -504,8 +557,12 @@ cmd_setup() {
     "dest=$dest" "archive_stem=$ARCHIVE_STEM" "encrypt=$([ "$encrypt" = 1 ] && echo true || echo false)" \
     "keep=$keep" "keychain_account=$slug" "store_kind=$store_kind"
   if [ "${#ex_set[@]}" -gt 0 ]; then
-    conf_set_excludes "$vault" "${ex_set[@]}"
+    conf_set_excludes "$vault" excludes "${ex_set[@]}"
     ok "Left out of every snapshot: ${ex_set[*]}"
+  fi
+  if [ "${#ext_set[@]}" -gt 0 ]; then
+    conf_set_excludes "$vault" exclude_exts "${ext_set[@]}"
+    ok "File types left out of every snapshot: ${ext_set[*]}"
   fi
   ok "Saved config -> $CONF"
 
@@ -661,6 +718,8 @@ cmd_status() {
     # What a snapshot does NOT contain is as much a part of the posture as where it goes.
     local left; left="$(conf_get_excludes "$vault" | paste -sd '|' - | sed 's/|/, /g')"
     [ -z "$left" ] || say "${B}Left out:${N}     $left"
+    local left_ext; left_ext="$(conf_get_excludes "$vault" exclude_exts | sed 's/^/*./' | paste -sd '|' - | sed 's/|/, /g')"
+    [ -z "$left_ext" ] || say "${B}File types:${N}   $left_ext left out"
     # Where the passphrase lives is part of the security posture, not a setup
     # detail. "Encrypted: true" on its own reads as safe even when the key fell
     # back to a file on the same disk as the backup. The setup-time warning is a
