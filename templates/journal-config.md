@@ -120,9 +120,11 @@ whatsapp_filters:
 
 One calendar day is still one entry regardless of format (the skill resumes and updates the same file). If your `CLAUDE.md` states a filename rule, set this field to match it — `CLAUDE.md` is the tiebreaker if they ever disagree.
 
-## Vault additions
+## About vault additions
 
-Anything this vault adds to `/journal` goes in a `## Vault additions` section of this file, not in the skill: an extra pull at Step 0 (a script of your own), a frontmatter field your hub notes query, a section every entry should carry. The skill reads it at Step 0-pre and applies each item at the step it names, so editing `SKILL.md` is never needed and the skill keeps receiving updates. Additions add steps; they cannot switch off a privacy default. Example:
+Anything this vault adds to `/journal` goes in a `## Vault additions` section of this file, not in the skill: an extra pull at Step 0 (a script of your own), a frontmatter field your hub notes query, a section every entry should carry. The skill reads it at Step 0-pre and applies each item at the step it names, so editing `SKILL.md` is never needed and the skill keeps receiving updates. Additions add steps; they cannot switch off a privacy default.
+
+This template ships without one, so a new vault applies nothing. To add one, put the heading at the end of this file, outside a code block. The first time `/journal` sees the section, and again after every edit to it, it shows you the text and applies it only after you say yes; your approval is kept outside the vault, in `~/.claude/state/`. A script an addition runs has to be a file inside this vault. Example:
 
 ```markdown
 ## Vault additions
