@@ -40,8 +40,15 @@ from pathlib import Path
 from typing import Any
 
 
+# The service ships in this repo (services/health-mcp), and that copy is the one a
+# normal install runs. It goes first: ~/.claude/health-mcp is often only a data
+# folder (the DB, a token helper), and the ~/dev path is one maintainer's layout.
+_BUNDLED_HEALTH_MCP = Path(__file__).resolve().parent.parent / "services" / "health-mcp"
+
+
 def _find_health_mcp() -> Path | None:
     candidates = [
+        _BUNDLED_HEALTH_MCP,
         Path.home() / ".claude" / "health-mcp",
         Path.home() / "dev" / "ai-brain-starter" / "services" / "health-mcp",
     ]
@@ -121,6 +128,13 @@ def _find_journals(vault_root: Path, start: date, end: date) -> list[Path]:
             if _BACKFILL_MARKER in p.name:
                 continue
             meta = _parse_entry_meta(p)
+            # Daily entries only: a weekly/monthly insight or a hub note in the same
+            # folder carries a date too, but it spans many days, so a one-day body
+            # track appended to it is wrong. A note with no type: stays eligible.
+            fm = _FRONTMATTER_RE.match(meta.get("_full_text", ""))
+            ntype = re.search(r"(?m)^type:[ \t]*[\"']?([^\"'\s#]+)", fm.group(1)) if fm else None
+            if ntype and ntype.group(1) != "journal":
+                continue
             ed = meta.get("date")
             if ed and start <= ed <= end:
                 candidates.append(p)
@@ -310,25 +324,25 @@ def _collect_body(mods: dict[str, Any], target: date) -> dict[str, Any]:
     return {"body": body, "cycle_ctx": cycle_ctx, "recovery": recovery, "sleep_score": sleep_score, "lab_flags": lab_flags}
 
 
-def _resolve_minimax_helper() -> Path | None:
+def _resolve_minimax_helper(vault_root: Path | None) -> Path | None:
     """Look up the user's minimax helper via $MINIMAX_HELPER, or fall back to
-    a conventional location inside $VAULT_ROOT. Generic - never hardcoded to
-    any single user's vault path."""
+    a conventional location inside the vault this run is backfilling (the one
+    main() resolved, not a second read of $VAULT_ROOT, which can name another
+    vault). Generic - never hardcoded to any single user's vault path."""
     env = os.environ.get("MINIMAX_HELPER")
     if env and Path(env).is_file():
         return Path(env)
-    vroot = os.environ.get("VAULT_ROOT")
-    if vroot:
-        candidate = Path(vroot) / "scripts" / "minimax.sh"
+    if vault_root:
+        candidate = vault_root / "scripts" / "minimax.sh"
         if candidate.is_file():
             return candidate
-        meta_candidate = Path(vroot) / "Meta" / "scripts" / "minimax.sh"
+        meta_candidate = vault_root / "Meta" / "scripts" / "minimax.sh"
         if meta_candidate.is_file():
             return meta_candidate
     return None
 
 
-def _try_minimax_interpret(prompt: str) -> str | None:
+def _try_minimax_interpret(prompt: str, vault_root: Path | None = None) -> str | None:
     """Try to call the MiniMax helper if the user has one set up. Returns the
     interpretation string on success, None on failure.
 
@@ -338,11 +352,11 @@ def _try_minimax_interpret(prompt: str) -> str | None:
     reasoning + a 1-3 sentence interpretation. Verified 2026-05-11 on
     M2.7 (reasoning_tokens averaged ~80 per 1-3 sentence prompt).
     """
-    script = _resolve_minimax_helper()
+    script = _resolve_minimax_helper(vault_root)
     if not script:
         return None
     try:
-        proc = subprocess.run(["bash", str(script), prompt, "1500"], capture_output=True, text=True, timeout=30, check=False)
+        proc = subprocess.run(["bash", str(script), prompt, "1500"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False)
         out = proc.stdout.strip()
         if proc.returncode == 0 and out:
             return out[:600]
@@ -389,7 +403,7 @@ def main() -> int:
         start = date(today.year, 1, 1)
         end = today
 
-    vault_root_str = args.vault_root or os.environ.get("VAULT_ROOT")
+    vault_root_str = args.vault_root or os.environ.get("VAULT_ROOT")  # vault-root-ok: an explicit --vault-root always wins; the env var is only the fallback, and with neither set the run stops with an error instead of guessing a vault
     if not vault_root_str:
         print("ERROR: vault root not set. Pass --vault-root or export VAULT_ROOT.", file=sys.stderr)
         return 2
@@ -400,7 +414,7 @@ def main() -> int:
 
     health_mcp_dir = _find_health_mcp()
     if not health_mcp_dir:
-        print("ERROR: health-mcp install not found at ~/.claude/health-mcp/ or ~/dev/ai-brain-starter/services/health-mcp/. Run /health-setup first.", file=sys.stderr)
+        print(f"ERROR: health-mcp install not found at {_BUNDLED_HEALTH_MCP}/, ~/.claude/health-mcp/ or ~/dev/ai-brain-starter/services/health-mcp/. Run /health-setup first.", file=sys.stderr)
         return 2
 
     mods = _load_health_modules(health_mcp_dir)
@@ -451,7 +465,7 @@ def main() -> int:
                 f"Out-of-range labs: {[(l['marker'], l['status']) for l in data['lab_flags'][:3]]}. "
                 "Shape: pattern named, hypothesis, specific next-action if applicable. No fluff."
             )
-            mini = _try_minimax_interpret(prompt)
+            mini = _try_minimax_interpret(prompt, vault_root)
             if mini:
                 interpretation = mini
 
