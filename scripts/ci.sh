@@ -1581,6 +1581,7 @@ PY_DIRECT=(
   # nvidia-api-key, npm-access-token and backblaze-b2-app-key into notes.
   hooks/test_block_secret_in_note.py
   hooks/test_check_fabricated_verification.py
+  hooks/test_validate_calendar_timezone.py
   hooks/test_warn_chained_state_command.py
   hooks/test_footprint_aggregate_bloat.py
   hooks/test_footprint_disk_floor.py

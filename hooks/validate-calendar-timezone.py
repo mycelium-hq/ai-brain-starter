@@ -21,10 +21,12 @@ import os
 import re
 import sys
 
-TARGET_TOOLS = {
-    "mcp__google-workspace__cal_create_event",
-    "mcp__google-workspace__cal_update_event",
-}
+# The two calendar-writing tools of the kit's Google Workspace server. Claude Code
+# names an MCP tool mcp__<server>__<tool>, and <server> is whatever name the user
+# registered the server under: "google-workspace" from the installer, but a second
+# registration under another name ("gws" is common) is just as valid, and the
+# naive-time bug is the same there. Match the tool, whatever the server is called.
+TARGET_TOOL_RE = re.compile(r"^mcp__.+__cal_(?:create|update)_event$")
 
 # Matches ISO datetime ending with Z or ±HH:MM or ±HHMM
 TZ_SUFFIX_RE = re.compile(r"(Z|[+-]\d{2}:?\d{2})$")
@@ -43,7 +45,7 @@ def main() -> None:
         sys.exit(0)
 
     tool_name = payload.get("tool_name") or ""
-    if tool_name not in TARGET_TOOLS:
+    if not TARGET_TOOL_RE.match(tool_name):
         sys.exit(0)
 
     tool_input = payload.get("tool_input") or {}
