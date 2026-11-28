@@ -128,7 +128,6 @@ NO_TEST_BASELINE: Set[str] = {
     "route-suggest",
     # -- validators (assert a shape; a dead one passes everything) --
     "validate-subagent-return",
-    "validate-calendar-timezone",
     # -- session-stop / worktree surfacers --
     "warn-uncommitted-builds-on-stop",
     "surface-orphan-worktree-snapshots",
@@ -161,7 +160,12 @@ NO_TEST_BASELINE: Set[str] = {
 # 22 -> 20: `block-secret-in-note` and `validate-mcp-json` gained a test surface
 # (the same property test sends each a payload from its own scope and a control
 # that must still be denied), and the cap follows the list down again.
-NO_TEST_MAX = 20
+#
+# 20 -> 16: `validate-calendar-timezone` gained a test surface
+# (hooks/test_validate_calendar_timezone.py: it fires on a naive time under any
+# server name and stays silent on offsets, all-day dates and other tools), and
+# the cap follows the list down to its length; it had been left above it.
+NO_TEST_MAX = 16
 
 
 def is_test_surface(path: Path) -> bool:

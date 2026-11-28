@@ -132,6 +132,10 @@ def journal_context(con: "duckdb.DuckDBPyConnection", target: date) -> dict[str,
     """
     start = datetime.combine(target, datetime.min.time())
     end = start + timedelta(days=1)
+    # HRV and RHR come from the night's sleep, stamped at bedtime (often after midnight),
+    # so use the same "night that produced today" window as _sleep_for_date.
+    night_start = start - timedelta(hours=6)
+    night_end = start + timedelta(hours=12)
     row = con.execute(
         """
         SELECT
@@ -153,7 +157,7 @@ def journal_context(con: "duckdb.DuckDBPyConnection", target: date) -> dict[str,
             WHERE type = 'HKCategoryTypeIdentifierMindfulSession'
               AND start_date >= ? AND start_date < ?) AS mindful_min
         """,
-        [start, end] * 6,
+        [night_start, night_end] * 2 + [start, end] * 4,
     ).fetchone()
     from scores import _sleep_for_date
 

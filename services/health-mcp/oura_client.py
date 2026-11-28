@@ -154,7 +154,7 @@ def fetch_range(start: date, end: date) -> Iterator[dict[str, Any]]:
             }
 
         # Surface HRV + RHR from the sleep session as quantity records.
-        hrv_avg = s.get("hrv", {}).get("average") if isinstance(s.get("hrv"), dict) else s.get("average_hrv")
+        hrv_avg = s.get("average_hrv") or (s["hrv"].get("average") if isinstance(s.get("hrv"), dict) else None)
         if hrv_avg:
             yield {
                 "_kind": "record",
