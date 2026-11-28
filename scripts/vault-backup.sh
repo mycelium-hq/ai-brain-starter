@@ -209,7 +209,7 @@ exclude_ext_pattern() { # <bare lowercase ext> -> tar --exclude pattern
   local ext="$1" out="*." c u i
   for ((i = 0; i < ${#ext}; i++)); do
     c="${ext:i:1}"; u="$(printf '%s' "$c" | tr '[:lower:]' '[:upper:]')"
-    if [ "$c" = "$u" ]; then out="$out$c"; else out="$out[$c$u]"; fi
+    if [ "$c" = "$u" ]; then out="$out$c"; else out="${out}[$c$u]"; fi
   done
   printf '%s' "$out"
 }
