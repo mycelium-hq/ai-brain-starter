@@ -442,7 +442,7 @@ Every tool is installed and wired during setup. They work together, not in isola
 | `/monthly` | Deeper monthly trends with therapist and life coach observations |
 | `/graphify` | Build a knowledge graph from any set of files |
 | `/humanizer` | Strip AI patterns and rewrite in your voice — anchored to your actual writing corpus. `--diff` mode scores any draft 0–100 |
-| `/deconstruct` | First-principles analysis on any decision or strategy |
+| `/deconstruct` | Before a fix: is it a bug, what is the real cause, smallest fix. Also first-principles analysis on any decision |
 | `/patterns` | Extract recurring patterns from sessions into permanent captures |
 | `/meeting-todos` | Pull action items from meeting notes into your to-do list |
 | `/optimize-brain` | Deep vault optimization: CRM, graphs, dashboards, compression, wikilinks |

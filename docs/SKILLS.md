@@ -16,7 +16,7 @@ The everyday rituals — the surface you touch most.
 - **insights** — weekly and monthly journal insight reports: Floor trends, avoidance flags, wins, life-coach and therapist observations.
 - **sunday-review** — weekly meta-review that orchestrates the weekly insight, pattern scan, vault hygiene, backup restore drill, and decision retrospective in one flow.
 - **patterns** — the Instinct Engine. Scans recent sessions, journals, and decisions for recurring patterns and turns them into concrete captures.
-- **deconstruct** — first-principles analyst. Surfaces hidden assumptions, finds the foundational truths, rebuilds from scratch, names the high-leverage move.
+- **deconstruct** — problem mode before any fix (is it a bug at all, the real cause, seen before, smallest fix, how a person confirms it), plus first-principles analysis for decisions.
 
 ## Health and longevity
 

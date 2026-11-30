@@ -69,7 +69,7 @@ These rules ship to every user's vault CLAUDE.md via Phase 4 / `templates/genera
 - `skills/patterns/SKILL.md` — Instinct Engine for pattern extraction
 - `skills/graphify/SKILL.md` (+ scripts + RUNBOOK.md) — knowledge graph builder
 - `skills/insights/SKILL.md` — weekly/monthly journal insights
-- `skills/deconstruct/SKILL.md` — first-principles analysis
+- `skills/deconstruct/SKILL.md` — problem mode before fixes + first-principles analysis
 - `skills/daily-journal/SKILL.md` — daily journal interview
 - `skills/repurpose-talk/SKILL.md` — turn talks into content pieces
 - `skills/nano-banana/SKILL.md` — image generation via Gemini
