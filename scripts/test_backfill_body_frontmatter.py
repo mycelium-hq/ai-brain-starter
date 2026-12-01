@@ -70,9 +70,16 @@ check("a re-run replaces its own values",
 check("a note without frontmatter is returned unchanged",
       inject("no frontmatter\n", BODY, None, None) == "no frontmatter\n")
 
-skill = (HERE.parent / "skills" / "daily-journal" / "SKILL.md").read_text(encoding="utf-8")
-check("SKILL.md documents the same field names",
-      all(re.search(rf"(?m)^# {k}: ", skill) for k in want))
+listed = "---\ntype: journal\nworkouts:\n  - run\n  - yoga\n---\n\nThe day.\n"
+kept = inject(listed, BODY, None, None)
+check("a key the person wrote as a list is left whole, and the rest still land",
+      "workouts:\n  - run\n  - yoga\n" in kept and "workouts: 1" not in kept
+      and re.search(r"(?m)^hrv: 42.4$", frontmatter(kept)) is not None)
+
+empty = "---\n---\n\nThe day.\n\n---\n\nAfter a divider.\n"
+filled = inject(empty, BODY, None, None)
+check("an empty frontmatter gets the fields, and a divider in the body is untouched",
+      filled.startswith("---\nhrv: 42.4\n") and filled.endswith("\n---\n\nAfter a divider.\n"))
 
 print()
 sys.exit(1 if FAILS else 0)

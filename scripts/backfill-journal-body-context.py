@@ -380,10 +380,12 @@ def _inject_body_frontmatter(text: str, body: dict[str, Any], recovery: dict[str
     values on --force re-runs instead of duplicating lines."""
     if not text.startswith("---\n"):
         return text
-    end = text.find("\n---", 4)
+    # "---\n---" is an empty frontmatter: its closing line starts at 3, not
+    # at a "---" divider further down in the note body.
+    end = 3 if text.startswith("---\n---") else text.find("\n---", 4)
     if end < 0:
         return text
-    head = text[4:end]
+    head = text[4:end] if end > 3 else ""
     # One schema, the "health-mcp fields" block of daily-journal's SKILL.md, so an
     # entry the journal wrote and one this backfill wrote answer the same query.
     fields: dict[str, Any] = {}
@@ -408,9 +410,14 @@ def _inject_body_frontmatter(text: str, body: dict[str, Any], recovery: dict[str
     for k, v in fields.items():
         line = f"{k}: {v}"
         if re.search(rf"(?m)^{re.escape(k)}:.*$", head):
+            # A key the person wrote as a list or block (`workouts:` then
+            # `  - run`) is theirs: replacing only its first line would leave
+            # the items behind and break the frontmatter, so leave it alone.
+            if re.search(rf"(?m)^{re.escape(k)}:.*\n(?:[ \t]+\S|-[ \t])", head):
+                continue
             head = re.sub(rf"(?m)^{re.escape(k)}:.*$", line, head, count=1)
         else:
-            head = head.rstrip("\n") + "\n" + line + "\n"
+            head = (head.rstrip("\n") + "\n" if head.strip() else "") + line
     return text[:4] + head + text[end:]
 
 
