@@ -415,6 +415,11 @@ def _inject_body_frontmatter(text: str, body: dict[str, Any], recovery: dict[str
             # the items behind and break the frontmatter, so leave it alone.
             if re.search(rf"(?m)^{re.escape(k)}:.*\n(?:[ \t]+\S|-[ \t])", head):
                 continue
+            # Same for a value they typed (`workouts: [run, yoga]`, `steps: "lots"`):
+            # only an empty value or a number this backfill wrote is replaced.
+            cur = re.search(rf"(?m)^{re.escape(k)}:(.*)$", head).group(1).strip()
+            if cur and not re.fullmatch(r"-?\d+(?:\.\d+)?", cur):
+                continue
             head = re.sub(rf"(?m)^{re.escape(k)}:.*$", line, head, count=1)
         else:
             head = (head.rstrip("\n") + "\n" if head.strip() else "") + line

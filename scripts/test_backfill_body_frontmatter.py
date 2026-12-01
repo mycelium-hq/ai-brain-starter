@@ -76,6 +76,11 @@ check("a key the person wrote as a list is left whole, and the rest still land",
       "workouts:\n  - run\n  - yoga\n" in kept and "workouts: 1" not in kept
       and re.search(r"(?m)^hrv: 42.4$", frontmatter(kept)) is not None)
 
+typed = "---\nworkouts: [run, yoga]\nsteps: lots\n---\n\nThe day.\n"
+kept2 = frontmatter(inject(typed, BODY, None, None))
+check("a value the person typed is kept, never overwritten by a count",
+      "workouts: [run, yoga]" in kept2 and "steps: lots" in kept2)
+
 empty = "---\n---\n\nThe day.\n\n---\n\nAfter a divider.\n"
 filled = inject(empty, BODY, None, None)
 check("an empty frontmatter gets the fields, and a divider in the body is untouched",
