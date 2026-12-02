@@ -715,6 +715,17 @@ deep_work: X                # blocks completed today
 # rt_pulse: X               # Productivity Pulse 0-100
 # rt_productive_h: X.X
 # rt_distracting_h: X.X
+# health-mcp fields — ONLY include if health-context's health_journal_context call returned
+# data for today; omit any field that came back null rather than writing a fake zero. Always
+# these exact names: backfill-journal-body-context.py writes the same ones, so one Dataview
+# query reads every entry. Distinct from the self-reported gym/sleep_time/meditation fields above.
+# hrv: X.X                  # ms
+# rhr: X                    # bpm
+# recovery: X               # 0-100 score
+# sleep_h: X.X              # hours asleep (not bedtime: that is sleep_time above)
+# steps: X
+# workouts: X               # count
+# sleep_score: X            # 0-100, only if health-mcp returns a separate sleep score
 ---
 
 ## Today (auto-pulled per config — see ⚙️ Meta/journal-config.md)
