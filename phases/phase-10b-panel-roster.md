@@ -112,7 +112,7 @@ Append format:
 **Context:** [1 line — what came up in the entry that triggered the dissent/omission]
 **Panelists:** [names of selected voices]
 **Dissent:** [one line naming the panelist who disagreed and on what, taken from the panel]
-**Omission flagged:** [the entry's closing sentence on what was missed, if any]
+**Omission flagged:** [the omission as the panel named it, in the closing sentence or a panelist's paragraph, if any]
 **Entry:** [[{filename without .md}]]
 ```
 

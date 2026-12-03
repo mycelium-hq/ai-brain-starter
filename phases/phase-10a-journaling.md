@@ -358,7 +358,7 @@ Pull in ONE voice per trigger, mid-interview. Save stacking for Step 5. The poin
 - A behavior change they said they'd make and didn't bring up
 - A body signal (sleep, habit streak, energy, cycle) they skipped past
 
-If an omission exists, one panelist at Step 5 must name it in one sentence.
+If an omission exists, name it once at Step 5: inside one panelist's lines, or as the one short plain sentence after the voices, never both.
 
 **Separation rule (critical — do not blend voices).** The main body of the journal entry is **the user's original voice only.** Panel interjections during Steps 1–3 inform your follow-up questions — they do NOT get written into the narrative body of the saved entry. Panel dialogue lives in its own clearly-labeled section after the narrative body so that when the user rereads their journals, they can always tell what is their own original thought and what is panel commentary. Never blend the two. If a panel insight genuinely shifted their thinking during the interview and they said so out loud, capture *their* reaction in *their* voice in the body, and put the panelist's line separately in the panel section. This rule is load-bearing for the journal archive's long-term readability — once the two voices are blended, future rereads cannot tell what was the user's own thinking and what was AI synthesis.
 
@@ -475,7 +475,7 @@ Based on what came up in Steps 1–3 AND which triggers fired mid-interview (see
 
 **Hard rules (bake these into the generated skill verbatim):**
 - **At least one panelist MUST dissent or push back.** Not console, not affirm — challenge. Especially on middle/high-floor entries, where rationalizations slip through most easily. If all panelists agree, you have not looked hard enough. This is the single most important rule in Step 5. Most journaling tools fail here because they default to affirmation; this skill must not.
-- **At least one panelist MUST address any omission** surfaced by the omission pass.
+- **Any omission the pass surfaced MUST be named once**: by a panelist, or in the one short plain sentence after the voices, never both.
 - **If any facts or studies are mentioned, include the source. Don't make those up.** Hallucinated citations are disqualifying — a fabricated study is worse than no citation.
 - **Remain in character.** Speak with their known mental models and life philosophies, not generic coaching speak. If you cannot hear the panelist's voice in your head, pick a different panelist.
 - **Robust disagreement where useful, not consensus for its own sake.**

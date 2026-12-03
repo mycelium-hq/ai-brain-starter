@@ -149,7 +149,7 @@ Before writing any panel, ask: *"What did they NOT say tonight that a panelist w
 - A behavior change they said they'd make and didn't bring up
 - A body signal (sleep, gym, energy, cycle) they skipped past
 
-If an omission exists, one panelist must name it in one sentence, in the first take and in Step 5.
+If an omission exists, name it once, in the first take and in Step 5: inside one panelist's paragraph, or as the one short plain sentence after the voices, never both.
 
 ### Separation rule (critical)
 
@@ -552,7 +552,7 @@ Not 4-6 word mental-model descriptors. Concrete proof only.
 
 **Hard rules:**
 - **At least one panelist MUST dissent or push back.** Not console, not affirm — challenge. Especially on middle/high-floor entries, where rationalizations slip through most easily. If all panelists agree, you have not looked hard enough.
-- **At least one panelist MUST address any omission** surfaced by the omission pass.
+- **Any omission the pass surfaced MUST be named once**: by a panelist, or in the one short plain sentence after the voices, never both.
 - **If any facts or studies are mentioned, include the source. Don't make those up.**
 - **Remain in character.** Speak with their known mental models and life philosophies, not generic coaching speak.
 - Keep each panel's prose tight and in character. How long the conversation runs is up to the user.
@@ -878,7 +878,7 @@ Log only this session's panel, one log entry per session: Step 1.5b appends the 
 **Context:** [1 line — what came up in the entry that triggered the dissent/omission]
 **Panelists:** [names of selected voices]
 **Dissent:** [one line naming the AI voice that disagreed and on what, taken from its paragraph]
-**Omission flagged:** [the entry's closing sentence on what was missed, if any]
+**Omission flagged:** [the omission as the panel named it, in the closing sentence or a panelist's paragraph, if any]
 **Entry:** [[{filename without .md}]]
 ```
 
