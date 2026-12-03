@@ -297,7 +297,7 @@ Capture their answer. After saving the journal entry (Step 9), update the weekly
 
 **Save it the same way Step 7 saves** (Bash `cat` heredoc into the monthly subfolder, then verify the file exists — never fail silently). Pick the filename now from the initial content using Step 7's filename rule (honoring `filename_format` from the config). You may refine the filename later ONLY if the day's theme clearly shifts — rename in place, never create a second file.
 
-**Don't announce the save as a production.** A light "Got it — saved." is enough, then run Step 1.5b (first-take panel) and flow into Step 2. The floor under them is already there; they don't need to feel the mechanics.
+**Don't announce the save as a production.** A short, warm "Thank you for sharing that, saved." is enough (Spanish: "Gracias por compartirlo, guardado."; other languages: the same warmth in the entry's language), then run Step 1.5b (first-take panel) and flow into Step 2. The floor under them is already there; they don't need to feel the mechanics.
 
 **Every later save is an UPDATE to this file**, not a new write. On each update, regenerate the verbatim appendix to include all messages to date and keep the body, floor, and frontmatter current. (If Step 0.0 found an existing entry for today, the very first save this session is already an update to that file — resume and capture-first are the same write path.)
 
@@ -312,9 +312,9 @@ Right after the capture save, in the same reply, before any follow-up question:
 1. Run the omission pass on what you have so far.
 2. Pick **3 voices** with the Trigger → Voice routing table (full roster in Step 5), following "Which panel to use" in Step 5: never a name it leaves out, and a name they added comes first when it fits. Triggers that fired in their first message are the obvious picks.
 3. Use Step 5's format, shorter: one paragraph per panelist, **2–3 sentences**, bolded name + concrete-proof credential, optional `*[Pullback: ...]*`. **At least one dissents.** End with the `**Dissent:**` line, plus `**Omission flagged:**` when the pass found something.
-4. **Write it into the file**, replacing this session's placeholder line under `## Panel dialogue` (between the accountability line and the floor tag). The block opens with the session label on a resumed day, then a one-line note in the entry's language (English: `*First take. The full panel runs once the floor is named.*`).
+4. **Write it into the file**, replacing this session's placeholder line under `## Panel dialogue` (between the accountability line and the floor tag). On a resumed day the block opens with the session label. No note saying it is a first take and no line listing the panelists by name: each voice names itself in its paragraph.
 5. Append its Dissent and Omission lines to the Panel Feedback Log now (Step 9's format), so a session that ends here still logs them.
-6. **Put its full text in the reply's final message**, after all tool calls (Step 6): complete and exactly as written in the file, first-take note included. Follow it with Step 6's one-line invitation (it covers edits), then ask the Step 2 follow-ups, all in that same final message. Never wait for approval before writing the panel.
+6. **Put its full text in the reply's final message**, after all tool calls (Step 6): complete and exactly as written in the file. Follow it with Step 6's one-line invitation (it covers edits), then ask the Step 2 follow-ups, all in that same final message. Never wait for approval before writing the panel.
 
 **Resumed entry (Step 0.0):** append this session's block beneath the earlier ones, opening with its session label, and never edit an earlier block. A later Step 5 replaces only this session's first take. A decline or the crisis protocol follows the Panel-Always Rule for this session only.
 
@@ -535,13 +535,13 @@ The arc is the point: the elevators are the lesson, the floors are just where th
 
 ### Step 5: Full Advisory Panel (replaces the first take)
 
-**Timing: never defer the full panel past the reply that names the floor (Step 4); run it in that same reply.** It replaces this session's first take (drop the first-take note, keep the session label); earlier sessions' blocks stay exactly as they were. If the user corrects the floor, write the adjusted lines and show them in the final message (Step 6). If the session ends before Step 4, the first take stands. No full panel while the crisis protocol is active. After a decline this session, none unless the user asks for one.
+**Timing: never defer the full panel past the reply that names the floor (Step 4); run it in that same reply.** It replaces this session's first take (keep the session label); earlier sessions' blocks stay exactly as they were. If the user corrects the floor, write the adjusted lines and show them in the final message (Step 6). If the session ends before Step 4, the first take stands. No full panel while the crisis protocol is active. After a decline this session, none unless the user asks for one.
 
 Based on what came up in Steps 1–3 AND which triggers fired mid-interview, select the **3–5 most relevant advisors** from the full roster below (default to 3; go up to 5 only when multiple domains got triggered). Don't re-ask what they have already answered; use what's already on the table.
 
 **Format (strict, for the full panel and for every round):** Parallel single paragraphs, 3-5 sentences each. One panelist per paragraph, in their authentic voice, taking a position; the back-and-forth is between rounds, with the user. Weave in your own pullbacks (questions, callouts, pushback the panel missed) as `*[Pullback: ...]*` inline at the end of the relevant panelist's paragraph.
 
-**Rounds (whenever they engage the panel, before or after the full panel).** A round uses this format with 2–4 sentences per voice, no omission pass and no `**Panel:**` line. It answers what they just raised: the voices they addressed respond (or the best fit, if they addressed none), and at least one dissents. Write each round into this session's block under `## Panel dialogue`, after the first take or full panel and any earlier rounds, as `**Round N:** <a few words on what they raised>` (N counts from 1 within this session's block), then the paragraphs, then a `**Dissent:**` line. The full panel replaces only this session's first take; rounds stay.
+**Rounds (whenever they engage the panel, before or after the full panel).** A round uses this format with 2–4 sentences per voice and no omission pass. It answers what they just raised: the voices they addressed respond (or the best fit, if they addressed none), and at least one dissents. Write each round into this session's block under `## Panel dialogue`, after the first take or full panel and any earlier rounds, as `**Round N:** <a few words on what they raised>` (N counts from 1 within this session's block), then the paragraphs, then a `**Dissent:**` line. The full panel replaces only this session's first take; rounds stay.
 
 **Credential format:** Bolded name, then parentheses with concrete proof (metrics, titles, book titles, dollar amounts, follower counts). Examples:
 - `**Howard Marks** (co-founded Oaktree, $190B AUM, the memos)`
@@ -625,7 +625,7 @@ Applies to the Step 1.5b first take, the Step 5 full panel and every Step 5 roun
 
 **Write it into the file in the same turn**, without waiting for approval.
 
-**Then put the full panel in the turn's final message, after the last tool call:** the complete panel section exactly as written in the file — the `**Panel:**` line, every panelist's paragraph, the Dissent line, the Omission line. For a round, show that round in full (its `**Round N:**` line, every paragraph, its Dissent line), not the earlier ones again. Never a 1-line summary, and never only a note that the panel is in the entry. The Claude desktop app's Code tab folds text written between tool calls, so only the final message reliably reaches the user. The user must always see the synthetic voices that sit next to their own words; that part is non-negotiable.
+**Then put the full panel in the turn's final message, after the last tool call:** the complete panel section exactly as written in the file — every panelist's paragraph, the Dissent line, the Omission line. For a round, show that round in full (its `**Round N:**` line, every paragraph, its Dissent line), not the earlier ones again. Never a 1-line summary, and never only a note that the panel is in the entry. The Claude desktop app's Code tab folds text written between tool calls, so only the final message reliably reaches the user. The user must always see the synthetic voices that sit next to their own words; that part is non-negotiable.
 
 Right after the panel, say, for the full panel:
 
@@ -756,9 +756,7 @@ deep_work: X                # blocks completed today
 
 ## Panel dialogue
 
-[One block per session, oldest first; never edit an earlier block. On a resumed day each block after the first opens with `*Later session, HH:MM:*`; a first take then adds its first-take note. A declined or crisis session's block is its one-line note instead of a panel.]
-
-**Panel:** [Name] · [Name] · [Name]
+[One block per session, oldest first; never edit an earlier block. On a resumed day each block after the first opens with `*Later session, HH:MM:*`. A declined or crisis session's block is its one-line note instead of a panel.]
 
 **[Name]** ([concrete proof: titles, books, metrics — not a mental-model descriptor])
 [One paragraph in their voice, 3–5 sentences (2–3 for a first take), optionally ending with `*[Pullback: ...]*`.]
@@ -768,7 +766,7 @@ deep_work: X                # blocks completed today
 **Dissent:** [One line naming who pushed back and what they challenged]
 **Omission flagged:** [One line, only if the omission pass surfaced something — otherwise remove this line entirely]
 
-[Rounds, only if the user engaged the panel: they stay in this session's block, in order, each as below. A round has no Panel line.]
+[Rounds, only if the user engaged the panel: they stay in this session's block, in order, each as below.]
 
 **Round N:** [a few words on what they raised]
 [One paragraph per voice that answered, same shape (2–4 sentences).]
