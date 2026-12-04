@@ -149,7 +149,7 @@ Before writing any panel, ask: *"What did they NOT say tonight that a panelist w
 - A behavior change they said they'd make and didn't bring up
 - A body signal (sleep, gym, energy, cycle) they skipped past
 
-If an omission exists, one panelist must name it in one sentence, in the first take and in Step 5.
+If an omission exists, name it once, in the first take and in Step 5: inside one panelist's paragraph, or as the one short plain sentence after the voices, never both.
 
 ### Separation rule (critical)
 
@@ -311,9 +311,9 @@ Right after the capture save, in the same reply, before any follow-up question:
 
 1. Run the omission pass on what you have so far.
 2. Pick **3 voices** with the Trigger → Voice routing table (full roster in Step 5), following "Which panel to use" in Step 5: never a name it leaves out, and a name they added comes first when it fits. Triggers that fired in their first message are the obvious picks.
-3. Use Step 5's format, shorter: one paragraph per panelist, **2–3 sentences**, bolded name + concrete-proof credential, optional `*[Pullback: ...]*`. **At least one dissents.** End with the `**Dissent:**` line, plus `**Omission flagged:**` when the pass found something.
+3. Use Step 5's format, shorter: one paragraph per panelist, **2–3 sentences**, bolded name + concrete-proof credential, optional `*[Pullback: ...]*`. **At least one dissents.** The disagreement lives inside that voice's own paragraph: no separate Dissent or Omission line. If the omission pass found something they didn't mention that matters, add one short plain sentence after the voices, only when there is one.
 4. **Write it into the file**, replacing this session's placeholder line under `## Panel dialogue` (between the accountability line and the floor tag). On a resumed day the block opens with the session label. No note saying it is a first take and no line listing the panelists by name: each voice names itself in its paragraph.
-5. Append its Dissent and Omission lines to the Panel Feedback Log now (Step 9's format), so a session that ends here still logs them.
+5. Log its dissent (which AI voice disagreed, and on what) and any omission to the Panel Feedback Log now (Step 9's format), so a session that ends here still logs them.
 6. **Put its full text in the reply's final message**, after all tool calls (Step 6): complete and exactly as written in the file. Follow it with Step 6's one-line invitation (it covers edits), then ask the Step 2 follow-ups, all in that same final message. Never wait for approval before writing the panel.
 
 **Resumed entry (Step 0.0):** append this session's block beneath the earlier ones, opening with its session label, and never edit an earlier block. A later Step 5 replaces only this session's first take. A decline or the crisis protocol follows the Panel-Always Rule for this session only.
@@ -541,7 +541,7 @@ Based on what came up in Steps 1–3 AND which triggers fired mid-interview, sel
 
 **Format (strict, for the full panel and for every round):** Parallel single paragraphs, 3-5 sentences each. One panelist per paragraph, in their authentic voice, taking a position; the back-and-forth is between rounds, with the user. Weave in your own pullbacks (questions, callouts, pushback the panel missed) as `*[Pullback: ...]*` inline at the end of the relevant panelist's paragraph.
 
-**Rounds (whenever they engage the panel, before or after the full panel).** A round uses this format with 2–4 sentences per voice and no omission pass. It answers what they just raised: the voices they addressed respond (or the best fit, if they addressed none), and at least one dissents. Write each round into this session's block under `## Panel dialogue`, after the first take or full panel and any earlier rounds, as `**Round N:** <a few words on what they raised>` (N counts from 1 within this session's block), then the paragraphs, then a `**Dissent:**` line. The full panel replaces only this session's first take; rounds stay.
+**Rounds (whenever they engage the panel, before or after the full panel).** A round uses this format with 2–4 sentences per voice and no omission pass. It answers what they just raised: the voices they addressed respond (or the best fit, if they addressed none), and at least one dissents. Write each round into this session's block under `## Panel dialogue`, after the first take or full panel and any earlier rounds, as `**Round N:** <a few words on what they raised>` (N counts from 1 within this session's block), then the paragraphs (at least one disagrees inside its own paragraph; no separate Dissent line). The full panel replaces only this session's first take; rounds stay.
 
 **Credential format:** Bolded name, then parentheses with concrete proof (metrics, titles, book titles, dollar amounts, follower counts). Examples:
 - `**Howard Marks** (co-founded Oaktree, $190B AUM, the memos)`
@@ -552,7 +552,7 @@ Not 4-6 word mental-model descriptors. Concrete proof only.
 
 **Hard rules:**
 - **At least one panelist MUST dissent or push back.** Not console, not affirm — challenge. Especially on middle/high-floor entries, where rationalizations slip through most easily. If all panelists agree, you have not looked hard enough.
-- **At least one panelist MUST address any omission** surfaced by the omission pass.
+- **Any omission the pass surfaced MUST be named once**: by a panelist, or in the one short plain sentence after the voices, never both.
 - **If any facts or studies are mentioned, include the source. Don't make those up.**
 - **Remain in character.** Speak with their known mental models and life philosophies, not generic coaching speak.
 - Keep each panel's prose tight and in character. How long the conversation runs is up to the user.
@@ -625,7 +625,7 @@ Applies to the Step 1.5b first take, the Step 5 full panel and every Step 5 roun
 
 **Write it into the file in the same turn**, without waiting for approval.
 
-**Then put the full panel in the turn's final message, after the last tool call:** the complete panel section exactly as written in the file — every panelist's paragraph, the Dissent line, the Omission line. For a round, show that round in full (its `**Round N:**` line, every paragraph, its Dissent line), not the earlier ones again. Never a 1-line summary, and never only a note that the panel is in the entry. The Claude desktop app's Code tab folds text written between tool calls, so only the final message reliably reaches the user. The user must always see the synthetic voices that sit next to their own words; that part is non-negotiable.
+**Then put the full panel in the turn's final message, after the last tool call:** the complete panel section exactly as written in the file — every panelist's paragraph, and the short closing sentence on what was missed when there is one. For a round, show that round in full (its `**Round N:**` line, every paragraph), not the earlier ones again. Never a 1-line summary, and never only a note that the panel is in the entry. The Claude desktop app's Code tab folds text written between tool calls, so only the final message reliably reaches the user. The user must always see the synthetic voices that sit next to their own words; that part is non-negotiable.
 
 Right after the panel, say, for the full panel:
 
@@ -633,7 +633,7 @@ Right after the panel, say, for the full panel:
 
 For a first take, leave the floor out: "Panel's in the entry. Swap or cut a voice anytime." A round needs no invitation line.
 
-After writing the full panel or a round, update this session's Panel Feedback Log entry (or append one if none exists yet) with its Dissent (and Omission) lines right away (Step 9), so a session that ends here logs what was said, not only the first take.
+After writing the full panel or a round, update this session's Panel Feedback Log entry (or append one if none exists yet) with its dissent (and any omission) right away (Step 9), so a session that ends here logs what was said, not only the first take.
 
 Edits follow the same rule: write any changed or added panel text into the file, then show it in the final message. A cut voice can be written straight away; if it was the panel's only dissent, add a replacement dissent and show it in the final message. Do NOT wait for approval before writing: holding the write for a reply is how sessions ended with no panel saved.
 
@@ -763,14 +763,12 @@ deep_work: X                # blocks completed today
 
 [One paragraph per panelist, same shape: parallel positions (Step 5 format). At least one panelist dissents.]
 
-**Dissent:** [One line naming who pushed back and what they challenged]
-**Omission flagged:** [One line, only if the omission pass surfaced something — otherwise remove this line entirely]
+[Optional: one short plain sentence on something they didn't mention that matters, only when the omission pass found one. No Dissent or Omission label lines.]
 
 [Rounds, only if the user engaged the panel: they stay in this session's block, in order, each as below.]
 
 **Round N:** [a few words on what they raised]
 [One paragraph per voice that answered, same shape (2–4 sentences).]
-**Dissent:** [One line naming who pushed back and what they challenged]
 
 ---
 
@@ -870,7 +868,7 @@ Tell them the file name and floor. If relevant, connect it to a pattern from the
 - Gym count: "You're at [X]/4 this week. [Encouragement or push as appropriate.]"
 
 **Auto-log panel dissents and omissions:**
-Log only this session's panel, one log entry per session: Step 1.5b appends the first take's lines, the full panel updates that same entry in place right after it is written (Step 6), and each round adds its Dissent line to it as `**Round N dissent:**`. Whenever this session's panel changes after it was logged (a swap, an added or cut voice, a decline), update this session's log entry to match; if nothing was logged yet, append one only when there is a dissent or omission to log. If CLAUDE.md names no log path, use `Home/Panel Feedback Log.md` under the vault root (`🏠 Home/` in an emoji-folder vault), creating the folder and the file, with a one-line header saying it collects synthetic panel reactions, if they are missing. If this session's panel surfaced a dissent or an omission flag that is not logged yet, automatically append it to the Panel Feedback Log (check CLAUDE.md for the path, e.g. `🏠 Home/Panel Feedback Log.md`) under the synthetic panel reactions section. Use this format:
+Log only this session's panel, one log entry per session: Step 1.5b appends the first take's lines, the full panel updates that same entry in place right after it is written (Step 6), and each round adds its dissent to it as `**Round N dissent:**`. Whenever this session's panel changes after it was logged (a swap, an added or cut voice, a decline), update this session's log entry to match; if nothing was logged yet, append one only when there is a dissent or omission to log. If CLAUDE.md names no log path, use `Home/Panel Feedback Log.md` under the vault root (`🏠 Home/` in an emoji-folder vault), creating the folder and the file, with a one-line header saying it collects synthetic panel reactions, if they are missing. If this session's panel surfaced a dissent or an omission flag that is not logged yet, automatically append it to the Panel Feedback Log (check CLAUDE.md for the path, e.g. `🏠 Home/Panel Feedback Log.md`) under the synthetic panel reactions section. Use this format:
 
 ```markdown
 ### YYYY-MM-DD — Daily journal dissent / omission
@@ -879,8 +877,8 @@ Log only this session's panel, one log entry per session: Step 1.5b appends the 
 
 **Context:** [1 line — what came up in the entry that triggered the dissent/omission]
 **Panelists:** [names of selected voices]
-**Dissent:** [verbatim from the entry's Dissent line — attribute to the panelist who said it]
-**Omission flagged:** [verbatim from the entry's Omission line, if any]
+**Dissent:** [one line naming the AI voice that disagreed and on what, taken from its paragraph]
+**Omission flagged:** [the omission as the panel named it, in the closing sentence or a panelist's paragraph, if any]
 **Entry:** [[{filename without .md}]]
 ```
 

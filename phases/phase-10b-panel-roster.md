@@ -48,10 +48,9 @@ floor_level: [low/middle/high]
 
 ## Panel dialogue
 
-[Short staged exchange among the 3–5 selected panelists — actual dialogue, not parallel bullets. Panelists talk to each other and to the user. At least one dissent must be clearly visible. Keep the prose tight. If the user answers the panel, later rounds are added to this block as `**Round N:** <what they raised>`, each with its own `**Dissent:**` line.]
+[Short staged exchange among the 3–5 selected panelists — actual dialogue, not parallel bullets. Panelists talk to each other and to the user. At least one dissent must be clearly visible. Keep the prose tight. If the user answers the panel, later rounds are added to this block as `**Round N:** <what they raised>`, each with at least one voice disagreeing in its own lines.]
 
-**Dissent:** [One line naming who pushed back and what they challenged. Always present in a panel — this is not optional.]
-**Omission flagged:** [One line, only if the omission pass surfaced something — otherwise remove this line entirely]
+[Optional: one short plain sentence on something they didn't mention that matters, only when the omission pass found one. The dissent stays inside a panelist's own lines: no Dissent or Omission label lines.]
 
 ---
 
@@ -112,8 +111,8 @@ Append format:
 
 **Context:** [1 line — what came up in the entry that triggered the dissent/omission]
 **Panelists:** [names of selected voices]
-**Dissent:** [verbatim from the entry's Dissent line — attribute to the panelist who said it]
-**Omission flagged:** [verbatim from the entry's Omission line, if any]
+**Dissent:** [one line naming the panelist who disagreed and on what, taken from the panel]
+**Omission flagged:** [the omission as the panel named it, in the closing sentence or a panelist's paragraph, if any]
 **Entry:** [[{filename without .md}]]
 ```
 
