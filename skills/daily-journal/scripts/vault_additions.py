@@ -8,7 +8,7 @@ widens who can make /journal run code. The skill therefore applies a section
 only after the user has seen that exact text, and runs an addition's script
 only when the file sits inside the vault.
 
-The approved copy is kept outside the vault (~/.claude/state/), so someone
+The approved copy is kept outside the vault, in Claude's state folder in the home directory, so someone
 who can edit the vault cannot approve a change on the user's behalf.
 
 CLI:
