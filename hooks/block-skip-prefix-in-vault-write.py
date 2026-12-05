@@ -91,6 +91,37 @@ def _inline_bypass(command: str, var: str) -> bool:
     return False
 
 
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _single_write_bypass(cmd: str, var: str) -> bool:
+    """The inline prefix counts only when the WHOLE command is that one write
+    (tickets#152): one command on line 1, carrying the prefix, a redirect and
+    the life-record path, optionally feeding one heredoc, and nothing after the
+    heredoc's closing line. A token on another command, in a heredoc body or in
+    a comment is data, and one honest bypass never covers a second write.
+    """
+    lines = cmd.split("\n")
+    first = lines[0]
+    if re.search(r"&&|\|\||[;|&]", first):
+        return False
+    if not (_inline_bypass(first, var)
+            and any(m in first for m in BASH_REDIRECT_MARKERS)
+            and _matches_life_record(first)):
+        return False
+    rest = lines[1:]
+    hd = _HEREDOC_RE.search(first)
+    if hd:
+        delim = hd.group(2)
+        for i, line in enumerate(rest):
+            if line.strip() == delim:
+                rest = rest[i + 1:]
+                break
+        else:
+            return False                 # unterminated heredoc: not provably one write
+    return not any(line.strip() for line in rest)
+
+
 # --- scope -------------------------------------------------------------------
 # Emoji-free regexes so they match whether the path carries the vault's emoji
 # folder prefixes or not, and whether it is main-vault or worktree-prefixed.
@@ -226,13 +257,7 @@ def main() -> None:
 
     elif tool_name == "Bash":
         cmd = tool_input.get("command", "") or ""
-        # The prefix counts only on the FIRST command, and only when that
-        # command is itself the write (tickets#152): a token in a heredoc body,
-        # comment or unrelated `true` is not a bypass.
-        first = re.split(r"&&|\|\||[;\n|&]", cmd, 1)[0]
-        if (_inline_bypass(first, "SKIP_PREFIX_BYPASS")
-                and any(m in first for m in BASH_REDIRECT_MARKERS)
-                and _matches_life_record(first)):
+        if _single_write_bypass(cmd, "SKIP_PREFIX_BYPASS"):
             sys.exit(0)
         if not _matches_life_record(cmd) or _is_self_ref_exempt(cmd):
             sys.exit(0)

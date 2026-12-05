@@ -61,11 +61,15 @@ def main():
     write = f"cat > {j} <<EOF\n__SKIP\nEOF"
     check(sp(write) == 2, "skip: a __SKIP journal write blocks")
     check(sp(f"{v}=1 {write}") == 0, "skip: real prefix on the write bypasses")
+    check(sp(f"{v}=1 printf '__SKIP\\n' >> {j}") == 0, "skip: real prefix on a printf append bypasses")
     fakes = [f"{v}=1 true; {write}",
              f"{v}=1 echo a > /dev/null; {write}",
              f"{v}=1 echo a > /dev/null & {write}",
              f"{v}=1 echo a > /dev/null\n{write}",
-             f"cat <<EOF\n{v}=1 x\nEOF\n{write}"]
+             f"cat <<EOF\n{v}=1 x\nEOF\n{write}",
+             f"{v}=1 cat 'Journals/May 2026/a.md' > /dev/null; {write}",
+             f"{v}=1 echo 'Journals/May 2026/a.md' > /dev/null && {write}",
+             f"{v}=1 cat > 'Journals/May 2026/a.md' <<EOF\nok\nEOF\n{write}"]
     check(all(sp(c) == 2 for c in fakes), "skip: token on another command or in data does not bypass")
 
     subprocess.run(["rm", "-rf", tmp], capture_output=True)
