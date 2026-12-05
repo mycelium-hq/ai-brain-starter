@@ -174,12 +174,19 @@ class Index:
 
     def resolve(self, target: str) -> list[str]:
         t = target.strip().replace("\\", "/").lstrip("/")
+        if Path(t).suffix.lower() in NOTE_EXTS:
+            t = Path(t).with_suffix("").as_posix()  # [[Note.md]] names the same note as [[Note]]
         name = Path(t).name.lower()
         cands = self.by_name.get(name, [])
         if "/" not in t:
             return cands
         tl = t.lower()
-        return [c for c in cands if link_name(c).lower().endswith(tl) or c.lower().endswith(tl)]
+
+        def fits(full: str) -> bool:
+            full = full.lower()
+            return full == tl or full.endswith("/" + tl)
+
+        return [c for c in cands if fits(link_name(c)) or fits(c)]
 
 
 def _non_text_files(vault: Path) -> list[Path]:
@@ -268,6 +275,9 @@ def plan_moves(vault: Path, moves: list[tuple[str, str]], also_scan: list[Path])
         changes: list[tuple[str, str, str]] = []
         for m in WIKILINK.finditer(text):
             bang, target, heading, alias = m.groups()
+            esc = ""
+            if target.endswith("\\") and not heading and alias:
+                target, esc = target[:-1], "\\"  # [[Note\|alias]] inside a table
             if not target.strip():
                 continue
             hits = index.resolve(target)
@@ -275,7 +285,9 @@ def plan_moves(vault: Path, moves: list[tuple[str, str]], also_scan: list[Path])
             if not hit:
                 continue
             if len(hits) > 1:
-                referrers[hit[0]].append(f"{rel}: {m.group(0)} (ambiguous, left as is)")
+                referrers[hit[0]].append(f"{rel}: {m.group(0)} (could mean {len(hits)} notes)")
+                problems.append(f"{rel}: {m.group(0)} could mean {len(hits)} notes "
+                                f"({', '.join(sorted(hits))}); write it as a full path first")
                 continue
             src_rel = hit[0]
             referrers[src_rel].append(f"{rel}: {m.group(0)}")
@@ -286,10 +298,10 @@ def plan_moves(vault: Path, moves: list[tuple[str, str]], also_scan: list[Path])
                 new_target = new_name
             else:
                 new_target = link_name(dst_rel)
-            if target.strip().lower().endswith(".md"):
-                new_target += ".md"
+            if Path(target.strip()).suffix.lower() in NOTE_EXTS:
+                new_target += Path(target.strip()).suffix
             if new_target != target.strip():
-                changes.append((m.group(0), f"{bang}[[{new_target}{heading}{alias}]]", "wikilink"))
+                changes.append((m.group(0), f"{bang}[[{new_target}{heading}{esc}{alias}]]", "wikilink"))
         for m in MDLINK.finditer(text):
             pre, target, post = m.groups()
             res = _resolve_md(target, rel, vault)
@@ -308,11 +320,24 @@ def plan_moves(vault: Path, moves: list[tuple[str, str]], also_scan: list[Path])
         new_text = text
         for old, new, _why in changes:
             new_text = new_text.replace(old, new)
-        # Paths still written out after the links are rewritten are plain mentions
-        # (hooks, scripts, config, prose). Absolute form first, then vault-relative.
+        # Paths written out in hooks, scripts and config. Never in notes: a note's
+        # prose is the member's own words, and its links are handled above. A bare
+        # file name (no folder) is too ambiguous to rewrite, so it is only listed.
+        is_code = Path(rel).suffix.lower() not in NOTE_EXTS | {".txt", ".markdown"}
         for src_rel, dst_rel in move_map.items():
-            for form, new_form in ((str(vault / src_rel), str(vault / dst_rel)), (src_rel, dst_rel)):
-                pat = re.compile(r"(?<![\w./-])" + re.escape(form) + r"(?![\w.-])")
+            forms = [(str(vault / src_rel), str(vault / dst_rel))]
+            if "/" in src_rel:
+                forms.append((src_rel, dst_rel))
+                forms.append((src_rel.replace("/", "\\"), dst_rel.replace("/", "\\")))
+            elif is_code and re.search(r"(?<![\w./\\-])" + re.escape(src_rel) + r"(?![\w.-])", new_text):
+                referrers[src_rel].append(f"{rel}: bare name '{src_rel}' (not edited; check by hand)")
+            for form, new_form in forms:
+                if not is_code:
+                    pat = re.compile(r"(?<![\w./\\-])" + re.escape(form) + r"(?![\w.-])")
+                    if pat.search(new_text):
+                        referrers[src_rel].append(f"{rel}: path written in the text (not edited)")
+                    continue
+                pat = re.compile(r"(?<![\w./\\-])" + re.escape(form) + r"(?![\w.-])")
                 n = len(pat.findall(new_text))
                 if n:
                     referrers[src_rel].append(f"{rel}: path '{form}' x{n}")
@@ -369,23 +394,45 @@ def apply_moves(vault: Path, edits, move_map) -> Path:
         _copy(vault / rel, dest)
     (backup / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # 1. copy and verify every moved file before touching anything else
+    # 1. copy and verify every moved file before touching anything else.
+    # If any copy fails, the copies already made are removed: the vault is as before.
     staged: dict[str, Path] = {}
+    made: list[Path] = []
+    try:
+        _copy_all(vault, move_map, staged, made)
+    except BaseException:
+        for f in made:
+            if f.exists():
+                f.unlink()
+        raise
+    try:
+        _finish(vault, edits, move_map, staged)
+    except BaseException:
+        _say(f"\nSTOPPED part way. Every file as it was before is in {backup / 'files'}; "
+             "copy them back to restore, and check manifest.json for what moved.")
+        raise
+    return backup
+
+
+def _copy_all(vault: Path, move_map, staged: dict, made: list) -> None:
     for src_rel, dst_rel in move_map.items():
         src, dst = vault / src_rel, vault / dst_rel
         if src_rel.lower() == dst_rel.lower():
             tmp = src.with_name(src.name + ".safe-move-tmp")
             _copy(src, tmp)
+            made.append(tmp)
             if _sha256(tmp) != _sha256(src):
                 raise SystemExit(f"copy of '{src_rel}' did not verify; nothing removed")
             staged[src_rel] = tmp
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
         _copy(src, dst)
+        made.append(dst)
         if _sha256(dst) != _sha256(src):
-            dst.unlink()
             raise SystemExit(f"copy of '{src_rel}' did not verify; nothing removed")
 
+
+def _finish(vault: Path, edits, move_map, staged: dict) -> None:
     # 2. remove originals (case-only renames finish here via their temp copy)
     for src_rel, dst_rel in move_map.items():
         src = vault / src_rel
@@ -404,7 +451,6 @@ def apply_moves(vault: Path, edits, move_map) -> Path:
         with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(after)
         os.replace(tmp, path)
-    return backup
 
 
 def parse_moves(args, vault: Path) -> list[tuple[str, str]]:
@@ -418,8 +464,8 @@ def parse_moves(args, vault: Path) -> list[tuple[str, str]]:
         if b.endswith("/"):
             b += Path(a).name
         for p in (a, b):
-            if ".." in Path(p).parts:
-                raise SystemExit(f"'{p}' leaves the vault")
+            if ".." in Path(p).parts or re.match(r"^[A-Za-z]:", p) or p.startswith("~"):
+                raise SystemExit(f"'{p}' leaves the vault; give a path inside it")
         clean.append((a, b))
     return clean
 
@@ -431,6 +477,8 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--vault", required=True)
         p.add_argument("--also-scan", action="append", default=[])
+        p.add_argument("--allow-unread", action="store_true",
+                       help="go ahead even if some files could not be read")
         if name == "archive":
             p.add_argument("paths", nargs="+")
             p.add_argument("--allow-linked", action="store_true",
@@ -470,6 +518,10 @@ def main(argv: list[str] | None = None) -> int:
                 problems.append(f"'{src}' is still linked from {len(refs)} place(s); "
                                 "relink or keep it, or pass --allow-linked")
     print_plan(problems, edits, referrers, outside, move_map, unreadable)
+    if unreadable and not getattr(args, "allow_unread", False):
+        problems.append(f"{len(unreadable)} file(s) could not be read, so links in them were not "
+                        "checked (often cloud files not downloaded yet: download them, or pass "
+                        "--allow-unread)")
     if problems:
         return 1
     if args.cmd == "plan" or not args.apply:

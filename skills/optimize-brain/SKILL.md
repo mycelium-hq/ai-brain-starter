@@ -62,13 +62,13 @@ python3 "{SKILL_DIR}/../../scripts/safe-move.py" archive --vault "[VAULT_PATH]" 
 On Windows use `python` instead of `python3`. Many moves at once: put `[["from", "to"], ...]` in a JSON file and pass `--moves-file plan.json`. A destination ending in `/` keeps the file's name.
 
 What it does, so you can explain it in one line:
-1. **Lists what links to each file first**: wikilinks (`[[Note]]`, `[[folder/Note|alias]]`, `![[embed]]`), markdown links, and the file's path written in hooks, scripts and config. `--also-scan ~/.claude` also lists paths in their Claude settings and hooks outside the vault (listed, not edited: show them and update by hand with their OK).
+1. **Lists what links to each file first**: wikilinks (`[[Note]]`, `[[Note.md]]`, `[[folder/Note|alias]]`, `![[embed]]`, table links), markdown links, and the file's path written in hooks, scripts and config. A path written in a note's text is listed, never edited. `--also-scan ~/.claude` also lists paths in their Claude settings and hooks outside the vault (listed, not edited: show them and update by hand with their OK).
 2. **Refuses a clashing destination**, including one that differs only by letter case (on Mac and Windows, writing `Context.md` overwrites an existing `context.md`). It never overwrites. Renaming a file's own letter case is fine.
 3. **Copies, verifies the copy byte for byte, then removes the original.**
-4. **Updates the links it found**, including the moved note's own relative links. In journals it changes only the link target, never the words around it.
+4. **Updates the links it found**, including the moved note's own relative links. It changes only the link target, never the words around it, so journal text stays as written. A `[[Name]]` that could mean two notes stops the move: make that link a full path (`[[Folder/Name]]`) first.
 5. **Archives instead of deleting.** Nothing in this skill deletes a note. Files go to `_archive/`, and only once nothing links to them.
 
-Every changed file is backed up first in `~/.ai-brain/safe-move-backups/<time>/` with a `manifest.json` of what moved. If it prints `REFUSED`, nothing changed: tell them why and pick another name or relink first. If it prints `UNREAD`, that file could not be read (often a cloud placeholder not downloaded yet), so its links were not checked: say so.
+Every changed file is backed up first in `~/.ai-brain/safe-move-backups/<time>/` with a `manifest.json` of what moved. If it prints `REFUSED`, nothing changed: tell them why and pick another name or relink first. If it prints `UNREAD`, that file could not be read (often a cloud file not downloaded yet), so its links were not checked, and it refuses until they download them or say to go ahead (`--allow-unread`). If it ever prints `STOPPED part way`, give them the backup folder it names: copying those files back restores the vault.
 
 Pattern credit: source: https://github.com/RinDig/icm-architect (MIT), Restructure mode steps 4 and 6.
 
