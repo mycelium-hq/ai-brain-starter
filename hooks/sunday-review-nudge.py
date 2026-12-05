@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """SessionStart hook: nudge /sunday-review on Sundays.
 
-Reads `<vault>/⚙️ Meta/skill-usage-log.jsonl` and emits a nudge to
-stderr (which Claude Code SessionStart hooks treat as injected context)
-only when:
+Emits a nudge to stderr (which Claude Code SessionStart hooks treat as
+injected context) only when:
 
   1. Today is Sunday (weekday() == 6)
-  2. No `sunday-review` or `insights` skill invocation is present in the
-     skill-usage log within the last 6 days
+  2. No `📓 Journals/Reviews/Sunday Review *.md` note was written in the
+     last 6 days (the note /sunday-review writes in its last step)
 
 Vault root resolution order:
   1. SUNDAY_NUDGE_VAULT env var (explicit override)
@@ -17,11 +16,10 @@ If neither is set, the hook silently no-ops (avoids accidental fires
 in a project that does not have a vault).
 
 Bypass: SUNDAY_NUDGE_BYPASS=1
-Skill log location override: SUNDAY_NUDGE_LOG_PATH
+Reviews folder override: SUNDAY_NUDGE_REVIEWS_DIR
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
 from datetime import datetime, timedelta
@@ -30,11 +28,11 @@ from pathlib import Path
 
 WEEKDAY_SUNDAY = 6
 LOOKBACK_DAYS = 6
-TRIGGER_SKILLS = {"sunday-review", "insights"}
+REVIEW_GLOB = "Sunday Review *.md"
 
 
-def resolve_log_path() -> Path | None:
-    explicit = os.environ.get("SUNDAY_NUDGE_LOG_PATH")
+def resolve_reviews_dir() -> Path | None:
+    explicit = os.environ.get("SUNDAY_NUDGE_REVIEWS_DIR")
     if explicit:
         return Path(explicit)
 
@@ -42,27 +40,19 @@ def resolve_log_path() -> Path | None:
         "CLAUDE_PROJECT_DIR"
     )
     if vault_env:
-        return Path(vault_env) / "⚙️ Meta" / "skill-usage-log.jsonl"
+        return Path(vault_env) / "📓 Journals" / "Reviews"
 
     return None
 
 
-def fired_recently(log: Path, cutoff: datetime) -> bool:
+def reviewed_recently(reviews: Path, cutoff: datetime) -> bool:
     try:
-        with log.open(encoding="utf-8", errors="replace") as f:
-            for line in f:
-                try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if rec.get("skill") not in TRIGGER_SKILLS:
-                    continue
-                try:
-                    rec_time = datetime.fromisoformat(rec.get("timestamp", ""))
-                except ValueError:
-                    continue
-                if rec_time >= cutoff:
+        for note in reviews.glob(REVIEW_GLOB):
+            try:
+                if datetime.fromtimestamp(note.stat().st_mtime) >= cutoff:
                     return True
+            except OSError:
+                continue
     except OSError:
         pass
     return False
@@ -76,12 +66,12 @@ def main() -> int:
     if today.weekday() != WEEKDAY_SUNDAY:
         return 0
 
-    log = resolve_log_path()
-    if log is None or not log.exists():
+    reviews = resolve_reviews_dir()
+    if reviews is None or not reviews.is_dir():
         return 0
 
     cutoff = today - timedelta(days=LOOKBACK_DAYS)
-    if fired_recently(log, cutoff):
+    if reviewed_recently(reviews, cutoff):
         return 0
 
     print(

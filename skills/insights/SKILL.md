@@ -400,15 +400,6 @@ Scan `[VAULT_PATH]/Meta/Decisions/` for active decision files (those NOT in the 
 
 If there are no active decisions to review, skip this section silently.
 
-### 5c. Skill usage snapshot (if data exists)
-
-Check if `[VAULT_PATH]/Meta/skill-usage-log.jsonl` exists and has entries for the period. If it does, include a brief summary:
-- Which skills were used most this week/month
-- Any skills that haven't been used at all (might indicate forgotten capabilities)
-- Any usage spikes (e.g. "you ran /graphify 8 times this week, up from 2 last week")
-
-Keep this to 2-3 sentences. If the log file doesn't exist or is empty, skip this section silently.
-
 ### 5d. Obsidian ecosystem check (monthly only, skip for /weekly)
 
 Once a month, scan the Obsidian community plugin registry (github.com/obsidianmd/obsidian-releases, specifically community-plugins.json) for:

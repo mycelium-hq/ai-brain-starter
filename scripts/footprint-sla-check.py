@@ -1195,7 +1195,7 @@ def cmd_selftest() -> int:
             fails.append(f"AXIS-D-LIVE ownership: expected the installer as the single "
                          f"source of truth, got '{owned_src}' (install-hooks-user-level.py "
                          f"not importable / is_abs_owned renamed?)")
-        if not is_owned_fn("python3 ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py"):
+        if not is_owned_fn("python3 ~/.claude/skills/ai-brain-starter/hooks/warn-vault-session-in-worktree.py"):
             fails.append("AXIS-D-LIVE ownership: a substrate hook should tag as owned")
         if is_owned_fn("python3 ~/.claude/hooks/my-own-injector.py 2>/dev/null"):
             fails.append("AXIS-D-LIVE ownership: a user's own hook should tag as UNOWNED")

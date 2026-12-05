@@ -74,12 +74,11 @@ The recipe deliberately leaves these on, even when they look like duplicates:
 
 ## When to revisit
 
-Run `python3 "⚙️ Meta/scripts/skill-usage-report.py"` after a few weeks of usage. It generates `⚙️ Meta/Skill Usage Report.md` with per-skill invocation counts. If a skill that's currently `on` has zero invocations across a quarter, consider switching it to `name-only` (saves description tokens, keeps it functional) or `off` (if you're sure you won't need it).
+On Claude Code, type `/skill-doctor` after a few weeks of usage. It shows which loaded skills went unused and what each costs in context. If a skill that's currently `on` has gone unused for a quarter, consider switching it to `name-only` (saves description tokens, keeps it functional) or `off` (if you're sure you won't need it).
 
 If a skill currently `off` would have been useful for a recent task, switch it back to `on` (or `user-invocable-only` if you want manual control).
 
 ## See also
 
 - Claude Code 2.1.129 release notes (`skillOverrides` addition): https://github.com/anthropics/claude-code/releases
-- `⚙️ Meta/skill-usage-log.jsonl` — per-skill invocation log written by the post-tool-use logging hook
-- `⚙️ Meta/Skill Usage Report.md` — aggregated report (run via `skill-usage-report.py`)
+- `/skill-doctor` in Claude Code: unused skills and their context cost

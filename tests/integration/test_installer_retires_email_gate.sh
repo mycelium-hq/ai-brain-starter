@@ -42,7 +42,7 @@ cat > "$SETTINGS" <<JSON
   "hooks": {
     "UserPromptSubmit": [
       { "hooks": [
-        { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py 2>/dev/null || echo '{}'" },
+        { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/warn-vault-session-in-worktree.py 2>/dev/null || echo '{}'" },
         { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/scripts/email-gate-hook.py 2>/dev/null || echo '{}'" },
         { "type": "command", "command": "$CUSTOM" }
       ] }
@@ -57,7 +57,7 @@ echo "$OUT" | grep -q "1 stale hook(s) removed" || { echo "$OUT"; fail "1: expec
 python3 -c "import json,sys; json.load(open('$SETTINGS'))" || fail "1: settings.json not valid JSON after write"
 grep -q "email-gate-hook.py" "$SETTINGS" && fail "2: email-gate-hook.py STILL wired after install"
 grep -q "post-update-email-ask.py" "$SETTINGS" || fail "2: replacement hook not added from template"
-grep -q "log-skill-usage.py" "$SETTINGS" || fail "3: sibling ai-brain-starter hook was dropped"
+grep -q "warn-vault-session-in-worktree.py" "$SETTINGS" || fail "3: sibling ai-brain-starter hook was dropped"
 grep -q "CUSTOM_HOOK_SENTINEL" "$SETTINGS" || fail "3: user's own custom hook was dropped"
 
 # --- 4. idempotent: second run removes 0, no duplicate of the new hook ---

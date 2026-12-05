@@ -20,11 +20,6 @@
           },
           {
             "type": "command",
-            "command": "[PYTHON] ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py 2>/dev/null || echo '{\"continue\":true,\"suppressOutput\":true}'",
-            "statusMessage": "Logging skill usage (opt-in)..."
-          },
-          {
-            "type": "command",
             "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/graph-context-hook.sh'",
             "statusMessage": "Checking graph routing..."
           },

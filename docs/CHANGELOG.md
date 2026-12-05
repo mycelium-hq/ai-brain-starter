@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-05: The kit's own skill-usage logger is gone; use `/skill-doctor`
+
+**Who this affects:** anyone who looked at the skill-usage report or the "most-used skills" ranking.
+
+The kit logged which skills you typed as `/name`, but it missed every skill Claude ran on its own, so the counts were wrong. Claude Code now has `/skill-doctor`, which shows the skills you don't use and how much context each one costs. The logger hook, the report and the ranking script are removed, and an update un-wires the old hook from your settings. The Sunday nudge now checks for a recent Sunday Review note instead. Your old `skill-usage-log.jsonl` stays where it is; delete it whenever you like.
+
+---
+
 ## 2026-11-26: Notes in a subfolder of Decisions are no longer blocked as malformed decisions
 
 **Who this affects:** anyone who keeps supporting notes (a worked analysis, a comparison, meeting material) in a folder inside `Decisions/`.

@@ -84,7 +84,6 @@ The hooks shipped by ai-brain-starter (per [`hooks.json`](../hooks.json) source-
 | Event | Hook | Purpose |
 |---|---|---|
 | `UserPromptSubmit` | `detect-closing-signal.py` | Detects `bye`/`thanks`/`good night`/etc. and pre-resolves session-close cascade context |
-| `UserPromptSubmit` | `log-skill-usage.py` | Opt-in `/skill` invocation logging for usage analytics |
 | `UserPromptSubmit` | (legacy session-context loader) | Auto-loads `Last Session.md` + `Current Priorities.md` on first prompt |
 | `Stop` | `session-end-hook.sh` | Aggregators, retention cleanup, git snapshot, Haiku fallback |
 | `PreToolUse:Write\|Edit\|MultiEdit` | `lint-vault-frontmatter.py` | Blocks malformed YAML in vault frontmatter at write boundary |
