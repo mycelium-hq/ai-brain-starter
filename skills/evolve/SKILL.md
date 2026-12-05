@@ -1,6 +1,6 @@
 ---
 name: evolve
-description: Use when many related hardened instincts (high-confidence feedback_*/discovery_* memories) have piled up in one domain, when the user runs /evolve or asks to promote, cluster, graduate, or consolidate accumulated instincts into a Command, Skill, or Agent, or when files in Instinct Proposals need review. Part of the Instinct Engine. Not for one-off pattern capture (use patterns), daily journaling, or sharing instinct packs (use instinct-export / instinct-import).
+description: "Use when many related learned instincts pile up, to cluster them into a proposed command, skill or agent. /evolve"
 trigger: /evolve
 ---
 

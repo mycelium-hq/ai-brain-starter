@@ -1,6 +1,6 @@
 ---
 name: ingest-youtube
-description: Use when the user says /ingest-youtube <url-or-channel> [--days N], pastes a YouTube URL (youtube.com or youtu.be) wanting a transcript or summary in the vault, asks to ingest, capture, sync, transcribe, or pull a YouTube video, channel, talk, podcast, or keynote into the vault, or wants a video's captions or content available to the knowledge graph. Not for downloading video files, live streams, or non-YouTube sources (Vimeo, Twitch).
+description: "Use to save a YouTube video's or channel's transcript and summary into the vault. /ingest-youtube URL"
 ---
 
 # ingest-youtube — YouTube-to-vault connector

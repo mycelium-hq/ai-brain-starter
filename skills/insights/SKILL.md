@@ -1,6 +1,6 @@
 ---
 name: insights
-description: Use when the user types /weekly or /monthly, asks for a weekly or monthly journal review or retrospective, asks 'how was my week' or 'how was my month', or wants trends, anomalies, or patterns across recent journal entries. Also fires when regenerating an insight report for a past week or month. NOT for writing today's entry (use daily-journal), cross-session pattern extraction (use patterns), or operational/team reviews.
+description: "Use for a weekly or monthly journal review: how was my week or month, trends and patterns across recent entries. /weekly, /monthly"
 argument-hint: "[week or month -- e.g. 'this week', 'last month', or leave blank for default]"
 ---
 

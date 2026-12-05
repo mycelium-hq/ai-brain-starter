@@ -449,6 +449,8 @@ Every tool is installed and wired during setup. They work together, not in isola
 
 The table above is the daily-driver subset. The full first-party catalog — forty-plus skills grouped by what they do — is in [`docs/SKILLS.md`](docs/SKILLS.md).
 
+**Too many skills?** Claude Code only has room for a limited amount of skill descriptions, and a skill that loses its description mostly stops being picked. Every starter skill keeps its description short so they all fit next to your other plugins. Run `/skill-doctor` in Claude Code (2.1.261 or later) to see which skills you never use and what each one costs; turn those off with [`skillOverrides`](docs/RECOMMENDED_SKILL_OVERRIDES.md).
+
 ### Power tools under the hood
 
 - **Graphify** — knowledge graph extraction with community detection, audit trails, and 80-92% token savings via wrapper scripts

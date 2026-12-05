@@ -1,6 +1,6 @@
 ---
 name: repurpose-talk
-description: Use when the user just gave a talk, panel, fireside chat, keynote, workshop, podcast, or webinar and wants content made from it, or shares an article (their own published piece or someone else's) to break into posts, carousels, and short-video scripts — triggers like "I just gave a talk", "the panel is done", "just finished speaking", "turn my talk into LinkedIn posts", "repurpose this recording/transcript into posts, notes, or clips", "break this article into social posts", or /repurpose-talk. Works from a recording, transcript, slides, a from-memory brain-dump, or an article URL or file.
+description: "Use after a talk, panel, podcast or webinar, or with an article, to turn it into posts, carousels and short-video scripts. /repurpose-talk"
 trigger: /repurpose-talk
 version: 1.1.0
 ---

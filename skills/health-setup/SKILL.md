@@ -1,6 +1,6 @@
 ---
 name: health-setup
-description: Use when the user says /health-setup or /setup-health, asks to set up or connect a wearable (Apple Watch, Apple Health, Oura Ring, Fitbit, Garmin, Whoop), asks how to import Oura / Fitbit / Apple Health data, asks which wearable to use, hits a failing health_vendor_healthcheck, a 429 rate limit, or an expired Fitbit token during setup, or has health-mcp installed with an empty body track. Not for querying already-imported data or building new connectors.
+description: "Use to connect a wearable (Apple Watch, Oura, Fitbit, Garmin, Whoop) or fix a failing health connection. /health-setup /setup-health"
 ---
 
 # health-setup, interactive wearable connector wizard

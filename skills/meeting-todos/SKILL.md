@@ -1,6 +1,6 @@
 ---
 name: meeting-todos
-description: Use when the user says /meeting-todos, "the meeting is done", "I just had a meeting", "pull the action items", "what did I commit to", or otherwise wants action items from a recent meeting note captured on their to-do list. Also when a meeting note or transcript needs its tasks pulled out. NOT for general task management, journaling, non-meeting notes (use note-todos), or pulling full meeting transcripts.
+description: "Use after a meeting to pull its action items from the note or transcript onto your to-do list. /meeting-todos"
 argument-hint: "[date like 2026-04-09, or meeting title keyword — omit for most recent]"
 ---
 

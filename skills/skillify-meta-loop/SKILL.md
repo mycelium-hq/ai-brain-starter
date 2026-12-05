@@ -1,6 +1,6 @@
 ---
 name: skillify-meta-loop
-description: 'Use when a recurring bug, support question, client incident, or manual task surfaces 2+ times, when a codified rule keeps getting violated despite being written down, when a teammate or client hits an issue anyone could hit, or when delivery/setup friction repeats. Triggers: "skillify this", "this keeps happening", "we hit this last week too", "make a skill for X", "automate this", "every client hits this", "I keep doing X manually", "turn this into a skill".'
+description: "Use when the same bug, question or manual task shows up twice or more, to turn it into a skill so it is handled once."
 source: github.com/garrytan/gbrain
 trigger: '"skillify this" / "this keeps happening" / "we hit this last week too" / "make a skill for X" / "automate this" / "every client hits this"'
 ---
