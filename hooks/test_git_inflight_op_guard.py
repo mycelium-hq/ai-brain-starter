@@ -378,6 +378,13 @@ def main():
         "cat <<EOF\nGIT_INFLIGHT_OP_BYPASS=1 git push\nEOF\ngit commit -m x",
         "git commit -m x\nGIT_INFLIGHT_OP_BYPASS=1",
         "GIT_INFLIGHT_OP_BYPASS=1; git commit -m x",
+        "git commit -m x # ; GIT_INFLIGHT_OP_BYPASS=1 true",
+        "git commit -m x; export GIT_INFLIGHT_OP_BYPASS=1",
+        "git commit -m x && export GIT_INFLIGHT_OP_BYPASS=1",
+        "git commit -m x; GIT_INFLIGHT_OP_BYPASS=1 true",
+        "GIT_INFLIGHT_OP_BYPASS=1 :; git commit -m x",
+        "GIT_INFLIGHT_OP_BYPASS=1 git status; git commit -m x",
+        "GIT_INFLIGHT_OP_BYPASS=1 git commit -m a; git commit -m b",
     ]
     leaked = [c for c in fake if run_hook(c, cwd=stalled)[0] != 2]
     if not leaked:
@@ -390,6 +397,12 @@ def main():
         ok("11c. A real inline prefix on a later segment still bypasses")
     else:
         bad("11c. chained inline bypass", "rc=%d" % rc)
+    rc, _, _ = run_hook("git status\nGIT_INFLIGHT_OP_BYPASS=1 git commit -F- <<EOF\nm\nEOF",
+                        cwd=stalled)
+    if rc == 0:
+        ok("11d. A real prefix on a git call that feeds a heredoc still bypasses")
+    else:
+        bad("11d. heredoc-fed inline bypass", "rc=%d" % rc)
 
     # ----------------------------------------------------------------- leg 12
     noise = []

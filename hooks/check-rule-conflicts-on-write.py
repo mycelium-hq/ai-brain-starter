@@ -185,4 +185,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:  # malformed input: never a traceback, never a block
+        print(f"rule-conflict hook skipped: {type(e).__name__}", file=sys.stderr)
+        print(json.dumps({}))
+        sys.exit(0)

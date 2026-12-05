@@ -68,6 +68,15 @@ def main():
     check(rc == 0, "3b. exit 0 on a conflict")
     check("rule-conflict detector" in out, "2. a real conflict is reported")
 
+    # 3c. Malformed input never crashes.
+    bad_rcs = []
+    for raw in ("[]", '{"tool_name":"Write","tool_input":null}', "not json"):
+        p = subprocess.run([sys.executable, HOOK], input=raw, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        if p.returncode != 0 or "Traceback" in p.stderr:
+            bad_rcs.append(raw)
+    check(not bad_rcs, "3c. malformed input exits 0 without a traceback")
+
     subprocess.run(["rm", "-rf", tmp], capture_output=True)
     print("\n%d failed" % FAIL)
     return 1 if FAIL else 0

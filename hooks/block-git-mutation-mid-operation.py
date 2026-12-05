@@ -239,15 +239,6 @@ except Exception:  # pragma: no cover - degrade to the historical inline parse
         except ValueError:
             return seg.split()
 
-# The inline bypass is read with the shared heredoc-aware parser (tickets#152).
-try:
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_lib"))
-    from shell_parse import leading_env_assigns as _leading_env_assigns
-except Exception:  # pragma: no cover - local fallback in _inline_bypass
-    _leading_env_assigns = None
-    print(f"{HOOK_NAME}: shared shell parser unavailable, using local bypass parse",
-          file=sys.stderr)
-
 # Split a command into sequential segments on shell separators so each piece is
 # evaluated independently (mirrors session-lock.py / check-cd-outside-worktree.py).
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -350,33 +341,23 @@ NOT_A_CD = object()
 GIT_TIMEOUT_SEC = 5
 
 
-def _inline_bypass(command: str, var: str) -> bool:
-    """True iff `<var>=1` prefixes a real command in `command`.
+def _segment_bypass(seg: str, var: str) -> bool:
+    """True iff `<var>=1` is a leading assignment of THIS segment, i.e. it
+    prefixes the very git call the segment holds.
 
-    Delegates to the shared, heredoc-aware `_lib.shell_parse.leading_env_assigns`
-    (tickets#152). The old local copy split on every newline, so a heredoc BODY
-    line or bare trailing text like `GIT_INFLIGHT_OP_BYPASS=1` counted as a
-    bypass for the real `git commit` next to it -- the guard could be disarmed
-    by quoting its own block message. A quoted token is not an assignment
-    (`echo 'X=1'` -> no), and a bare `X=1` with no command after it prefixes
-    nothing.
+    Per segment, never a union across the command (tickets#152). The old check
+    honored the token if it led ANY newline-split piece, so a heredoc body line,
+    a comment tail, bare trailing text, `export` AFTER the commit, or a prefix on
+    an unrelated `true` all waved through the real `git commit` beside it --
+    quoting the guard's own block message next to a commit disarmed it. A
+    quoted token is not an assignment (`echo 'X=1'`), and `export X=1; git ...`
+    is not honored either: write it as a prefix on the git call itself.
     """
-    if _leading_env_assigns is not None:
-        return _leading_env_assigns(command).get(var) == "1"
-    # _lib missing: same rules, done locally. Heredoc -> only line 1 before `<<`.
-    if "<<" in command:
-        command = command.split("\n", 1)[0].split("<<", 1)[0]
-    for seg in _segments(command)[0]:
-        try:
-            tokens = shlex.split(seg)
-        except ValueError:
-            tokens = seg.split()
-        i, hit = 0, False
-        while i < len(tokens) and (ENV_ASSIGN_RE.match(tokens[i]) or tokens[i] in WRAPPER_PREFIXES):
-            if ENV_ASSIGN_RE.match(tokens[i]) and tokens[i] == f"{var}=1":
-                hit = True
-            i += 1
-        if hit and i < len(tokens):   # a real command follows the prefix
+    tokens = shell_tokens(seg.strip())
+    for tok in tokens:
+        if not (ENV_ASSIGN_RE.match(tok) or tok in WRAPPER_PREFIXES):
+            return False
+        if tok == f"{var}=1":
             return True
     return False
 
@@ -850,8 +831,7 @@ def main() -> int:
     if "git" not in command.lower():
         return 0
 
-    bypassed = bypass_env or _inline_bypass(command, BYPASS_VAR)
-
+    segs = _segments(command)[0]
     session_cwd = payload.get("cwd") or os.getcwd()
     seg_cwds = _cwd_candidates_by_segment(command, session_cwd)
     warnings = []
@@ -862,6 +842,9 @@ def main() -> int:
             continue
         if _is_resolution(subcmd, args):
             continue  # ending the operation is exactly what should stay possible
+
+        seg_text = segs[seg_index] if seg_index < len(segs) else ""
+        bypassed = bypass_env or _segment_bypass(seg_text, BYPASS_VAR)
 
         bases = seg_cwds[seg_index] if seg_index < len(seg_cwds) else [session_cwd]
         moved = bases != [session_cwd]
@@ -895,10 +878,13 @@ def main() -> int:
                     # Honored -- and now on the record, with the thing it let
                     # through. This is the ONLY place a bypass is logged: one
                     # that suppressed nothing is not worth a line.
+                    # `break`, not `return 0`: a bypass covers ITS git call
+                    # only. Returning here let a bypassed (or phantom) call
+                    # wave through every later git call in the command.
                     log_fire(HOOK_NAME, status="bypassed", subcmd=subcmd,
                              marker=marker, workdir=workdir, git_dir=git_dir,
                              via="env" if bypass_env else "inline")
-                    return 0
+                    break
                 log_fire(HOOK_NAME, status="blocked", subcmd=subcmd,
                          marker=marker, workdir=workdir, git_dir=git_dir)
                 sys.stderr.write(_block_message(
@@ -908,11 +894,13 @@ def main() -> int:
                 return 2
 
             # One warning per repository, not per candidate path that reaches it.
+            if bypassed:
+                continue
             if _is_detached(git_dir) and git_dir not in warned_git_dirs:
                 warned_git_dirs.add(git_dir)
                 warnings.append(_detached_warning(subcmd, git_dir, workdir))
 
-    if warnings and not bypassed:
+    if warnings:
         log_fire(HOOK_NAME, status="warned", detail="detached-head")
         print(json.dumps({
             "hookSpecificOutput": {
