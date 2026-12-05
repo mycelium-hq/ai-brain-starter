@@ -71,7 +71,7 @@ For each `- [ ]` item or imperative line:
 
 2. **Identify owner.** Two cases:
    - **Self tasks:** anything where the user is directly named or implied as the doer ("audit my deck," "memorize 10 facts," "review X").
-   - **Others' tasks (team scope only):** anything a team member could execute. Route to the team's canonical to-do file with `[owner:: TEAMMATE_NAME]`. Do NOT write to a per-person file directly — Dataview views render per-person lists from the canonical file.
+   - **Others' tasks (team scope only):** anything a team member could execute. Route to the team's canonical to-do file with `[owner:: TEAMMATE_NAME]`. Do NOT write to a per-person file directly; per-person lists are views of the canonical file.
    - **Co-founder / peer tasks:** use a collaborative tone, not directive. Frame as support ("Review X" rather than "Read X"), include the WHY in the task body so the receiver has context.
 
 3. **Wikilink entities.** Wrap people, projects, companies, frameworks, and concepts in `[[wikilinks]]`. Check existing notes for the canonical wikilink form before guessing — if "[[Jane Smith]]" exists in the vault, don't write "[[Jane]]" or "[[J. Smith]]." Don't auto-wikilink generic verbs (audit, email, review).
@@ -80,7 +80,7 @@ For each `- [ ]` item or imperative line:
    - Personal scoring: `[impact:: 1-5] [urgency:: 1-5] [effort:: S|M|L] [commit:: Y|N] [score:: COMPUTED] [priority:: P1|P2|P3]`
    - Team assignment: `[owner:: NAME] [area:: AREA] [priority:: 1|2|3]`
 
-5. **CRM work is done, not routed.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the note doesn't say) and mention it in one line. It is the user's own note, not a to-do, so write it before the Step 4 preview without waiting for a yes. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line.
+5. **CRM work is done, not routed.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the note doesn't say) and mention it in one line. It is the user's own note, not a to-do, so write it before the Step 4 preview without waiting for a yes. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->.
 
 6. **Self-contained-task rule.** Every task MUST be readable out of session context. If a task fails the self-contained test, enrich from the source note before filing. Apply the 4-anchor minimum: at least one of (a) bracketed context prefix like `[Class Day 5]`, (b) wikilink, (c) URL, (d) file path. Tasks like "Verify PDF" or "Review the doc" without anchors FAIL — add `[{source-note-name}]` or similar before writing.
 
@@ -112,7 +112,7 @@ Append each task to its destination file under an appropriate section header:
 - If a fitting section exists, append there.
 - If novel, create `## From {Note Name} — YYYY-MM-DD` matching the file's existing section style.
 
-For team scope: write to the canonical team file with the right `[owner::]`. Do not write to per-person files; let Dataview views render them.
+For team scope: write to the canonical team file with the right `[owner::]`. Do not write to per-person files; they are views of the canonical file.
 
 ## Step 6 — Annotate the source note
 

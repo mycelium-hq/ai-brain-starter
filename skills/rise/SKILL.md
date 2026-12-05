@@ -227,7 +227,7 @@ If `todo_files: []`, skip the ranking. Ask directly:
 
 Save their answer to frontmatter `priorities:` as a list of strings.
 
-If `todo_files` has paths, read each in parallel. For each open task, parse the inline fields (Dataview style):
+If `todo_files` has paths, read each in parallel. For each open task, parse the inline `[key:: value]` fields:
 - `[impact:: 1-5]`
 - `[urgency:: 1-5]`
 - `[effort:: S|M|L]` (S=1, M=2, L=3)
