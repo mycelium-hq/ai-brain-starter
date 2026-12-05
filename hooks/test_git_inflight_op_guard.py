@@ -798,6 +798,112 @@ def main():
     else:
         bad("18b. resolution allow-list too wide",
             "these should still block: " + ", ".join(leaked))
+
+    # ----------------------------------------------------------------- leg 19
+    # A git call the shell RUNS is a git call, wherever it sits in the command
+    # line (tickets#7909). The splitter did not split on a lone `&`, so the
+    # commit hid inside the `git status` segment, and it never looked inside a
+    # command substitution at all. Both exited 0 on a real stalled rebase.
+    hidden = [
+        ("git status & git commit -m b", "after a lone &"),
+        ("sleep 0 & git commit -m b &", "between two lone &"),
+        ('echo "$(git commit -m inner)"', "inside quoted $(...)"),
+        ("echo $(git commit -m inner)", "inside bare $(...)"),
+        ("echo `git commit -m inner`", "inside backticks"),
+        ('echo "`git commit -m inner`"', "inside quoted backticks"),
+        ("x=$(git commit -m inner)", "in an assignment's $(...)"),
+        ('echo "$(echo "$(git commit -m nested)")"', "in a nested $(...)"),
+        ("cat <(git commit -m inner)", "inside <(...)"),
+        ("(git commit -m sub)", "inside a ( ) subshell"),
+        ("cd %s & git commit -m x" % clean, "after a backgrounded cd"),
+    ]
+    missed = [why for cmd, why in hidden if run_hook(cmd, cwd=stalled)[0] != 2]
+    if not missed:
+        ok("19a. BLOCKS a commit after a lone `&` or inside a substitution")
+    else:
+        bad("19a. hidden commit allowed", "exit 0 for: " + ", ".join(missed))
+
+    # 19b. A substitution runs in the cwd its command reached, so a `cd` before
+    # it counts -- in both directions.
+    rc_in, _, _ = run_hook('cd %s && echo "$(git commit -m x)"' % stalled, cwd=clean)
+    rc_out, _, _ = run_hook('cd %s && echo "$(git commit -m x)"' % clean, cwd=stalled)
+    if rc_in == 2 and rc_out == 0:
+        ok("19b. A substitution is judged in the directory a `cd` moved to")
+    else:
+        bad("19b. substitution cwd", "into stalled rc=%s (want 2), into clean "
+            "rc=%s (want 0)" % (rc_in, rc_out))
+
+    # 19c. The other half: none of these runs a mutating git call, so each must
+    # stay silent on the stalled repo. Single quotes and escapes keep `$(`
+    # literal; `2>&1`, `>&2` and `&>` are redirects, not a background `&`.
+    safe = [
+        "git status & git log --oneline -1",
+        'echo "$(git status --short)"',
+        "x=$(git rev-parse HEAD) && echo $x",
+        "echo 'git status & git commit -m b'",
+        "echo '$(git commit -m inner)'",
+        'echo "\\$(git commit -m inner)"',
+        "echo \"\\`git commit -m inner\\`\"",
+        "git status >/dev/null 2>&1 & wait",
+        "git log -1 >&2",
+        "git log -1 &>/dev/null",
+        'echo "a & b" && git status',
+    ]
+    tripped = [cmd for cmd in safe if run_hook(cmd, cwd=stalled)[0] != 0]
+    if not tripped:
+        ok("19c. Quoted, escaped and redirect forms of `&` and `$(` stay silent")
+    else:
+        bad("19c. false block", "blocked: " + " | ".join(tripped))
+
+    # 19d. The commit-message heredoc agents write every day. Its body is data
+    # (a `)`, `&` or `git commit` in the text must not end or split anything),
+    # and reading inside `$(` must not cost the `cd` tracking around it.
+    msg = ("git commit -m \"$(cat <<'EOF'\n"
+           "Fix (part 1) & tidy; run git commit later\n"
+           "EOF\n"
+           ")\"")
+    rc_in, _, _ = run_hook("cd %s && %s" % (stalled, msg), cwd=clean)
+    rc_out, _, _ = run_hook("cd %s && %s" % (clean, msg), cwd=stalled)
+    if rc_in == 2 and rc_out == 0:
+        ok("19d. A heredoc commit message keeps cd tracking and stays data")
+    else:
+        bad("19d. heredoc message", "into stalled rc=%s (want 2), into clean "
+            "rc=%s (want 0)" % (rc_in, rc_out))
+
+    # 19e. An UNQUOTED heredoc body runs its substitutions; a quoted one does not.
+    rc_run, _, _ = run_hook("cat <<EOF\n$(git commit -m x)\nEOF", cwd=stalled)
+    rc_lit, _, _ = run_hook("cat <<'EOF'\n$(git commit -m x)\nEOF", cwd=stalled)
+    if rc_run == 2 and rc_lit == 0:
+        ok("19e. Substitutions run in an unquoted heredoc body, not a quoted one")
+    else:
+        bad("19e. heredoc expansion", "unquoted rc=%s (want 2), quoted rc=%s "
+            "(want 0)" % (rc_run, rc_lit))
+
+    # 19f. A `( )` subshell is scoped, not a reason to drop the `cd` before it:
+    # `cd /clean && (git commit)` from a stalled cwd is a commit to /clean. And
+    # its own `cd` stays inside it.
+    rc_sub_clean, _, _ = run_hook("cd %s && (git commit -m x)" % clean, cwd=stalled)
+    rc_sub_scope, _, _ = run_hook("(cd %s) && git commit -m x" % clean, cwd=stalled)
+    if rc_sub_clean == 0 and rc_sub_scope == 2:
+        ok("19f. A subshell keeps the cwd it was reached in, and scopes its own cd")
+    else:
+        bad("19f. subshell cwd", "cd clean && (commit) rc=%s (want 0), "
+            "(cd clean) && commit rc=%s (want 2)" % (rc_sub_clean, rc_sub_scope))
+
+    # 19g. Reserved words in front of the git call, and an ANSI-C `$'..'` quote
+    # whose escaped `'` must not swallow the command after it.
+    worded = [
+        "if true; then git commit -m x; fi",
+        "for i in 1; do git commit -m x; done",
+        "{ git commit -m x; }",
+        "! git commit -m x",
+        "echo $'it\\'s'; git commit -m x",
+    ]
+    missed = [cmd for cmd in worded if run_hook(cmd, cwd=stalled)[0] != 2]
+    if not missed:
+        ok("19g. BLOCKS a commit after then/do/{/! and after a $'..' quote")
+    else:
+        bad("19g. hidden commit allowed", "exit 0 for: " + " | ".join(missed))
     subprocess.run(["rm", "-rf", tmp], capture_output=True)
 
     print("\n%d passed, %d failed" % (PASS, FAIL))
