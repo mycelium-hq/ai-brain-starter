@@ -1,6 +1,6 @@
 ---
 name: backfill-journal-body-context
-description: Use when the user says /backfill-journal-body-context, wants existing daily journal entries enriched with body data retroactively (HRV, sleep, recovery, cycle phase, labs), says 'backfill my journals with health', wants Apple Health / Oura / Fitbit / Whoop history paired with past journals, or just ran /health-setup with a historical import. Not for brand-new entries (daily-journal covers those) or for editing journal text.
+description: "Use to add past health data (sleep, HRV, recovery, cycle, labs) to journal entries already written. /backfill-journal-body-context"
 ---
 
 # backfill-journal-body-context

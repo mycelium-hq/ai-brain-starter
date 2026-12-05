@@ -1,7 +1,7 @@
 ---
 type: skill
 name: setup-vault-types
-description: 'Use when configuring which document types a vault tracks: after installing ai-brain-starter, when a new kind of note appears (journals, books, meetings, clients, podcasts, travel, WhatsApp/Slack/iMessage exports), when extraction skips files because no extractor matches their type, or to add, list, or remove a custom type. Triggers: /setup-vault-types, "set up vault types", "add a note type", "enable an extractor". NOT for running extraction (use /second-brain-mapping).'
+description: "Use to choose which note types the vault tracks (journals, books, meetings, clients...) or add a custom one. /setup-vault-types"
 trigger: /setup-vault-types
 argument-hint: "[--add <typename> | --list | --remove <typename>]"
 tool_access:

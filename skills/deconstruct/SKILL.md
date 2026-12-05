@@ -1,6 +1,6 @@
 ---
 name: deconstruct
-description: 'Use before fixing anything: a bug, an error, a failing check, a regression, "it''s broken", "it doesn''t work", "fix this", or a problem that came back after an earlier fix. Run problem mode on the PROBLEM before any code. Also use when a decision or strategy rests on unexamined convention ("that''s how it''s done", "best practice", "everyone does it this way", copying a competitor), on a pricing model, business model, roadmap, hiring process or career path the user can''t justify from scratch, on any high-stakes decision before commit, or when the user types /deconstruct or asks to question assumptions or reason from first principles.'
+description: "Use before fixing a bug or problem, or before a big decision resting on convention: question assumptions and reason from first principles. /deconstruct"
 trigger: /deconstruct
 ---
 

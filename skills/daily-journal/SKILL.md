@@ -1,6 +1,6 @@
 ---
 name: daily-journal
-description: Use when the user wants to journal, do a daily or end-of-day check-in, reflect on or vent about their day, brain-dump feelings, log what happened today, or says /journal. Also fires for quick one-line captures and a second session the same day (resumes that day's entry). Not for meeting notes (use meeting-todos), morning priorities (use rise), weekly/monthly reviews (use insights), or cross-entry pattern analysis (use patterns).
+description: "Use to journal: a daily or end-of-day check-in, venting, a brain-dump or a quick capture, with your advisory panel's take. Also to set up or change your panel. /journal"
 ---
 
 # Daily Journal — Interview & Log

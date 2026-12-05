@@ -1,6 +1,6 @@
 ---
 name: secret-warn
-description: Use when adding or tuning edit-time secret and code-injection guardrails or security hooks in Claude Code, or on mentions of secret detection, API key safety, hardcoded or leaked keys (AWS, Stripe, GCP, OpenAI, Anthropic, GitHub, Slack, JWT, PEM, .env), gitleaks-style or pre-commit secret scanning, false positives or allowlists, unsafe pipe-to-shell or MCP server installs, or prompt injection in audited third-party content (README, AGENTS.md). Not for full security audits, pen testing, or DLP.
+description: "Use to add or tune guards that catch leaked API keys, secrets or unsafe installs when files are edited."
 license: MIT
 sources:
   - "OWASP Top 10 — public guidelines on injection + secret exposure"

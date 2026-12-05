@@ -1,6 +1,6 @@
 ---
 name: rise
-description: Use when the user says /rise, "good morning", "buenos días", "let's start the day", "morning routine", "morning check-in", wants their morning consciousness routine, or asks to set the day's priorities or intention first thing after waking. Pairs with /journal at night. NOT for evening reflection (use /journal), pattern detection (use /patterns), or workout prescription (use /coach; /rise covers only the post-wake body wake-up flow).
+description: "Use in the morning: wake-up check-in, the day's priorities and intention. Pairs with /journal at night. /rise"
 ---
 
 # /rise — Morning Consciousness Routine

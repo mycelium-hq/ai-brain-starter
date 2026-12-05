@@ -1,6 +1,6 @@
 ---
 name: patterns
-description: Use when the user says /patterns or mentions the Instinct Engine, says "I keep noticing" or "this keeps coming up", after a weekly review, when a pattern is hardening, or at session end after repeated corrections, 5+ tool-call friction on a routine task, dead-end backtracking, or an undocumented discovery. Also as a silent pre-flight before fix/debug/build/refactor on a named surface. Not for weekly/monthly journal reviews, daily journaling, or one-off decisions.
+description: "Use when something keeps coming up, after repeated corrections or friction, to turn a recurring pattern into a saved rule or note. /patterns"
 trigger: /patterns
 ---
 
