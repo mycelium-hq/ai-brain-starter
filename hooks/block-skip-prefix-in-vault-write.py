@@ -229,9 +229,10 @@ def main() -> None:
         # The prefix counts only on the FIRST command, and only when that
         # command is itself the write (tickets#152): a token in a heredoc body,
         # comment or unrelated `true` is not a bypass.
-        first = SEGMENT_SPLIT_RE.split(cmd, 1)[0]
+        first = re.split(r"&&|\|\||[;\n|&]", cmd, 1)[0]
         if (_inline_bypass(first, "SKIP_PREFIX_BYPASS")
-                and any(m in first for m in BASH_REDIRECT_MARKERS)):
+                and any(m in first for m in BASH_REDIRECT_MARKERS)
+                and _matches_life_record(first)):
             sys.exit(0)
         if not _matches_life_record(cmd) or _is_self_ref_exempt(cmd):
             sys.exit(0)
