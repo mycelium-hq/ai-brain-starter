@@ -71,7 +71,7 @@ For each `- [ ]` item or imperative line:
 
 2. **Identify owner.** Two cases:
    - **Self tasks:** anything where the user is directly named or implied as the doer ("audit my deck," "memorize 10 facts," "review X").
-   - **Others' tasks (team scope only):** anything a team member could execute. Route to the team's canonical to-do file with `[owner:: TEAMMATE_NAME]`. Do NOT write to a per-person file directly — per-person lists are views of the canonical file, so they render per-person lists from the canonical file.
+   - **Others' tasks (team scope only):** anything a team member could execute. Route to the team's canonical to-do file with `[owner:: TEAMMATE_NAME]`. Do NOT write to a per-person file directly; per-person lists are views of the canonical file.
    - **Co-founder / peer tasks:** use a collaborative tone, not directive. Frame as support ("Review X" rather than "Read X"), include the WHY in the task body so the receiver has context.
 
 3. **Wikilink entities.** Wrap people, projects, companies, frameworks, and concepts in `[[wikilinks]]`. Check existing notes for the canonical wikilink form before guessing — if "[[Jane Smith]]" exists in the vault, don't write "[[Jane]]" or "[[J. Smith]]." Don't auto-wikilink generic verbs (audit, email, review).

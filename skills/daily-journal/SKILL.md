@@ -684,7 +684,7 @@ context_sources: [messages, rescuetime, session_captures, todays_activity, calen
 people: ["[[Full Name]]", "[[Other Name]]"]   # people who showed up today. EVERY wikilink MUST be inside double quotes.
 # ^ YAML HARD RULE: `people: [[A]], [[B]]` is INVALID YAML — the parser reads `[[A]]`
 #   as a nested flow sequence and dies on the comma. A file whose frontmatter fails to
-#   parse is INVISIBLE to Dataview, to /second-brain-mapping, and to the insight engine
+#   parse is INVISIBLE to anything that reads frontmatter, to /second-brain-mapping, and to the insight engine
 #   — silently, with no error. Observed in the field: this had broken 10 of 14 journals
 #   in one vault, and every insight section had been rendering empty for weeks as a
 #   result, with nothing surfacing the failure.
@@ -717,7 +717,7 @@ deep_work: X                # blocks completed today
 # rt_distracting_h: X.X
 # health-mcp fields — ONLY include if health-context's health_journal_context call returned
 # data for today; omit any field that came back null rather than writing a fake zero. Always
-# these exact names: backfill-journal-body-context.py writes the same ones, so one Dataview
+# these exact names: backfill-journal-body-context.py writes the same ones, so one
 # query reads every entry. Distinct from the self-reported gym/sleep_time/meditation fields above.
 # hrv: X.X                  # ms
 # rhr: X                    # bpm
