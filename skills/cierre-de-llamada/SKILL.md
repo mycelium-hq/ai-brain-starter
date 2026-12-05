@@ -90,6 +90,8 @@ One line per task, each starting `- [ ]`. **Markdown tables are forbidden here.*
 
 If you are about to write `|---|` in block 3, stop and use checkboxes.
 
+Block 3 holds real follow-ups only. **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the call doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The user's own CRM notes are User-only (see above): create or update them; a shared CRM stays Step 4.7's offer.
+
 ## Step 4. Save
 
 Write to a follow-ups folder, in this order of preference:

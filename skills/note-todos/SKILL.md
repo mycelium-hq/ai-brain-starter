@@ -80,7 +80,9 @@ For each `- [ ]` item or imperative line:
    - Personal scoring: `[impact:: 1-5] [urgency:: 1-5] [effort:: S|M|L] [commit:: Y|N] [score:: COMPUTED] [priority:: P1|P2|P3]`
    - Team assignment: `[owner:: NAME] [area:: AREA] [priority:: 1|2|3]`
 
-5. **Self-contained-task rule.** Every task MUST be readable out of session context. If a task fails the self-contained test, enrich from the source note before filing. Apply the 4-anchor minimum: at least one of (a) bracketed context prefix like `[Class Day 5]`, (b) wikilink, (c) URL, (d) file path. Tasks like "Verify PDF" or "Review the doc" without anchors FAIL — add `[{source-note-name}]` or similar before writing.
+5. **CRM work is done, not routed.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the note doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else the card format in the ai-brain-starter repo's `templates/CRM-examples/`.
+
+6. **Self-contained-task rule.** Every task MUST be readable out of session context. If a task fails the self-contained test, enrich from the source note before filing. Apply the 4-anchor minimum: at least one of (a) bracketed context prefix like `[Class Day 5]`, (b) wikilink, (c) URL, (d) file path. Tasks like "Verify PDF" or "Review the doc" without anchors FAIL — add `[{source-note-name}]` or similar before writing.
 
 ## Step 4 — Confirm before writing
 
@@ -122,7 +124,7 @@ This signals to future readers that the items are tracked and avoids the "list l
 ## Step 7 — Surface conflicts
 
 - **Duplicates.** If a task appears in BOTH the source note AND already exists in the target to-do file (deduped by lemma match), skip the duplicate, name it in the preview ("Skipping: '...' already in line N").
-- **Broken wikilinks.** If a task references a wikilink that doesn't resolve to any vault file, warn at write time and suggest creating the stub.
+- **Broken wikilinks.** If a task references a wikilink that doesn't resolve to any vault file, warn at write time and suggest creating the stub. A broken link to a person is not a suggestion: create their note now (Step 3, item 5).
 
 ## Step 8 — Run the orphan-list guard
 

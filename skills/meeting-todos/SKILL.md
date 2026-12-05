@@ -85,6 +85,8 @@ Commitment cues are language-specific, so listen for them in the language actual
 
 **Decisions pending** — anything that was left unresolved and needs a meeting or decision soon.
 
+**People to add or update** — someone new, or something new about someone (role, company, what they need). This is not a task: do it in this pass, per the CRM rule under Rules. The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else the card format in the ai-brain-starter repo's `templates/CRM-examples/`. List it in the preview as done, never under "Your action items".
+
 ## Step 4 — Confirm before writing
 
 Show the user a preview:
@@ -149,6 +151,7 @@ Ask the user if they want this added before writing.
 ## Rules
 
 - Always confirm before writing to to-do
+- **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the meeting doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list.
 - Transcripts in any language are fine — extract in the language of the meeting, or match the user's preference
 - Be specific: "Research optimal response time for our target market" not "Do research"
 - Include context in the task where helpful: "Discuss referral API payload with John (what data to send when hotel can't take event)"
