@@ -90,7 +90,7 @@ One line per task, each starting `- [ ]`. **Markdown tables are forbidden here.*
 
 If you are about to write `|---|` in block 3, stop and use checkboxes.
 
-Block 3 holds real follow-ups only. **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the call doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The user's own CRM notes are User-only (see above): create or update them; a shared CRM stays Step 4.7's offer.
+Block 3 holds real follow-ups only. **CRM work is done, never filed as a task.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user. If this install has a vault, create or update the person's note there in the same pass (dated, kindly worded, `[MISSING: what to ask]` for what the call doesn't say) and mention it in one line. The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else copy a card from `~/.claude/skills/ai-brain-starter/templates/CRM-examples/` and drop its `example: true` line. That note is the one exception to the User-only row above: it is the user's own record, so write it without asking. A shared CRM is never written (Golden rule 2); Step 4.7 stays an offer for the user's own workspace. Only a real follow-up with the person (send, call, ask) goes in block 3.
 
 ## Step 4. Save
 

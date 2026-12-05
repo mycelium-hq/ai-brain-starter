@@ -813,7 +813,9 @@ After saving the journal entry, scan the full conversation for any **action item
 - Conversations they flagged as needed (hard talk with X, call with Y)
 - Events or deadlines mentioned that need a task
 
-If you find any:
+**CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else copy a card from `~/.claude/skills/ai-brain-starter/templates/CRM-examples/` and drop its `example: true` line. Do this first, even when it is the only item.
+
+If you find any other items:
 1. Read the personal to-do file (check CLAUDE.md for the path) to check for duplicates
 2. Add a new section at the top (after frontmatter):
 
@@ -828,8 +830,6 @@ If you find any:
 4. Tell the user: "I also pulled [X] to-dos from the journal and added them to your list."
 
 If no clear action items came up, skip silently — don't force it.
-
-- **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else the card format in the ai-brain-starter repo's `templates/CRM-examples/`.
 
 ### Step 9: After saving
 

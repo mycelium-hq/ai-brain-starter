@@ -85,7 +85,7 @@ Commitment cues are language-specific, so listen for them in the language actual
 
 **Decisions pending** — anything that was left unresolved and needs a meeting or decision soon.
 
-**People to add or update** — someone new, or something new about someone (role, company, what they need). This is not a task: do it in this pass, per the CRM rule under Rules. The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else the card format in the ai-brain-starter repo's `templates/CRM-examples/`. List it in the preview as done, never under "Your action items".
+**CRM work** — any item that asks to add someone to the CRM, create or update their note, or fill in their stub. This is not a task: write the person's note now, per the CRM rule under Rules, before showing the preview (it is the user's own note, not a to-do, so it needs no yes). The person's note lives in the CRM folder CLAUDE.md names (else `CRM/`); use the vault's person template if it has one, else copy a card from `~/.claude/skills/ai-brain-starter/templates/CRM-examples/` and drop its `example: true` line. List it in the preview under "Done this pass", never under "Your action items".
 
 ## Step 4 — Confirm before writing
 
@@ -103,6 +103,9 @@ Show the user a preview:
 
 ### Open questions / decisions pending:
 - [item]
+
+### Done this pass (not to-dos):
+- Created/updated [Name]'s note in [CRM folder]
 
 Shall I add these to your to-do? (yes/no, or edit first)
 ```
