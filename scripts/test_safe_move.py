@@ -174,6 +174,17 @@ def main() -> int:
         r = run(home, "move", "--vault", str(v2), "--move", "b/Topic.md", "C:/x.md")
         check(r.returncode == 2, "a drive path outside the vault is refused")
 
+        print("canvas cards follow the move")
+        write(v2, "board.canvas", '{"nodes":[{"type":"file","file":"D/Deep2.md"},{"type":"file","file":"Lab/Topic2.md"}]}')
+        write(v2, "Top.md", "top\n")
+        write(v2, "b2.canvas", '{"nodes":[{"type":"file","file":"Top.md"}]}')
+        r = run(home, "move", "--vault", str(v2), "--apply", "--move", "D/Deep2.md", "E/Deep3.md",
+                "--move", "Top.md", "E/Top.md")
+        check(r.returncode == 0, f"canvas move exits 0 ({r.stdout})")
+        check('"file":"E/Deep3.md"' in read(v2, "board.canvas"), "canvas card path rewritten")
+        check('"file":"Lab/Topic2.md"' in read(v2, "board.canvas"), "other canvas card untouched")
+        check('"file":"E/Top.md"' in read(v2, "b2.canvas"), "root-level canvas card rewritten")
+
     if FAILS:
         print(f"\n{len(FAILS)} check(s) failed")
         return 1

@@ -323,9 +323,13 @@ def plan_moves(vault: Path, moves: list[tuple[str, str]], also_scan: list[Path])
         # Paths written out in hooks, scripts and config. Never in notes: a note's
         # prose is the member's own words, and its links are handled above. A bare
         # file name (no folder) is too ambiguous to rewrite, so it is only listed.
-        is_code = Path(rel).suffix.lower() not in NOTE_EXTS | {".txt", ".markdown"}
+        suffix = Path(rel).suffix.lower()
+        is_code = suffix not in {".md", ".markdown", ".txt"}
         for src_rel, dst_rel in move_map.items():
             forms = [(str(vault / src_rel), str(vault / dst_rel))]
+            if suffix in {".canvas", ".base"}:
+                # Obsidian stores the full vault path as an exact JSON string.
+                forms.append((json.dumps(src_rel, ensure_ascii=False), json.dumps(dst_rel, ensure_ascii=False)))
             if "/" in src_rel:
                 forms.append((src_rel, dst_rel))
                 forms.append((src_rel.replace("/", "\\"), dst_rel.replace("/", "\\")))
@@ -517,11 +521,11 @@ def main(argv: list[str] | None = None) -> int:
             if refs:
                 problems.append(f"'{src}' is still linked from {len(refs)} place(s); "
                                 "relink or keep it, or pass --allow-linked")
-    print_plan(problems, edits, referrers, outside, move_map, unreadable)
-    if unreadable and not getattr(args, "allow_unread", False):
+    if unreadable and not args.allow_unread:
         problems.append(f"{len(unreadable)} file(s) could not be read, so links in them were not "
                         "checked (often cloud files not downloaded yet: download them, or pass "
                         "--allow-unread)")
+    print_plan(problems, edits, referrers, outside, move_map, unreadable)
     if problems:
         return 1
     if args.cmd == "plan" or not args.apply:
