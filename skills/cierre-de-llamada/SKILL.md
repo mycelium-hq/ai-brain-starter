@@ -1,6 +1,6 @@
 ---
 name: cierre-de-llamada
-description: Use when a SALES or CLIENT call just ended and the follow-up needs to be produced from its transcript. Triggers: /cierre, "close out this call", "acabo de tener una llamada", "arma el seguimiento", "what's the follow-up on this call", "qué sigue con este cliente", or the user pastes a sales-call transcript. Produces seven blocks: CRM summary, deal state, tasks, follow-up email draft, reminder, note to the sales lead, and what worked / what did not. NOT for internal team meetings (use meeting-todos) and NOT for personal notes (use note-todos).
+description: "Use right after a sales or client call to turn its transcript into a CRM summary, deal state, tasks and a follow-up email draft. /cierre"
 ---
 
 # Call close-out

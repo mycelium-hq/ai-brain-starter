@@ -1,6 +1,6 @@
 ---
 name: doubt-driven-development
-description: 'Use when correctness matters more than speed: about to commit non-trivial code, make an architectural call under uncertainty, work in unfamiliar code, or assert what the compiler cannot check (''this is safe'', ''thread-safe'', ''this scales'', ''matches the spec''). Strongest on high-stakes surfaces (production deploys, security-sensitive logic, data migrations, irreversible operations) and when the user asks to sanity-check, red-team, double-check, or get a second opinion on a decision.'
+description: "Use when correctness matters more than speed (risky code, deploys, migrations, security) to get an independent second look before committing."
 ---
 
 # Doubt-Driven Development

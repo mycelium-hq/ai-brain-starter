@@ -1,6 +1,6 @@
 ---
 name: ingest-github
-description: Use when the user says /ingest-github <owner/repo> [--days N], or asks to ingest, capture, sync, pull, mirror, or import a GitHub repo's recent activity (merged PRs, issues, commits) into the vault, second brain, or knowledge graph, or wants repo history queryable by graphify or External Inputs refreshed. Not for opening PRs, creating issues, one-off PR diff reads, or non-GitHub sources (Slack, Notion, email have their own ingest-* connectors).
+description: "Use to pull a GitHub repo's recent pull requests, issues and commits into the vault. /ingest-github owner/repo"
 argument-hint: "<owner/repo> [--days N]"
 ---
 

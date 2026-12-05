@@ -1,6 +1,6 @@
 ---
 name: coaching
-description: 'Use when the user wants to process a hard conversation, a decision they''re second-guessing, or accumulated friction with a person (too big for a daily journal), wants panel takes that update with their corrections, or wants growth on a theme tracked over weeks. Triggers: /coaching, "coach me through this", "help me process this". NOT fitness coaching (/coach), daily entries (/journal), weekly/monthly reviews (/weekly, /monthly), or cross-session pattern detection (/patterns).'
+description: "Use to work through a hard conversation, a decision you doubt, or friction with someone, with the panel's takes and growth tracked over weeks. /coaching"
 ---
 
 # Coaching Session — Multi-Pass Panel + Accountability Tracking

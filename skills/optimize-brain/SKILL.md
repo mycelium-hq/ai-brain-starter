@@ -1,7 +1,7 @@
 ---
 type: skill
 name: optimize-brain
-description: Deep optimization for an existing Obsidian vault. Compress archives into summaries, standardize contacts, tag journals, clean up the graph, build dashboards, and create domain summaries. The weekend version of /setup-brain.
+description: "Use for a deep clean of an existing vault: compress archives, standardize contacts, tag journals, build dashboards. /optimize-brain"
 trigger: /optimize-brain
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: setup-brain
-description: Set up or upgrade an AI-powered Obsidian vault. Interviews you, builds your vault structure (or works with what you already have), creates your CLAUDE.md memory file, installs tools, and gets you journaling — all in one conversation. Also has a repair/upgrade path for existing users.
+description: "Use to set up or upgrade an AI second brain: interviews you, builds the vault and its memory file, installs tools and starts journaling. Also repairs an old install."
 ---
 
 # AI Brain Starter — Interactive Setup

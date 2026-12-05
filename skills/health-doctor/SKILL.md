@@ -1,6 +1,6 @@
 ---
 name: health-doctor
-description: Use when the user runs /health doctor or /health status, asks whether the health auto-chain is working, when the last Oura, Fitbit, Apple Health, or labs sync happened, whether the coach prescribed today, why a workout or prescription didn't appear in the calendar, why wearable data looks stale or missing, whether an out-of-range lab marker needs a re-test, or wants to confirm health-mcp hook wiring after first-time setup.
+description: "Use to check that wearable and lab syncs and the daily workout are working, or why health data looks stale. /health doctor"
 ---
 
 # health-doctor
