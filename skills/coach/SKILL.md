@@ -1,6 +1,6 @@
 ---
 name: coach
-description: Use when the user says /coach (today, week, month, profile, log), asks what to do today for training, asks for a workout, weekly training plan, or longevity plan, wants to log a finished workout or check lift progression (PR, plateau, deload), or a scheduled morning task fires to drop today's workout into the calendar. NOT for importing health data (use ingest-health/health-setup), raw biometric queries without a prescription, or emotional/life coaching (use coaching).
+description: "Use for training: today's workout, a weekly or longevity plan, logging a workout, lift progress. /coach. Not for life coaching (use coaching)."
 ---
 
 # coach, the longevity + fitness coach

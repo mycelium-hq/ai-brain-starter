@@ -1,6 +1,6 @@
 ---
 name: instinct-export
-description: Use when the user runs /instinct-export or wants to share, back up, hand off, or publish learned instincts to another machine, harness, or teammate — 'export my instincts', 'make an instinct pack', 'build a house/team instinct library', 'send my rules to a teammate', 'move instincts to my new laptop'. Part of the Instinct Engine. NOT for reading or reviewing memories (use /patterns) and NOT for importing a pack (use /instinct-import).
+description: "Use to share or back up your learned instincts as a portable pack for another machine or a teammate. /instinct-export"
 trigger: /instinct-export
 ---
 

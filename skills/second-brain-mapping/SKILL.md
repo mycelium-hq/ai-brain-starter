@@ -1,6 +1,6 @@
 ---
 name: second-brain-mapping
-description: 'Use when the user wants to map or remap their second brain, refresh the vault''s queryable metadata index, extract structured frontmatter from typed notes (books, meetings, people, journals, goals), fill wikilink gaps, or surface cross-type insights and patterns no single file shows. Triggers: /second-brain-mapping, "map my second brain", "make my vault queryable", "refresh vault metadata", stale or sparse Dataview fields. Not for single-file reads or querying an existing graph (use graphify).'
+description: "Use to map the vault: extract structured details from typed notes and surface cross-note insights. /second-brain-mapping"
 trigger: /second-brain-mapping
 argument-hint: "[--metadata-only | --insights-only | --dry-run | --sample [N] | --force | --type <name>]"
 ---

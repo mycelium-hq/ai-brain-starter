@@ -1,7 +1,7 @@
 ---
 type: skill
 name: diagnose
-description: 'Use when an AI Brain vault needs a health check or something feels off: Claude ignores CLAUDE.md, journal entries missing from /weekly, hooks not firing, something broke after a git pull, a friend''s install misbehaves, Obsidian crashes or pegs the CPU, a .claude/worktrees folder appeared, Granola/WhatsApp/Slack/Gmail notes stopped arriving, or Windows .ps1 scripts error. Also after major /setup-brain upgrades. Not for debugging code; audits the vault install only.'
+description: "Use when the AI Brain install misbehaves (instructions ignored, hooks or imports not running, vault slow): a read-only health check. /diagnose"
 trigger: /diagnose
 argument-hint: "[vault path, defaults to $VAULT_PATH or current directory]"
 tool_access:

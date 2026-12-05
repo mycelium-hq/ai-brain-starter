@@ -1,6 +1,6 @@
 ---
 name: instinct-import
-description: 'Use when bringing a teammate''s, another machine''s, or another harness''s instincts into this vault: the user runs /instinct-import, shares a portable YAML instinct pack (PACK.yaml), or asks to merge, adopt, sync, or inherit shared instincts. Confidence-gated so local instincts are never clobbered. Part of the Instinct Engine; pairs with instinct-export. Do NOT use to author memories by hand (just write the file).'
+description: "Use to bring in a teammate's or another machine's instinct pack without overwriting your own. /instinct-import"
 trigger: /instinct-import
 ---
 

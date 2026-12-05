@@ -17,6 +17,16 @@ The kit logged which skills you typed as `/name`, but it missed every skill Clau
 
 ---
 
+## 2026-12-05: Every starter skill keeps its description, even next to other plugins
+
+**Who this affects:** anyone who installed other plugins or skills beside the starter.
+
+Claude Code only has room for about 30,000 characters of skill descriptions. Past that it cuts descriptions without warning, and a skill without its description mostly stops being picked. The starter's 38 descriptions took about 17,000 characters, so with a few more plugins (for example superpowers, the Obsidian skills and the Sentry skills) the total went over the limit. Each description is now one or two plain lines saying when to use the skill, about 4,900 characters in all, and that same setup now fits. Codex and other agents read the same short lines.
+
+To see which skills you never use and what they cost, run `/skill-doctor` in Claude Code (2.1.261 or later).
+
+---
+
 ## 2026-12-05: `/optimize-brain` moves, renames and archives notes without breaking links
 
 **Who this affects:** anyone who lets `/optimize-brain` (or setup's AI chat cleanup) tidy root files or rename imported chats.

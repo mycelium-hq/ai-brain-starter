@@ -1,6 +1,6 @@
 ---
 name: health-context
-description: 'Use when a host skill that benefits from biometric context runs: daily-journal (/journal), coaching, advisory-panel (/panel), patterns, or insights (/weekly, /monthly). Also use when the user asks how HRV, sleep, recovery, resting heart rate, steps, or workouts relate to a journal entry, coaching window, decision, pattern, or weekly review. Companion layer, never standalone. Setup: health-setup. Data import: ingest-health. Sync diagnostics: health-doctor.'
+description: "Use alongside journal, coaching, patterns or reviews to bring in body data (sleep, HRV, recovery, workouts). A companion layer, not run on its own."
 ---
 
 # health-context, biometric context for substrate skills

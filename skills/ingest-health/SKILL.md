@@ -1,6 +1,6 @@
 ---
 name: ingest-health
-description: Use when the user says /ingest-health, asks to import, sync, ingest, or load Apple Health / Apple Watch / HealthKit data, has a fresh export.zip from the iPhone Health app, a Simple Health Export CSV folder, or a Health Auto Export TCP live feed, or when health-mcp queries return empty because no data was ever imported. Not for querying existing health data (health-mcp tools do that) or non-Apple wearables (Garmin, Whoop, Oura).
+description: "Use to import Apple Health or Apple Watch data (export.zip, CSV folder or live feed) into the vault. /ingest-health"
 ---
 
 # ingest-health, Apple Health to DuckDB connector
