@@ -91,7 +91,39 @@ def _inline_bypass(command: str, var: str) -> bool:
     return False
 
 
-_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+_HEREDOC_DELIM_RE = re.compile(r"-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _heredoc_delims(line: str):
+    """Delimiters of the real heredocs a line opens: `<<` outside quotes, not
+    part of a `<<<` here-string. A `<<EOF` inside quotes is just text."""
+    out, quote, i, n = [], None, 0, len(line)
+    while i < n:
+        c = line[i]
+        if quote:
+            if c == "\\" and quote == '"' and i + 1 < n:
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+        elif c == "\\":
+            i += 2
+            continue
+        elif line.startswith("<<<", i):
+            i += 3
+            continue
+        elif line.startswith("<<", i):
+            m = _HEREDOC_DELIM_RE.match(line, i + 2)
+            if m:
+                out.append(m.group(2))
+                i = m.end()
+                continue
+        i += 1
+    return out
 
 
 def _single_write_bypass(cmd: str, var: str) -> bool:
@@ -110,9 +142,11 @@ def _single_write_bypass(cmd: str, var: str) -> bool:
             and _matches_life_record(first)):
         return False
     rest = lines[1:]
-    hd = _HEREDOC_RE.search(first)
-    if hd:
-        delim = hd.group(2)
+    delims = _heredoc_delims(first)
+    if len(delims) > 1:
+        return False                     # several heredocs: not provably one write
+    if delims:
+        delim = delims[0]
         for i, line in enumerate(rest):
             if line.strip() == delim:
                 rest = rest[i + 1:]
