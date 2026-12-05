@@ -117,7 +117,6 @@ SKIP_PARTS = {".git", "node_modules", "__pycache__", ".venv"}
 NO_TEST_BASELINE: Set[str] = {
     # -- correctness / process guards --
     "agent-briefing-check",
-    "check-rule-conflicts-on-write",
     "list-wip-stashes-on-session-start",
     "permission-denied",
     "pre-compact-context",

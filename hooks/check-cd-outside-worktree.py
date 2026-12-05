@@ -72,19 +72,25 @@ def _inline_bypass(command, var):
     """True iff a `<var>=1` assignment leads any shell segment of `command`
     (`WORKTREE_CD_BYPASS=1 cd x`, `ls && WORKTREE_CD_BYPASS=1 cd x`). A token
     inside quotes is not a leading assignment (`echo 'X=1'` -> no)."""
+    # Heredoc: only line 1 before `<<` can carry a prefix; body lines are data
+    # (tickets#152, same rule as _lib/shell_parse.leading_env_assigns).
+    if "<<" in command:
+        command = command.split("\n", 1)[0].split("<<", 1)[0]
     for seg in SEGMENT_SPLIT_RE.split(command):
         try:
             tokens = shlex.split(seg)
         except ValueError:
             tokens = seg.split()
-        i = 0
+        i, hit = 0, False
         while i < len(tokens) and (_ENV_ASSIGN_RE.match(tokens[i])
                                    or tokens[i] in _WRAPPER_PREFIXES):
             if _ENV_ASSIGN_RE.match(tokens[i]):
                 k, _, v = tokens[i].partition("=")
                 if k == var and v == "1":
-                    return True
+                    hit = True
             i += 1
+        if hit and i < len(tokens):   # a bare `X=1` prefixes nothing
+            return True
     return False
 
 
@@ -141,12 +147,12 @@ def main() -> int:
     if not command.strip():
         return 0
 
-    # Inline `WORKTREE_CD_BYPASS=1 cd ...` prefix: the session-env check at the
-    # top can't see a prefix that lives only in the command string.
-    if _inline_bypass(command, "WORKTREE_CD_BYPASS"):
-        return 0
-
     for seg in SEGMENT_SPLIT_RE.split(command):
+        # Inline `WORKTREE_CD_BYPASS=1 cd ...` covers THAT cd only (tickets#152):
+        # a token elsewhere in the command (heredoc body, comment, `true`) is
+        # not a bypass for a different cd.
+        if _inline_bypass(seg, "WORKTREE_CD_BYPASS"):
+            continue
         # Strip any leading `VAR=val` / wrapper prefix so an env-prefixed cd is
         # still detected — `^cd` alone misses `FOO=1 cd /main` (a real
         # HEAD-drift false-negative). The WORKTREE_CD_BYPASS prefix is already

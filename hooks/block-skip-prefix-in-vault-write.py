@@ -69,20 +69,95 @@ _WRAPPER_PREFIXES = {"env", "command", "exec", "builtin", "nohup", "sudo", "time
 def _inline_bypass(command: str, var: str) -> bool:
     """True iff a `<var>=1` assignment leads any shell segment of `command`.
     A token inside quotes is not a leading assignment (`echo 'X=1'` -> no)."""
+    # Heredoc: only line 1 before `<<` can carry a prefix; body lines are data
+    # (tickets#152, same rule as _lib/shell_parse.leading_env_assigns).
+    if "<<" in command:
+        command = command.split("\n", 1)[0].split("<<", 1)[0]
     for seg in SEGMENT_SPLIT_RE.split(command):
         try:
             tokens = shlex.split(seg)
         except ValueError:
             tokens = seg.split()
-        i = 0
+        i, hit = 0, False
         while i < len(tokens) and (_ENV_ASSIGN_RE.match(tokens[i])
                                    or tokens[i] in _WRAPPER_PREFIXES):
             if _ENV_ASSIGN_RE.match(tokens[i]):
                 k, _, v = tokens[i].partition("=")
                 if k == var and v == "1":
-                    return True
+                    hit = True
             i += 1
+        if hit and i < len(tokens):   # a bare `X=1` prefixes nothing
+            return True
     return False
+
+
+_HEREDOC_DELIM_RE = re.compile(r"-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _heredoc_delims(line: str):
+    """Delimiters of the real heredocs a line opens: `<<` outside quotes, not
+    part of a `<<<` here-string. A `<<EOF` inside quotes is just text."""
+    out, quote, i, n = [], None, 0, len(line)
+    while i < n:
+        c = line[i]
+        if quote:
+            if c == "\\" and quote == '"' and i + 1 < n:
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+        elif c == "\\":
+            i += 2
+            continue
+        elif line.startswith("<<<", i):
+            i += 3
+            continue
+        elif line.startswith("<<", i):
+            m = _HEREDOC_DELIM_RE.match(line, i + 2)
+            if m:
+                out.append(m.group(2))
+                i = m.end()
+                continue
+        i += 1
+    return out
+
+
+def _single_write_bypass(cmd: str, var: str) -> bool:
+    """The inline prefix counts only when the WHOLE command is that one write
+    (tickets#152): one command on line 1, carrying the prefix, a redirect and
+    the life-record path, optionally feeding one heredoc, and nothing after the
+    heredoc's closing line. A token on another command, in a heredoc body or in
+    a comment is data, and one honest bypass never covers a second write.
+    """
+    lines = cmd.split("\n")
+    first = lines[0]
+    if re.search(r"&&|\|\||[;|&]", first):
+        return False
+    # A comment or a `${...}` can fake a heredoc marker, and a substitution can
+    # hide a second write; refuse any of them, quoted or not (fails safe).
+    if any(t in first for t in ("#", "${", "$(", "`", "<(", ">(")):
+        return False
+    if not (_inline_bypass(first, var)
+            and any(m in first for m in BASH_REDIRECT_MARKERS)
+            and _matches_life_record(first)):
+        return False
+    rest = lines[1:]
+    delims = _heredoc_delims(first)
+    if len(delims) > 1:
+        return False                     # several heredocs: not provably one write
+    if delims:
+        delim = delims[0]
+        for i, line in enumerate(rest):
+            if line.strip() == delim:
+                rest = rest[i + 1:]
+                break
+        else:
+            return False                 # unterminated heredoc: not provably one write
+    return not any(line.strip() for line in rest)
 
 
 # --- scope -------------------------------------------------------------------
@@ -220,7 +295,7 @@ def main() -> None:
 
     elif tool_name == "Bash":
         cmd = tool_input.get("command", "") or ""
-        if _inline_bypass(cmd, "SKIP_PREFIX_BYPASS"):
+        if _single_write_bypass(cmd, "SKIP_PREFIX_BYPASS"):
             sys.exit(0)
         if not _matches_life_record(cmd) or _is_self_ref_exempt(cmd):
             sys.exit(0)

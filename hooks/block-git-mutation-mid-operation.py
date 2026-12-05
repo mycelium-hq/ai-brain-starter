@@ -341,21 +341,24 @@ NOT_A_CD = object()
 GIT_TIMEOUT_SEC = 5
 
 
-def _inline_bypass(command: str, var: str) -> bool:
-    """True iff `<var>=1` leads any shell segment of `command`. A quoted token
-    is not a leading assignment (`echo 'X=1'` -> no)."""
-    for seg in _segments(command)[0]:
-        try:
-            tokens = shlex.split(seg)
-        except ValueError:
-            tokens = seg.split()
-        for tok in tokens:
-            if not (ENV_ASSIGN_RE.match(tok) or tok in WRAPPER_PREFIXES):
-                break
-            if ENV_ASSIGN_RE.match(tok):
-                k, _, v = tok.partition("=")
-                if k == var and v == "1":
-                    return True
+def _segment_inline_bypass(seg: str, var: str) -> bool:
+    """True iff `<var>=1` is a leading assignment of THIS segment, i.e. it
+    prefixes the very git call the segment holds.
+
+    Per segment, never a union across the command (tickets#152). The old check
+    honored the token if it led ANY newline-split piece, so a heredoc body line,
+    a comment tail, bare trailing text, `export` AFTER the commit, or a prefix on
+    an unrelated `true` all waved through the real `git commit` beside it --
+    quoting the guard's own block message next to a commit disarmed it. A
+    quoted token is not an assignment (`echo 'X=1'`), and `export X=1; git ...`
+    is not honored either: write it as a prefix on the git call itself.
+    """
+    tokens = shell_tokens(seg.strip())
+    for tok in tokens:
+        if not (ENV_ASSIGN_RE.match(tok) or tok in WRAPPER_PREFIXES):
+            return False
+        if tok == f"{var}=1":
+            return True
     return False
 
 
@@ -828,8 +831,7 @@ def main() -> int:
     if "git" not in command.lower():
         return 0
 
-    bypassed = bypass_env or _inline_bypass(command, BYPASS_VAR)
-
+    segs = _segments(command)[0]
     session_cwd = payload.get("cwd") or os.getcwd()
     seg_cwds = _cwd_candidates_by_segment(command, session_cwd)
     warnings = []
@@ -840,6 +842,9 @@ def main() -> int:
             continue
         if _is_resolution(subcmd, args):
             continue  # ending the operation is exactly what should stay possible
+
+        seg_text = segs[seg_index] if seg_index < len(segs) else ""
+        bypassed = bypass_env or _segment_inline_bypass(seg_text, BYPASS_VAR)
 
         bases = seg_cwds[seg_index] if seg_index < len(seg_cwds) else [session_cwd]
         moved = bases != [session_cwd]
@@ -873,10 +878,13 @@ def main() -> int:
                     # Honored -- and now on the record, with the thing it let
                     # through. This is the ONLY place a bypass is logged: one
                     # that suppressed nothing is not worth a line.
+                    # `break`, not `return 0`: a bypass covers ITS git call
+                    # only. Returning here let a bypassed (or phantom) call
+                    # wave through every later git call in the command.
                     log_fire(HOOK_NAME, status="bypassed", subcmd=subcmd,
                              marker=marker, workdir=workdir, git_dir=git_dir,
                              via="env" if bypass_env else "inline")
-                    return 0
+                    break
                 log_fire(HOOK_NAME, status="blocked", subcmd=subcmd,
                          marker=marker, workdir=workdir, git_dir=git_dir)
                 sys.stderr.write(_block_message(
@@ -886,11 +894,13 @@ def main() -> int:
                 return 2
 
             # One warning per repository, not per candidate path that reaches it.
+            if bypassed:
+                continue
             if _is_detached(git_dir) and git_dir not in warned_git_dirs:
                 warned_git_dirs.add(git_dir)
                 warnings.append(_detached_warning(subcmd, git_dir, workdir))
 
-    if warnings and not bypassed:
+    if warnings:
         log_fire(HOOK_NAME, status="warned", detail="detached-head")
         print(json.dumps({
             "hookSpecificOutput": {
