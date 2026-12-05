@@ -3,7 +3,7 @@ Perfil corporativo.
 Todavía no se instaló ni se cambió nada.
 
 Si decís que sí, esto queda en tu computadora:
-  74 hooks en ~/.claude/settings.json: scripts que Claude Code
+  73 hooks en ~/.claude/settings.json: scripts que Claude Code
     corre solo, en cada sesión.
     3 más cuando exista tu vault.
   Skills en ~/.claude/skills, comandos slash en ~/.claude/commands.

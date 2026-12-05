@@ -176,7 +176,7 @@ NON_COMMAND_TOKENS = {
     "config", "hooks", "vim", "bug", "pr-comments", "add-dir",
     "allowed-tools", "ide", "login", "logout", "output-style", "rewind",
     "sandbox", "terminal-setup", "todos", "export", "memory",
-    "install-github-app", "statusline", "schedule", "stats",
+    "install-github-app", "statusline", "schedule", "stats", "skill-doctor",
     # obra/superpowers bundle (POWER_TOOLS.md: installed from an external
     # repo via bootstrap.sh, never shipped inside this one).
     "brainstorming", "systematic-debugging", "test-driven-development",
