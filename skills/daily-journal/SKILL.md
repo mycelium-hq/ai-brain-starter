@@ -5,7 +5,7 @@ description: "Use to journal: a daily or end-of-day check-in, venting, a brain-d
 
 # Daily Journal — Interview & Log
 
-A conversational journaling skill that interviews the user, identifies their emotional floor, runs a behavior accountability check, consults the advisory panel, and saves a properly formatted journal entry to their Obsidian vault.
+A conversational journaling skill that interviews the user, identifies their emotional floor, runs a behavior accountability check, consults the advisory panel, and saves a properly formatted journal entry to their notes folder.
 
 > **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real path before you read this). The detail files under `{SKILL_DIR}/references/` are part of this skill: when a step says to read one, read it before acting on that step. If a path does not resolve, name the missing file and stop; never guess another location.
 
@@ -813,7 +813,7 @@ After saving the journal entry, scan the full conversation for any **action item
 - Conversations they flagged as needed (hard talk with X, call with Y)
 - Events or deadlines mentioned that need a task
 
-**CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line. Do this first, even when it is the only item.
+**CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->. Do this first, even when it is the only item.
 
 If you find any other items:
 1. Read the personal to-do file (check CLAUDE.md for the path) to check for duplicates

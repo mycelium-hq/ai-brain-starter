@@ -105,7 +105,9 @@ Create all of the following:
 
 Save the full content package to the Writing folder: `Talk Repurpose - [Event Name] - YYYY-MM-DD.md`
 Append short-form notes directly to the drafts file.
+<!-- vault-only -->
 Open the main file in Obsidian when done (if Local REST API is available).
+<!-- /vault-only -->
 
 ## Rules
 

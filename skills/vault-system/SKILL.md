@@ -24,15 +24,21 @@ This is the SUBSTRATE layer. It maintains what every other skill uses.
 | Trigger | Skill / tool |
 |---|---|
 | Knowledge graph stale or never built for a corpus | `graphify` |
-| Existing graph query (find concept / path / cluster) | your graph-query tool, or Obsidian graph view |
+| Existing graph query (find concept / path / cluster) | your graph-query tool<!-- vault-only -->, or Obsidian graph view<!-- /vault-only --> |
 | Typed-file metadata extraction (books, meetings, people, articles, goals) | `second-brain-mapping` |
+<!-- vault-only -->
 | Vault self-check (CLAUDE.md / Meta folder / skills / hooks / MCPs / journal index) | `diagnose` |
+<!-- /vault-only -->
 | Files edited many times in a short window (drift hotspot) | a drift-detection pass → a Drift Audit note |
 | Recurring corruption pattern needs codification | codify it into a new rule file in your rules dir |
 | Journals missing body / frontmatter context | `backfill-journal-body-context` |
+<!-- vault-only -->
 | Vault types not yet set up (new vault or refresh) | `setup-vault-types` |
+<!-- /vault-only -->
 | Memory index getting long (truncation cliff) | `consolidate-memory` |
+<!-- vault-only -->
 | Obsidian Bases / JSON Canvas / Markdown / CLI work | the matching `obsidian:*` skill |
+<!-- /vault-only -->
 
 If unclear → ask ONE question. Don't guess.
 
@@ -58,7 +64,9 @@ If unclear → ask ONE question. Don't guess.
 - Cross-type insights (patterns no single file shows) → `second-brain-mapping` (insights phase)
 
 ### Diagnostics + drift
+<!-- vault-only -->
 - Vault self-check → `diagnose`
+<!-- /vault-only -->
 - Drift detection (files edited many times in 30d) → a drift-detection pass → a Drift Audit note
 
 ### Rule extraction + memory
@@ -70,14 +78,18 @@ If unclear → ask ONE question. Don't guess.
 - Tag / taxonomy consistency check → manual against your canonical tag list
 
 ### Vault setup + onboarding
+<!-- vault-only -->
 - Setup vault types (frontmatter taxonomy) → `setup-vault-types`
+<!-- /vault-only -->
 - Setup the substrate on a new vault → the bootstrap flow
 
+<!-- vault-only -->
 ### Obsidian tooling
 - CLI (backlinks, search, unresolved, orphans, properties) → `obsidian:obsidian-cli`
 - Bases queries (typed views) → `obsidian:obsidian-bases`
 - JSON Canvas creation / edit → `obsidian:json-canvas`
 - Markdown specifics (callouts, wikilinks, embeds) → `obsidian:obsidian-markdown`
+<!-- /vault-only -->
 
 ## Step 4. Post-flight (gates "done")
 
