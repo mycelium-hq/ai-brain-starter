@@ -9,11 +9,12 @@
 #   1. pwsh, "<gear> Meta" vault, Restricted policy -> journal-preflight.py lands
 #   2. Windows PowerShell 5.1 only (pwsh off PATH), plain "Meta" vault -> lands
 #   3. MUTATION: the old bash-style flags (--quiet / --vault) -> does NOT land
+#      (with its control 3a: the right flags alone do land)
 #   4. MUTATION: no -ExecutionPolicy Bypass under Restricted -> does NOT land
 #   5. NEGATIVE: no PowerShell at all -> exit 0, nothing lands, and the hook says
 #      "auto-repair could not complete" instead of claiming a repair
 #
-# 3 and 4 run a copy of the healer with the fix undone, so this suite proves on
+# 3b and 4 run a copy of the healer with the fix undone, so this suite proves on
 # every run that it would go red if the launch shape regressed.
 #
 # Restricted is the default policy of Windows PowerShell 5.1 on a client PC (a
@@ -48,11 +49,15 @@ if (-not $PwshCmd -or -not $PsCmd) {
     exit 1
 }
 $PsDir = Split-Path -Parent $PsCmd.Source
-foreach ($p in @($PyDir)) {
-    if ((Test-Path (Join-Path $p "pwsh.exe")) -or (Test-Path (Join-Path $p "powershell.exe"))) {
-        Write-Host "::error::python's folder also holds a PowerShell; the sealed-PATH cases would be vacuous"
-        exit 1
-    }
+# Sealed-PATH premises: python's folder holds no PowerShell at all (cases 2, 4, 5),
+# and Windows PowerShell's folder holds no pwsh (so case 2 really runs 5.1).
+if ((Test-Path (Join-Path $PyDir "pwsh.exe")) -or (Test-Path (Join-Path $PyDir "powershell.exe"))) {
+    Write-Host "::error::python's folder also holds a PowerShell; the sealed-PATH cases would be vacuous"
+    exit 1
+}
+if (Test-Path (Join-Path $PsDir "pwsh.exe")) {
+    Write-Host "::error::Windows PowerShell's folder also holds pwsh; case 2 would not test 5.1"
+    exit 1
 }
 
 $Root = Join-Path ([IO.Path]::GetTempPath()) ("heal-win-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
@@ -119,34 +124,51 @@ if ($r.Code -eq 0) { Ok "exit 0" } else { Bad "case 2 exit $($r.Code): $($r.Out)
 if (Test-Path -LiteralPath $c2.Dest) { Ok "journal-preflight.py landed in 'Meta\scripts' via powershell.exe" }
 else { Bad "case 2: preflight did not land through Windows PowerShell 5.1. Output: $($r.Out)" }
 
-# A copy of the healer with one fix undone. Fails the suite if the edit did not apply,
-# so a renamed line can never turn a mutation control into a silent pass.
-function Mutant([string]$Name, [string]$From, [string]$To) {
+# A copy of the healer with some text swapped. Fails the suite if an edit did not
+# apply, so a renamed line can never turn a mutation control into a silent pass.
+function Mutant([string]$Name, [object[]]$Pairs) {
     $src = Get-Content -LiteralPath $Heal -Raw -Encoding UTF8
-    if (-not $src.Contains($From)) { Bad "mutation '$Name': text not found in healer: $From"; return $null }
+    foreach ($pair in $Pairs) {
+        if (-not $src.Contains($pair[0])) { Bad "mutation '$Name': text not found in healer: $($pair[0])"; return $null }
+        $src = $src.Replace($pair[0], $pair[1])
+    }
     $dir = Join-Path $Root "mut-$Name\scripts"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $dest = Join-Path $dir "heal-journal-guard.py"
-    [IO.File]::WriteAllText($dest, $src.Replace($From, $To), (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($dest, $src, (New-Object Text.UTF8Encoding $false))
     return $dest
 }
 
-Write-Host "=== 3. MUTATION: bash-style --quiet / --vault must NOT repair ==="
-$m3 = Mutant "bashflags" '"-File", str(script), "-Quiet"]' '"-File", str(script), "--quiet"]'
-if ($m3) {
-    $src3 = (Get-Content -LiteralPath $m3 -Raw -Encoding UTF8)
-    if ($src3.Contains('cmd += ["-Vault", vault]')) {
-        [IO.File]::WriteAllText($m3, $src3.Replace('cmd += ["-Vault", vault]', 'cmd += ["--vault", vault]'), (New-Object Text.UTF8Encoding $false))
-        $c3 = New-Case "c3" "Meta"
-        $r = HealNow $c3 $m3 $FullPath $false
-        if ($r.Code -eq 0) { Ok "mutant still exits 0 (fail-open)" } else { Bad "case 3 exit $($r.Code)" }
-        if (-not (Test-Path -LiteralPath $c3.Dest)) { Ok "bash-style flags do not repair (this suite catches that regression)" }
-        else { Bad "case 3: --quiet/--vault still landed the preflight; the suite cannot see a flag regression" }
-    } else { Bad "mutation 'bashflags': -Vault line not found in healer" }
+# The healer ALSO exports VAULT_ROOT to the .ps1, and the .ps1 ignores flags it does
+# not know, so with VAULT_ROOT set even bash-style flags still repair (seen on the
+# first CI run). To test the flag shape, both copies below drop that export, so
+# -Vault is the only way the vault reaches the script (the temp settings.json holds
+# no vault hook either).
+$NoEnv = @(, @('env["VAULT_ROOT"] = vault', 'pass'))
+
+Write-Host "=== 3a. CONTROL: right flags, no VAULT_ROOT export -> -Vault alone repairs ==="
+$m3a = Mutant "noenv" $NoEnv
+if ($m3a) {
+    $c3a = New-Case "c3a" "Meta"
+    $r = HealNow $c3a $m3a $FullPath $false
+    if (Test-Path -LiteralPath $c3a.Dest) { Ok "-Vault alone lands the preflight" }
+    else { Bad "case 3a: -Vault alone did not repair; case 3b would be vacuous. Output: $($r.Out)" }
+}
+
+Write-Host "=== 3b. MUTATION: bash-style --quiet / --vault must NOT repair ==="
+$m3b = Mutant "bashflags" ($NoEnv + @(
+    , @('"-File", str(script), "-Quiet"]', '"-File", str(script), "--quiet"]')
+    , @('cmd += ["-Vault", vault]', 'cmd += ["--vault", vault]')))
+if ($m3b) {
+    $c3b = New-Case "c3b" "Meta"
+    $r = HealNow $c3b $m3b $FullPath $false
+    if ($r.Code -eq 0) { Ok "mutant still exits 0 (fail-open)" } else { Bad "case 3b exit $($r.Code)" }
+    if (-not (Test-Path -LiteralPath $c3b.Dest)) { Ok "bash-style flags do not repair (this suite catches that regression)" }
+    else { Bad "case 3b: --quiet/--vault still landed the preflight; the suite cannot see a flag regression" }
 }
 
 Write-Host "=== 4. MUTATION: no -ExecutionPolicy Bypass under Restricted must NOT repair ==="
-$m4 = Mutant "nobypass" '"-ExecutionPolicy", "Bypass",' ''
+$m4 = Mutant "nobypass" @(, @('"-ExecutionPolicy", "Bypass",', ''))
 if ($m4) {
     $c4 = New-Case "c4" "Meta"
     $r = HealNow $c4 $m4 $PsOnlyPath $true
