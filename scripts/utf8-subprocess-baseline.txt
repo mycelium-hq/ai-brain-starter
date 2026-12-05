@@ -3,7 +3,6 @@
 # adding a new offender, fails scripts/check-utf8-subprocess.py.
 # Fix by adding: encoding="utf-8", errors="replace"
 e2f343536da6ef508c45d335a9d2fbe9977f40aaa152f5c86913ddeb82f9c531 hooks/_lib/git_locks.py
-25d963d25e1e2e6844a35133bbad1d0aad8d03de424e29d4a406a67cb1d4c1cb hooks/check-rule-conflicts-on-write.py
 85006d7e25f42ba787b2ce616bd1c71590c3990f89f3153a6f958156c93029ed hooks/coach-auto-prescribe-on-journal.py
 ac7426e7a2a02811da42a1f641dbac727d956b81a0c8b2fe9590555601b4fb9c hooks/hookify-auto-commit.py
 3f3147b4fe67a688156947b8bbbc700bb77c5365748230d8f9c78d666f7c0268 hooks/reconcile-worktree-shared.py
