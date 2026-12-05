@@ -24,7 +24,7 @@ Start with:
 Here's what we can do. Each phase is independent — pick the ones that matter to you, or we can do them all:
 
 1. **File Audit** — scan your vault, report what's there, find the mess (10 min)
-2. **AI Chat Import & Cleanup** — export and import your ChatGPT/Claude/Gemini history, keep the gold, delete the noise (30-60 min)
+2. **AI Chat Import & Cleanup** — export and import your ChatGPT/Claude/Gemini history, keep the gold, archive the noise (30-60 min)
 3. **CRM Standardization** — turn scattered people mentions into queryable contacts (30-60 min)
 4. **Journal Compression** — create monthly summaries from your journal entries (30-60 min)
 5. **Domain Summaries** — one compressed note per life area (20-30 min)
@@ -38,6 +38,39 @@ Here's what we can do. Each phase is independent — pick the ones that matter t
 Which ones do you want to tackle? Or want to start from the top and do them all?"
 
 **Wait for their answer. Don't run everything automatically.**
+
+---
+
+## Moving, Renaming and Archiving Files Safely (every phase)
+
+A move or rename done from the shell does NOT update links the way Obsidian's own rename does, so links break silently. Never use `mv`, `rm`, `Move-Item` or a plain rename on a vault note. Every move, rename or removal in this skill goes through the safe-move script:
+
+```bash
+# 1. See what links to each file. Changes nothing.
+python3 "{SKILL_DIR}/../../scripts/safe-move.py" plan --vault "[VAULT_PATH]" \
+  --move "Chat from March 15.md" "AI Chats/Pricing brainstorm.md" \
+  --also-scan ~/.claude
+
+# 2. After they say yes: do it.
+python3 "{SKILL_DIR}/../../scripts/safe-move.py" move --vault "[VAULT_PATH]" --apply \
+  --move "Chat from March 15.md" "AI Chats/Pricing brainstorm.md"
+
+# Instead of deleting: archive (moves to _archive/, refuses while anything links to it)
+python3 "{SKILL_DIR}/../../scripts/safe-move.py" archive --vault "[VAULT_PATH]" --apply "Utility chat.md"
+```
+
+On Windows use `python` instead of `python3`. Many moves at once: put `[["from", "to"], ...]` in a JSON file and pass `--moves-file plan.json`. A destination ending in `/` keeps the file's name.
+
+What it does, so you can explain it in one line:
+1. **Lists what links to each file first**: wikilinks (`[[Note]]`, `[[folder/Note|alias]]`, `![[embed]]`), markdown links, and the file's path written in hooks, scripts and config. `--also-scan ~/.claude` also lists paths in their Claude settings and hooks outside the vault (listed, not edited: show them and update by hand with their OK).
+2. **Refuses a clashing destination**, including one that differs only by letter case (on Mac and Windows, writing `Context.md` overwrites an existing `context.md`). It never overwrites. Renaming a file's own letter case is fine.
+3. **Copies, verifies the copy byte for byte, then removes the original.**
+4. **Updates the links it found**, including the moved note's own relative links. In journals it changes only the link target, never the words around it.
+5. **Archives instead of deleting.** Nothing in this skill deletes a note. Files go to `_archive/`, and only once nothing links to them.
+
+Every changed file is backed up first in `~/.ai-brain/safe-move-backups/<time>/` with a `manifest.json` of what moved. If it prints `REFUSED`, nothing changed: tell them why and pick another name or relink first. If it prints `UNREAD`, that file could not be read (often a cloud placeholder not downloaded yet), so its links were not checked: say so.
+
+Pattern credit: source: https://github.com/RinDig/icm-architect (MIT), Restructure mode steps 4 and 6.
 
 ---
 
@@ -71,10 +104,10 @@ Potential issues:
 Ask: "Anything here surprise you? Want me to clean up any of these issues before we move on?"
 
 **Quick fixes to offer:**
-- Move root files into appropriate folders
+- Move root files into appropriate folders (with the safe-move script: `plan` first, show what links to each, then `move --apply`)
 - Add missing frontmatter (creationDate, type)
 - Flag duplicates for review
-- Delete empty files (with confirmation)
+- Archive empty files (with confirmation, `safe-move.py archive`, never delete)
 
 ---
 
@@ -97,13 +130,13 @@ Scan all imported chats and categorize:
 
 **Keep and organize:**
 - Chats with real thinking — business strategy, personal processing, creative brainstorming, decision-making
-- Rename with descriptive titles based on content (not "Chat from March 15")
+- Rename with descriptive titles based on content (not "Chat from March 15"), through the safe-move script so every link to the old title follows
 
-**Delete:**
+**Archive (never delete):**
 - Quick utility chats: "how do I resize an image," "what's the capital of," "fix this CSS," "should I buy this milk," "how do I make the elevator work"
 - One-line lookups with no lasting value
 
-Ask before bulk-deleting: "I found [X] chats that look like quick utility questions. Want me to delete those and keep the meaningful ones?"
+Ask before bulk-archiving: "I found [X] chats that look like quick utility questions. Want me to move those to `_archive/` and keep the meaningful ones?" Then `safe-move.py archive` them. Anything still linked stays put and is listed.
 
 **Extract and archive:**
 - Some long chats have one great insight buried in a rambling conversation. Extract the insight into a proper standalone note, then archive the chat.
@@ -113,7 +146,7 @@ Ask before bulk-deleting: "I found [X] chats that look like quick utility questi
 AI Chat Import Complete:
 - Total chats imported: [X]
 - Kept (meaningful): [Y]
-- Deleted (utility): [Z]
+- Archived (utility): [Z]
 - Insights extracted to standalone notes: [W]
 ```
 
@@ -589,6 +622,7 @@ Save to `Meta/Vault Health Report.md`.
 
 - **Don't do everything at once.** Let the user pick phases. If they want all 9, break it into chunks with natural stopping points.
 - **Show before you change.** For CRM standardization, graph cleanup, and wikilink audit — always preview changes before applying.
+- **Move, rename and archive only through `safe-move.py`.** Never `mv`, `rm` or a plain rename on a note: links break silently. Never delete a note; archive it.
 - **Batch large operations.** If they have 500 journal entries, don't process all at once. Do 3-4 months at a time.
 - **Be honest about time.** "This phase has 200 files to process. It'll take about 15 minutes of me working. Want to grab coffee while I do it?"
 - **Celebrate the stats.** People love seeing their vault quantified. "You have 12 years of journals — that's 2,071 entries. That's extraordinary."
