@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-05: `/optimize-brain` moves, renames and archives notes without breaking links
+
+**Who this affects:** anyone who lets `/optimize-brain` (or setup's AI chat cleanup) tidy root files or rename imported chats.
+
+A move or rename done by Claude from the terminal does not update links the way Obsidian's own rename does, so links to a moved note broke silently. Now every move goes through one script that first lists everything linking to the note, refuses a name that already exists (including one that differs only by capital letters, which on Mac and Windows would overwrite the other note), copies and checks the copy, then updates the links. Utility chats are moved to `_archive/` instead of deleted, and a note something still links to stays put. Every changed file is backed up first in `~/.ai-brain/safe-move-backups/`.
+
+---
+
 ## 2026-11-26: Notes in a subfolder of Decisions are no longer blocked as malformed decisions
 
 **Who this affects:** anyone who keeps supporting notes (a worked analysis, a comparison, meeting material) in a folder inside `Decisions/`.
