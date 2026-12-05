@@ -341,7 +341,7 @@ NOT_A_CD = object()
 GIT_TIMEOUT_SEC = 5
 
 
-def _segment_bypass(seg: str, var: str) -> bool:
+def _segment_inline_bypass(seg: str, var: str) -> bool:
     """True iff `<var>=1` is a leading assignment of THIS segment, i.e. it
     prefixes the very git call the segment holds.
 
@@ -844,7 +844,7 @@ def main() -> int:
             continue  # ending the operation is exactly what should stay possible
 
         seg_text = segs[seg_index] if seg_index < len(segs) else ""
-        bypassed = bypass_env or _segment_bypass(seg_text, BYPASS_VAR)
+        bypassed = bypass_env or _segment_inline_bypass(seg_text, BYPASS_VAR)
 
         bases = seg_cwds[seg_index] if seg_index < len(seg_cwds) else [session_cwd]
         moved = bases != [session_cwd]
