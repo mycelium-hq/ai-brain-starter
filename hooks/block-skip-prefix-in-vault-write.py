@@ -137,9 +137,9 @@ def _single_write_bypass(cmd: str, var: str) -> bool:
     first = lines[0]
     if re.search(r"&&|\|\||[;|&]", first):
         return False
-    # A comment can fake a heredoc marker, and a substitution can hide a second
-    # write; refuse either outright, quoted or not (fails safe).
-    if any(t in first for t in ("#", "$(", "`", "<(", ">(")):
+    # A comment or a `${...}` can fake a heredoc marker, and a substitution can
+    # hide a second write; refuse any of them, quoted or not (fails safe).
+    if any(t in first for t in ("#", "${", "$(", "`", "<(", ">(")):
         return False
     if not (_inline_bypass(first, var)
             and any(m in first for m in BASH_REDIRECT_MARKERS)

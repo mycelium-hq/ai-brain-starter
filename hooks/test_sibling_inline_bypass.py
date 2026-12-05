@@ -78,7 +78,8 @@ def main():
              f"{v}=1 cat 'Journals/May 2026/a.md' > /dev/null #<<EOF\n{write}\nEOF",
              f"{v}=1 echo $(printf '__SKIP x' > {j}) 'Journals/May 2026/a.md' > /dev/null",
              f"{v}=1 echo `printf '__SKIP x' > {j}` 'Journals/May 2026/a.md' > /dev/null",
-             f"{v}=1 cat 'Journals/May 2026/a.md' > /dev/null < <(printf '__SKIP x' > {j})"]
+             f"{v}=1 cat 'Journals/May 2026/a.md' > /dev/null < <(printf '__SKIP x' > {j})",
+             f"{v}=1 echo ${{u:-<<EOF}} > 'Journals/May 2026/a.md'\n{write}\nEOF"]
     check(all(sp(c) == 2 for c in fakes), "skip: token on another command or in data does not bypass")
 
     subprocess.run(["rm", "-rf", tmp], capture_output=True)
