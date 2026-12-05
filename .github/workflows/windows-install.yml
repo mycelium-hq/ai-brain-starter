@@ -293,9 +293,9 @@ jobs:
       # sync-vault-scripts.ps1 through pwsh or powershell. The end-to-end install
       # below never reaches that path, and the POSIX test cannot run it, so until
       # this step it had never run on Windows. The suite also runs two copies of
-      # the healer with the fix undone (bash-style flags; no -ExecutionPolicy
-      # Bypass under the Restricted policy of a stock client PC) and fails if
-      # either one still repairs, so it proves it can go red. Needs the Python
+      # the healer with a piece removed (no -Vault; no -ExecutionPolicy Bypass
+      # under the Restricted policy of a stock client PC) and fails if either
+      # one still repairs, so it proves it can go red. Needs the Python
       # pinned above; shares this job's runner instead of adding a second job.
       - name: heal-journal-guard Windows repair path (pwsh + Windows PowerShell 5.1)
         shell: powershell
