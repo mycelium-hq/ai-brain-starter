@@ -1,6 +1,6 @@
 ---
 name: cierre-de-llamada
-description: "Use right after a sales or client call to turn its transcript into a CRM summary, deal state, tasks and a follow-up email draft. /cierre"
+description: "Use right after a sales or client call to turn its transcript into a CRM summary, deal state, tasks and a follow-up email draft. /cierre. Not internal meetings (use meeting-todos)."
 ---
 
 # Call close-out

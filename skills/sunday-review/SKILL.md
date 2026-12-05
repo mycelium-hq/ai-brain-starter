@@ -1,6 +1,6 @@
 ---
 name: sunday-review
-description: "Use for the end-of-week review of journals, patterns, vault health and stale decisions together. /sunday-review"
+description: "Use for the end-of-week review of journals, patterns, vault health and stale decisions together. /sunday-review or /sunday. For journals only, use /weekly."
 ---
 
 # /sunday-review — weekly meta-orchestrator
