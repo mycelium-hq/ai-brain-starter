@@ -1,6 +1,6 @@
 ---
 name: health-setup
-description: "Use to connect a wearable (Apple Watch, Oura, Fitbit, Garmin, Whoop) or fix a failing health connection. /health-setup"
+description: "Use to connect a wearable (Apple Watch, Oura, Fitbit, Garmin, Whoop) or fix a failing health connection. /health-setup /setup-health"
 ---
 
 # health-setup, interactive wearable connector wizard
