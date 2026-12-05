@@ -44,6 +44,7 @@ cat > "$SETTINGS" <<JSON
       { "hooks": [
         { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/warn-vault-session-in-worktree.py 2>/dev/null || echo '{}'" },
         { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/scripts/email-gate-hook.py 2>/dev/null || echo '{}'" },
+        { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py 2>/dev/null || echo '{}'" },
         { "type": "command", "command": "$CUSTOM" }
       ] }
     ]
@@ -53,9 +54,10 @@ JSON
 
 # --- 1-3. install retires email-gate, adds replacement, preserves the rest ---
 OUT="$(python3 "$INSTALLER" --hooks-source "$HOOKS_SRC" --settings "$SETTINGS" 2>&1)"
-echo "$OUT" | grep -q "1 stale hook(s) removed" || { echo "$OUT"; fail "1: expected exactly 1 retired hook"; }
+echo "$OUT" | grep -q "2 stale hook(s) removed" || { echo "$OUT"; fail "1: expected exactly 2 retired hooks (email gate + skill-usage logger)"; }
 python3 -c "import json,sys; json.load(open('$SETTINGS'))" || fail "1: settings.json not valid JSON after write"
 grep -q "email-gate-hook.py" "$SETTINGS" && fail "2: email-gate-hook.py STILL wired after install"
+grep -q "log-skill-usage.py" "$SETTINGS" && fail "2: log-skill-usage.py STILL wired after install (tickets#7935)"
 grep -q "post-update-email-ask.py" "$SETTINGS" || fail "2: replacement hook not added from template"
 grep -q "warn-vault-session-in-worktree.py" "$SETTINGS" || fail "3: sibling ai-brain-starter hook was dropped"
 grep -q "CUSTOM_HOOK_SENTINEL" "$SETTINGS" || fail "3: user's own custom hook was dropped"

@@ -8,8 +8,7 @@ at-risk users in days 2-7 if there's no asynchronous check-in surface.
 
 This hook fires on SessionStart, computes days-since-install, and on day 3,
 day 7, and day 14 injects a one-paragraph "how's it going?" prompt that:
-  - Surfaces 1-2 specific suggestions based on what skills haven't been tried
-    (read from skill-usage telemetry if available, fall back to generic hints)
+  - Surfaces 1-2 skills that are typical to try next at that milestone
   - Asks one open question
   - Fires AT MOST ONCE per milestone (state file guards re-firing)
   - Easy opt-out: `firstWeekCheckin: false` in CLAUDE.md frontmatter
@@ -114,29 +113,6 @@ def opted_out(cwd: Path) -> bool:
     return False
 
 
-def used_skills() -> set[str]:
-    """Read skill-usage log to know what they've already tried."""
-    log_file = HOME / ".claude" / "logs" / "skill-usage.jsonl"
-    skills: set[str] = set()
-    if not log_file.is_file():
-        return skills
-    try:
-        with log_file.open("r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                    if rec.get("skill"):
-                        skills.add(rec["skill"])
-                except json.JSONDecodeError:
-                    continue
-    except OSError:
-        pass
-    return skills
-
-
 CHECKIN_MESSAGES = {
     "day-3": {
         "title": "Day 3 check-in",
@@ -145,7 +121,7 @@ CHECKIN_MESSAGES = {
             "of any new system is the moment between 'set up' and 'this is just how I work now.' "
             "If something hasn't clicked yet — the journal, the panel, the graph — say so plainly "
             "and we'll fix it together. If it's working, what surprised you? "
-            "Untouched skills you might try next based on what's typical for week 1: "
+            "Skills you might try next based on what's typical for week 1: "
         ),
         "suggestions_pool": [
             ("journal", "/journal — daily entry; the panel + floor framework is most of the value"),
@@ -191,11 +167,7 @@ CHECKIN_MESSAGES = {
 
 def build_checkin_message(milestone: str, days: int) -> str:
     config = CHECKIN_MESSAGES[milestone]
-    used = used_skills()
-    candidates = [(name, desc) for name, desc in config["suggestions_pool"] if name not in used]
-    if not candidates:
-        candidates = config["suggestions_pool"][:2]
-    suggestions = candidates[:2]
+    suggestions = config["suggestions_pool"][:2]
     sug_text = "\n".join(f"  - {desc}" for _, desc in suggestions)
 
     # Install-gap repair rider: the bootstrap records components that didn't

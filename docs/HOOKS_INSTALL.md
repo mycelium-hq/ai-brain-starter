@@ -191,7 +191,6 @@ Edit `~/.claude/settings.json` and remove the hook entry. The installer respects
 For more granular control, use the per-hook env-var bypasses:
 - `VAULT_LINT_BYPASS=1` — disables vault frontmatter linter
 - `CLOSING_SIGNAL_DETECTION=off` — disables session-close detector
-- `SKILL_USAGE_TELEMETRY=0` — disables skill-usage logger (default off anyway)
 - `SIBLING_SESSION_LOCK_BYPASS=1` — disables the opt-in sibling-session coordination lock
 
 ### "I want to disable migration prompts"

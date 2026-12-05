@@ -97,7 +97,6 @@ Before writing the report, check which data sources exist for the target period:
 - Time Tracking file: does it have entries for this month?
 - Deep Work Chain: does it have entries for this month?
 - Decisions folder: do any decision files fall in this period?
-- Skill usage log: any entries for this period?
 - RescueTime MCP: is it connected?
 
 If a data source has no entries for the period, skip that section silently. If 3+ data sources are missing, add a one-line note at the top: "Note: some tracking systems started after this period. Sections that depend on them are omitted."

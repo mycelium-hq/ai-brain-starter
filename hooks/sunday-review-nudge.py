@@ -67,11 +67,14 @@ def main() -> int:
         return 0
 
     reviews = resolve_reviews_dir()
-    if reviews is None or not reviews.is_dir():
+    # No `📓 Journals` folder: not a vault (CLAUDE_PROJECT_DIR is set in every
+    # project), stay silent. A vault with no Reviews folder yet has never had a
+    # review, so it gets the nudge.
+    if reviews is None or not reviews.parent.is_dir():
         return 0
 
     cutoff = today - timedelta(days=LOOKBACK_DAYS)
-    if reviewed_recently(reviews, cutoff):
+    if reviews.is_dir() and reviewed_recently(reviews, cutoff):
         return 0
 
     print(

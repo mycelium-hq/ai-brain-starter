@@ -213,10 +213,6 @@ week_of: {YYYY-MM-DD}
 - CLAUDE.md drift: [link to Meta/CLAUDE-md drift.md] · {N signals flagged}
 - Stale decisions: [link to Meta/Decision Retrospective.md] · {N candidates for outcome backfill}
 
-## Skill usage
-- Top this week: {skill 1}, {skill 2}, {skill 3}
-- Dormant: {names of skills not used in 30 days}
-
 ## One thing to do this week
 [Pick the highest-leverage action from the captures above. Just one.]
 ```
