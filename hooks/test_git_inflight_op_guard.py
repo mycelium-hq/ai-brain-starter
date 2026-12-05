@@ -371,6 +371,26 @@ def main():
     else:
         bad("11. bypass", "env=%s inline=%s" % (env_ok, inline_ok))
 
+    # 11b. tickets#152: the bypass token appearing as DATA is not a bypass. A
+    # heredoc body line or bare trailing text used to count, so quoting the
+    # guard's own block message next to a real commit disarmed it.
+    fake = [
+        "cat <<EOF\nGIT_INFLIGHT_OP_BYPASS=1 git push\nEOF\ngit commit -m x",
+        "git commit -m x\nGIT_INFLIGHT_OP_BYPASS=1",
+        "GIT_INFLIGHT_OP_BYPASS=1; git commit -m x",
+    ]
+    leaked = [c for c in fake if run_hook(c, cwd=stalled)[0] != 2]
+    if not leaked:
+        ok("11b. A bypass token in a heredoc body or bare text does not bypass")
+    else:
+        bad("11b. fake bypass honored", repr(leaked))
+    rc, _, _ = run_hook("git status && GIT_INFLIGHT_OP_BYPASS=1 git commit -m x",
+                        cwd=stalled)
+    if rc == 0:
+        ok("11c. A real inline prefix on a later segment still bypasses")
+    else:
+        bad("11c. chained inline bypass", "rc=%d" % rc)
+
     # ----------------------------------------------------------------- leg 12
     noise = []
     for cmd in ("ls -la", "echo 'git commit'", "python3 -c 'print(1)'"):

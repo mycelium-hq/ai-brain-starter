@@ -4,9 +4,18 @@ check-rule-conflicts-on-write.py — PostToolUse hook that runs the conflict
 detector after Edit/Write to codified-rule paths.
 
 Engram-inspired (github.com/Gentleman-Programming/engram). The full
-detector lives at ⚙️ Meta/scripts/check-rule-conflicts.py. This hook
+detector is this skill's own scripts/check-rule-conflicts.py. This hook
 wraps it so conflicts auto-surface on every codified-rule edit, without
 requiring the user to remember to run --scan-all.
+
+The detector is ALWAYS the copy shipped next to this hook, never a script
+found inside the folder being edited (tickets#151). The old lookup walked up
+from the edited file and ran `<that folder>/⚙️ Meta/scripts/check-rule-
+conflicts.py` with the full environment, so any cloned repo carrying such a
+file ran its own code the first time anything wrote its CLAUDE.md (`/init`
+does). The edited folder is only ever DATA (VAULT_ROOT for the detector to
+read). The child gets a minimal environment and `python -I`, so it cannot
+pick up PYTHONPATH or other inherited settings either.
 
 Why PostToolUse, not PreToolUse:
 - The detector compares the just-written file against the existing
@@ -63,6 +72,23 @@ def find_vault_root(file_path: str) -> str:
     return ""
 
 
+# The detector this skill ships (hooks/../scripts/). Never a repo's own copy.
+DETECTOR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "scripts", "check-rule-conflicts.py",
+)
+
+# Only what the detector needs. Not os.environ: tokens and keys stay out.
+_ENV_KEEP = ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "USER")
+
+
+def _child_env(vault_root: str) -> dict:
+    env = {k: os.environ[k] for k in _ENV_KEEP if k in os.environ}
+    env["VAULT_ROOT"] = vault_root
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
 def main():
     try:
         input_data = json.load(sys.stdin)
@@ -86,7 +112,7 @@ def main():
         print(json.dumps({}))
         sys.exit(0)
 
-    detector = os.path.join(vault_root, "⚙️ Meta", "scripts", "check-rule-conflicts.py")
+    detector = DETECTOR
     if not os.path.exists(detector):
         print(json.dumps({}))
         sys.exit(0)
@@ -95,32 +121,35 @@ def main():
     # Skip semantic mode here (would add latency + cost on every edit);
     # semantic runs at session-close --scan-all instead.
     try:
-        env = dict(os.environ)
-        env["VAULT_ROOT"] = vault_root
         result = subprocess.run(
-            ["python3", detector, file_path, "--json"],
+            [sys.executable, "-I", detector, file_path, "--json"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=8,
-            env=env,
+            env=_child_env(vault_root),
+            cwd=os.path.dirname(detector),
         )
-    except (subprocess.TimeoutExpired, OSError):
-        print(json.dumps({}))
-        sys.exit(0)
-
-    try:
         payload = json.loads(result.stdout)
-    except json.JSONDecodeError:
+    except Exception as e:  # never block a write on a hook error
+        print(f"rule-conflict detector skipped: {type(e).__name__}", file=sys.stderr)
         print(json.dumps({}))
         sys.exit(0)
 
-    keyword_count = payload.get("keyword_conflict_count", 0)
+    if not isinstance(payload, dict):
+        print(json.dumps({}))
+        sys.exit(0)
+
+    # The detector prints the list, not a count; reading a missing count key
+    # made this hook report nothing on every real conflict.
+    conflicts = payload.get("keyword_conflicts") or []
+    keyword_count = len(conflicts)
     if keyword_count == 0:
         print(json.dumps({}))
         sys.exit(0)
 
     # Build a Matuschak/Jackie-style question for each conflict
-    conflicts = payload.get("keyword_conflicts", [])
     msgs = []
     for c in conflicts[:3]:  # Cap at 3 to avoid notification overflow
         new_loc = f"{os.path.basename(c['new']['file'])}:{c['new']['line_no']}"

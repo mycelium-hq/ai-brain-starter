@@ -239,6 +239,15 @@ except Exception:  # pragma: no cover - degrade to the historical inline parse
         except ValueError:
             return seg.split()
 
+# The inline bypass is read with the shared heredoc-aware parser (tickets#152).
+try:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_lib"))
+    from shell_parse import leading_env_assigns as _leading_env_assigns
+except Exception:  # pragma: no cover - local fallback in _inline_bypass
+    _leading_env_assigns = None
+    print(f"{HOOK_NAME}: shared shell parser unavailable, using local bypass parse",
+          file=sys.stderr)
+
 # Split a command into sequential segments on shell separators so each piece is
 # evaluated independently (mirrors session-lock.py / check-cd-outside-worktree.py).
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -342,20 +351,33 @@ GIT_TIMEOUT_SEC = 5
 
 
 def _inline_bypass(command: str, var: str) -> bool:
-    """True iff `<var>=1` leads any shell segment of `command`. A quoted token
-    is not a leading assignment (`echo 'X=1'` -> no)."""
+    """True iff `<var>=1` prefixes a real command in `command`.
+
+    Delegates to the shared, heredoc-aware `_lib.shell_parse.leading_env_assigns`
+    (tickets#152). The old local copy split on every newline, so a heredoc BODY
+    line or bare trailing text like `GIT_INFLIGHT_OP_BYPASS=1` counted as a
+    bypass for the real `git commit` next to it -- the guard could be disarmed
+    by quoting its own block message. A quoted token is not an assignment
+    (`echo 'X=1'` -> no), and a bare `X=1` with no command after it prefixes
+    nothing.
+    """
+    if _leading_env_assigns is not None:
+        return _leading_env_assigns(command).get(var) == "1"
+    # _lib missing: same rules, done locally. Heredoc -> only line 1 before `<<`.
+    if "<<" in command:
+        command = command.split("\n", 1)[0].split("<<", 1)[0]
     for seg in _segments(command)[0]:
         try:
             tokens = shlex.split(seg)
         except ValueError:
             tokens = seg.split()
-        for tok in tokens:
-            if not (ENV_ASSIGN_RE.match(tok) or tok in WRAPPER_PREFIXES):
-                break
-            if ENV_ASSIGN_RE.match(tok):
-                k, _, v = tok.partition("=")
-                if k == var and v == "1":
-                    return True
+        i, hit = 0, False
+        while i < len(tokens) and (ENV_ASSIGN_RE.match(tokens[i]) or tokens[i] in WRAPPER_PREFIXES):
+            if ENV_ASSIGN_RE.match(tokens[i]) and tokens[i] == f"{var}=1":
+                hit = True
+            i += 1
+        if hit and i < len(tokens):   # a real command follows the prefix
+            return True
     return False
 
 

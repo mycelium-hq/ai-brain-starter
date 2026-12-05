@@ -69,19 +69,25 @@ _WRAPPER_PREFIXES = {"env", "command", "exec", "builtin", "nohup", "sudo", "time
 def _inline_bypass(command: str, var: str) -> bool:
     """True iff a `<var>=1` assignment leads any shell segment of `command`.
     A token inside quotes is not a leading assignment (`echo 'X=1'` -> no)."""
+    # Heredoc: only line 1 before `<<` can carry a prefix; body lines are data
+    # (tickets#152, same rule as _lib/shell_parse.leading_env_assigns).
+    if "<<" in command:
+        command = command.split("\n", 1)[0].split("<<", 1)[0]
     for seg in SEGMENT_SPLIT_RE.split(command):
         try:
             tokens = shlex.split(seg)
         except ValueError:
             tokens = seg.split()
-        i = 0
+        i, hit = 0, False
         while i < len(tokens) and (_ENV_ASSIGN_RE.match(tokens[i])
                                    or tokens[i] in _WRAPPER_PREFIXES):
             if _ENV_ASSIGN_RE.match(tokens[i]):
                 k, _, v = tokens[i].partition("=")
                 if k == var and v == "1":
-                    return True
+                    hit = True
             i += 1
+        if hit and i < len(tokens):   # a bare `X=1` prefixes nothing
+            return True
     return False
 
 
