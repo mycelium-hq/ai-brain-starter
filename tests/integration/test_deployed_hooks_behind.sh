@@ -113,13 +113,13 @@ FX="$TMP/fx-skill"; mkdir -p "$FX"
 cat > "$FX/hooks.json" <<'JSON'
 { "hooks": { "UserPromptSubmit": [ { "hooks": [
   { "type": "command", "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/graph-context-hook.sh'" },
-  { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py 2>/dev/null || echo '{}'" }
+  { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/warn-vault-session-in-worktree.py 2>/dev/null || echo '{}'" }
 ] } ] } }
 JSON
 # Deployed as a no-vault client would have it: the non-vault hook, NOT the vault one.
 cat > "$TMP/novault-settings.json" <<'JSON'
 { "hooks": { "UserPromptSubmit": [ { "hooks": [
-  { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py 2>/dev/null || echo '{}'" }
+  { "type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/warn-vault-session-in-worktree.py 2>/dev/null || echo '{}'" }
 ] } ] } }
 JSON
 run_hook "$FX" "$TMP/novault-settings.json"
@@ -132,7 +132,7 @@ cat > "$TMP/novault-broken.json" <<'JSON'
 ] } ] } }
 JSON
 run_hook "$FX" "$TMP/novault-broken.json"
-if fired && mentions 'log-skill-usage.py'; then ok "fired for the genuinely-missing non-vault hook"; else bad "real non-vault drift went silent" "$(printf '%s' "$OUT" | head -c 300)"; fi
+if fired && mentions 'warn-vault-session-in-worktree.py'; then ok "fired for the genuinely-missing non-vault hook"; else bad "real non-vault drift went silent" "$(printf '%s' "$OUT" | head -c 300)"; fi
 if notmentions 'graph-context-hook.sh'; then ok "never names the vault hook (correctly out of scope)"; else bad "REGRESSION: demanded a vault hook"; fi
 
 echo "=== 6. ESCAPE HATCH: a pinned install stays silent even with real drift ==="

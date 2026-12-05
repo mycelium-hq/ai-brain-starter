@@ -98,9 +98,9 @@ if r.returncode != 0:
          "STDOUT:\n%s\nSTDERR:\n%s" % (r.returncode, r.stdout[-1500:], r.stderr[-1500:]))
 
 # (b) NEGATIVE CONTROL: a genuinely-missing required hook must still fail the gate.
-victim = Path(os.path.expanduser("~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py"))
+victim = Path(os.path.expanduser("~/.claude/skills/ai-brain-starter/hooks/warn-vault-session-in-worktree.py"))
 if not victim.is_file():
-    fail("expected required home hook log-skill-usage.py present before neg-control delete "
+    fail("expected required home hook warn-vault-session-in-worktree.py present before neg-control delete "
          "(hook removed from template? update this test)")
 victim.unlink()
 r2 = run_installer()

@@ -183,15 +183,9 @@ python3 "{SKILL_DIR}/../../scripts/decision-retrospective.py" --apply-prompt
 
 This surfaces decisions older than 90 days with empty Outcome and appends review-ready prompts to `⚙️ Meta/Decision Retrospective.md`. Capture: how many stale decisions need their Outcome filled in.
 
-### Step 6 — Skill usage curatorial pass (if telemetry enabled)
+### Step 6 — Unused skills (Claude Code only)
 
-Run:
-```bash
-python3 "{SKILL_DIR}/../../scripts/skill-usage-report.py"
-python3 "{SKILL_DIR}/../../scripts/curate-skills-surface.py" --top 5 --days 7
-```
-
-Capture: the 3 most-used skills this week + any skills that haven't been used in 30+ days (dormant — candidates for pruning or re-promoting).
+On Claude Code, remind the user once that typing `/skill-doctor` shows which skills went unused and how much context each costs, so they can prune them. Skip this step on any other tool.
 
 ### Step 7 — Synthesize into one note
 
@@ -218,10 +212,6 @@ week_of: {YYYY-MM-DD}
 - Backup restore drill: {PASS — N files restored from {snapshot date} | FAIL — what broke | NOT CONFIGURED}
 - CLAUDE.md drift: [link to Meta/CLAUDE-md drift.md] · {N signals flagged}
 - Stale decisions: [link to Meta/Decision Retrospective.md] · {N candidates for outcome backfill}
-
-## Skill usage
-- Top this week: {skill 1}, {skill 2}, {skill 3}
-- Dormant: {names of skills not used in 30 days}
 
 ## One thing to do this week
 [Pick the highest-leverage action from the captures above. Just one.]

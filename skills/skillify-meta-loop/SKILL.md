@@ -52,8 +52,8 @@ For skills landing in any public repo: run a personal-data scrub — word-bounda
 ### 9. Commit + push
 Commit with explicit paths. Public: scrub → commit → push → auto-merge own PR when CI green. Private: commit + push.
 
-### 10. Add to skill-usage tracking + cross-link
-Document the skill in your memory index. Add a one-line entry if it's a CLI tool. Link from related rule files. The first invocation logs to a skill-usage log automatically; that's how you know the discoverability wiring works.
+### 10. Cross-link
+Document the skill in your memory index. Add a one-line entry if it's a CLI tool. Link from related rule files. On Claude Code, `/skill-doctor` later shows whether the skill gets used; one that stays unused means the discoverability wiring didn't work.
 
 ## Common failure modes
 | Failure | Diagnosis | Fix |

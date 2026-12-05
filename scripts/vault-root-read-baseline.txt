@@ -87,4 +87,3 @@ fd7dcaf462d1fe6a8a3d350573c2b63c896ca4089a02b7888048b70e9807b459 SEV-C-script-lo
 6082be21cce7a61305998c0b07dd6c1148aebe660dcf364d8998d317b7cdcc57 SEV-E-no-default scripts/insight-fact-check.py
 a5aed49db53aae2474b33dd27da96d15a3fb4d13676974aa3d43e6c7d1d900c9 SEV-E-no-default scripts/rotate-last-session.py
 094e856feb69cd63ac7602b4d763d2067201d9b88c79aa7edc6f50fca9f7038a SEV-E-no-default scripts/security-snapshot.py
-af967eddf3c660a13fddafcbb9e5e4d1a9128fff605e3bbf4da1766b55cbf5ab SEV-E-no-default scripts/skill-usage-report.py

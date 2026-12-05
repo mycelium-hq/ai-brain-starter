@@ -246,8 +246,6 @@ UNDECLARED_BASELINE: set[str] = {
     "scripts/security-snapshot.py",
     "scripts/session-close-fallback.py",
     "scripts/session-close-runner.sh",
-    "scripts/skill-usage-report.py",
-    "scripts/skill-usage-tracker.sh",
     "scripts/stub_audit.py",
     "scripts/sync-high-rise.py",
     "scripts/sync-skills.py",
