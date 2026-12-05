@@ -404,7 +404,13 @@ def repair_preflight(clone: Path, vault: str) -> bool:
             launcher = next((x for x in ("pwsh", "powershell") if shutil.which(x)), None)
             if not script.is_file() or launcher is None:
                 return _preflight_present(vault)
-            cmd = [launcher, "-NoProfile", "-File", str(script), "-Quiet"]
+            # -ExecutionPolicy Bypass (process scope only): Windows PowerShell 5.1's
+            # default policy on a client PC is Restricted, which refuses every -File
+            # script, so without it the repair never ran on a stock Windows laptop.
+            # Same launch form as the other hooks (surface-backup-status.py).
+            # tests/integration/test_heal_journal_guard_windows.ps1 runs this on Windows.
+            cmd = [launcher, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                   "-File", str(script), "-Quiet"]
             if vault:
                 cmd += ["-Vault", vault]
         else:

@@ -288,6 +288,25 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The journal self-heal's WINDOWS repair (mycelium-hq/tickets#77).
+      # heal-journal-guard.py repairs a missing journal-preflight.py by launching
+      # sync-vault-scripts.ps1 through pwsh or powershell. The end-to-end install
+      # below never reaches that path, and the POSIX test cannot run it, so until
+      # this step it had never run on Windows. The suite also runs two copies of
+      # the healer with a piece removed (no -Vault; no -ExecutionPolicy Bypass
+      # under the Restricted policy of a stock client PC) and fails if either
+      # one still repairs, so it proves it can go red. Needs the Python
+      # pinned above; shares this job's runner instead of adding a second job.
+      - name: heal-journal-guard Windows repair path (pwsh + Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_heal_journal_guard_windows.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::heal-journal-guard Windows repair suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+          exit 0
+
       # Verify the premise before arming the leg: Bug 1 only manifests when gh
       # is present AND NOT authenticated. If gh were authed on the runner, the
       # Bug 1 path would be vacuous and this job would pass without testing it.
