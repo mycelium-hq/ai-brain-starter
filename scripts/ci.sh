@@ -1638,6 +1638,10 @@ PY_DIRECT=(
   # resolve a zone at module level.
   hooks/test_auto_capture_ships_tz.py
   hooks/test_git_inflight_op_guard.py
+  # tickets#151/#152: a cloned repo's checker never runs; a bypass token in
+  # data or on another command never disarms the cd or skip-prefix guard.
+  hooks/test_check_rule_conflicts_on_write.py
+  hooks/test_sibling_inline_bypass.py
   # Shipped as warn-recreate-deleted-file.test.py -- a real 7/7 suite that NO
   # runner collected, because this list is explicit and the repo convention is
   # test_*.py. It passed the whole time and proved nothing, which is the same
