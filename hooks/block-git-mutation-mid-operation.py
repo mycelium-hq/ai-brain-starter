@@ -90,27 +90,25 @@ WHICH REPOSITORY (added 2026-08-22, after this hook blocked the wrong repo)
   TRACKING IS ABANDONED (falling back to the session cwd -- i.e. exactly what
   this hook did before any of this existed, so the fallback cannot regress it)
   the moment the shell stops being readable:
-    - an unquoted `( ... )` subshell anywhere in the command. A subshell scopes
-      its `cd` to the group, so in `(cd /a && git commit) && git push` the push
-      is back at the ORIGINAL cwd. A tracker that missed the `)` would judge
-      the push against /a and could ALLOW a mutation into a stalled repo. The
-      detection is quote-aware: `git commit -m "fix (bug)"` must not trip it,
-      or the false block comes straight back for parenthesised messages.
-    - an unquoted `#` comment. Everything after it is text the shell never
-      runs, so a `cd` sitting there is inert -- but it still looks like a
-      segment. Measured 2026-08-23, same shape as the two below.
-    - an unquoted heredoc (`<<`, `<<<`). A heredoc BODY is data, not commands,
-      but it arrives in the same string and its lines look exactly like
-      segments. Measured 2026-08-23: `cat <<EOF > f` / `cd /clean && echo hi` /
-      `EOF` / `git commit` moved the tracked cwd to /clean off a line the shell
-      only ever wrote to a FILE, and the commit into the stalled session cwd
-      was ALLOWED where the cwd-blind hook blocked it. Same class as the quoted
-      operator above, and the same call `_lib/gh_merge.py` makes.
+    - (no longer: an unquoted `( ... )` subshell. Since tickets#7909 its body
+      is walked as a scoped child: it starts in the cwd its segment reached,
+      its own `cd` stays inside it, so in `(cd /a && git commit) && git push`
+      the push is judged at the ORIGINAL cwd, and `git commit -m "fix (bug)"`
+      is still just a quoted word.)
+    - a heredoc that never reaches its closing delimiter line. A heredoc
+      BODY is data whose lines look exactly like segments; measured 2026-08-23,
+      `cat <<EOF > f` / `cd /clean && echo hi` / `EOF` / `git commit` moved the
+      tracked cwd off a line the shell only wrote to a FILE and ALLOWED the
+      commit into the stalled cwd. Since tickets#7909 the parser skips closed
+      heredoc bodies (and `#` comment tails, the same class) exactly, so they
+      no longer cost the tracking; only one it cannot close still does.
     - a `cd` whose destination is not a literal path -- `cd $VAR`,
       `cd "$(...)"`, a glob, `cd -`, `popd`, a Windows drive-relative path, or
       more than one operand.
-  Command substitution is NOT a subshell for this purpose: `$(cd /x)` cannot
-  move the caller's cwd, and it tokenizes as one word, not a bare paren.
+  Command substitution is NOT a bail: `$(...)`, backticks, `<(...)` and
+  `>(...)` bodies are read as segments of their own (a commit hidden in one is
+  still a commit, tickets#7909). Each starts in the cwd its command reached,
+  and a `cd` inside one stays inside it.
 
 DETACHED HEAD gets its own, softer path (a warning, not a block) with its own
 message. Committing to a plain detached HEAD is survivable -- you can recover a
@@ -149,8 +147,10 @@ state and stops; it never suggests a resolution verb.
 
 KNOWN GAPS (documented, low-incidence -- stated so nobody reads this hook as
 total coverage). A `git` buried inside another program's argument is not parsed:
-`bash -c "git commit"`, `ssh host git commit`, a git call inside a heredoc or a
-script this hook never sees. A Windows ABSOLUTE path written with backslashes
+`bash -c "git commit"`, `ssh host git commit`, a git call written as data in a
+quoted heredoc, or a script this hook never sees. Substitutions nested
+hundreds deep exhaust Python's recursion limit, and the hook then fails open
+like any other error. A Windows ABSOLUTE path written with backslashes
 (`C:\\Program Files\\Git\\cmd\\git.exe commit`) is also missed, because the command
 arrives as a Bash string and `shlex` correctly treats a backslash as an escape;
 parsing it would mean guessing the quoting dialect per command, which would
@@ -246,6 +246,11 @@ ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # Transparent wrappers to skip before identifying `git`
 # (`env FOO=x git commit`, `command git commit`, `sudo git commit`).
 WRAPPER_PREFIXES = {"env", "command", "exec", "builtin", "nohup", "sudo", "time"}
+# Shell reserved words that can stand in front of a command in a segment:
+# `if git commit`, `then git commit`, `do git commit`, `{ git commit; }`,
+# `! git commit`. Skipped exactly like a wrapper (tickets#7909 review).
+RESERVED_PREFIXES = {"{", "}", "!", "if", "then", "else", "elif", "do",
+                     "while", "until"}
 
 # git subcommands that mutate history / refs / index / working tree. Kept tight
 # on purpose: every entry is something that, run into a paused rebase, either
@@ -362,111 +367,255 @@ def _segment_inline_bypass(seg: str, var: str) -> bool:
     return False
 
 
-def _segments(command: str):
-    """Split `command` into sequential shell segments plus the separator between
-    each pair, ignoring operators that sit INSIDE quotes.
+# A heredoc opener and its delimiter word (`<<EOF`, `<<-'EOF'`, `<< "EOF"`),
+# never a here-string (`<<<`).
+HEREDOC_OPEN_RE = re.compile(
+    r"(?<!<)<<(?!<)(-?)[ \t]*((?:'[^'\n]*'|\"[^\"\n]*\"|\\.|[^\s;&|<>()'\"\\])+)"
+)
 
-    Returns (segments, separators); separators[i] is the one FOLLOWING
-    segments[i], because `cd X && git ...` and `cd X || git ...` put the git
-    call in different directories and only the separator says which.
 
-    QUOTE AWARENESS IS LOAD-BEARING HERE, not tidiness. This started as a plain
-    `re.split` on the operators, and with cwd tracking on top of it,
+def _heredoc_delims(text: str):
+    """The heredoc openers on one line of shell text: [(delimiter, expands,
+    strip_tabs)]. `expands` is False for a quoted delimiter (`<<'EOF'`), whose
+    body is fully literal; an unquoted one runs `$(...)` inside its body."""
+    out = []
+    for m in HEREDOC_OPEN_RE.finditer(text):
+        word = m.group(2)
+        delim = re.sub(r"[\\'\"]", "", word)
+        if delim:
+            out.append((delim, delim == word, m.group(1) == "-"))
+    return out
 
-        echo "a ; cd /elsewhere" && git commit
 
-    split into a phantom `cd /elsewhere` segment cut out of text the shell never
-    executes. The tracker followed the phantom, the git call was judged against
-    a directory that does not exist, the isdir check skipped it, and a commit
-    into a PAUSED REBASE was ALLOWED. Measured 2026-08-23 during the pre-merge
-    doubt-pass: on that exact command the older, cwd-blind hook returned 2 and
-    the cwd-tracking one returned 0. The tracker did not merely fail to help --
-    it opened a hole the naive version did not have.
+def _skip_heredoc_bodies(s: str, i: int, pending, on_body):
+    """`i` is just past the newline that ends a line holding heredoc openers.
+    Return (index just past the last body's delimiter line, terminated),
+    calling on_body(body) for each body that expands substitutions.
 
-    A quote-aware walk is also what `_lib/gh_merge.py` settled on for the same
-    class (MYC-357: `echo '... && gh pr merge 1'` minted a real marker off a
-    quoted string). Same bug, same shape, same fix.
-
-    Segments keep their quotes, so each one is independently balanced and
-    `shlex.split` succeeds on it. `&` is deliberately NOT a split point: leaving
-    `cd /a & git commit` as one segment makes the `cd` unparseable, which takes
-    the safe session-cwd fallback rather than a guess about backgrounding.
+    An UNTERMINATED heredoc skips nothing: its lines are scanned as commands.
+    That can only over-block, never hide a git call, which is the right way for
+    a guard to be wrong (a `<<` inside `$((x<<2))` is the shape that does it).
     """
-    segs, seps, cur = [], [], []
-    i, n, quote = 0, len(command), None
+    j = i
+    found = []
+    for delim, expands, strip_tabs in pending:
+        k = j
+        while True:
+            if k >= len(s):
+                return i, False              # unterminated -> skip nothing
+            nl = s.find("\n", k)
+            line_end = len(s) if nl < 0 else nl
+            line = s[k:line_end]
+            if (line.lstrip("\t") if strip_tabs else line) == delim:
+                found.append((s[j:k], expands))
+                j = line_end + 1 if nl >= 0 else len(s)
+                break
+            k = line_end + 1
+    for body, expands in found:
+        if expands:
+            on_body(body)
+    return j, True
+
+
+def _walk(s: str, i: int, closer):
+    """Walk one shell level of `s` from `i` -- the whole command, or the body of
+    a `$( )`, `<( )` or `>( )` when `closer` is ")".
+
+    Returns (segments, separators, children, end, unreadable):
+      segments/separators  this level split on the shell's own list operators;
+                           separators[k] FOLLOWS segments[k]
+      children             [(segment_index, (segments, separators, children))]
+                           for every substitution body found in that segment
+      end                  index just past the closing `)` (len(s) at top level)
+      unreadable           True iff this level holds something cwd tracking
+                           cannot follow (see UNREADABLE in `_parse`)
+    """
+    segs, seps, children, cur = [], [], [], []
+    n, quote, unreadable = len(s), None, False
+    pending = []                             # heredocs opened on this line
+
+    def cut(sep):
+        segs.append("".join(cur)); seps.append(sep); cur.clear()
+
+    def add_child(body_walk):
+        children.append((len(segs), body_walk[:3]))
+        return body_walk[4]
+
+    def scan_heredoc_body(body):
+        # An unquoted heredoc body is data, but its $( ) and ` ` still RUN.
+        nonlocal unreadable
+        for sub in _substitutions_only(body):
+            unreadable |= add_child(sub)
+
     while i < n:
-        c = command[i]
-        if quote:                        # inside quotes: copy through to the close
-            cur.append(c)
-            if c == "\\" and quote == '"' and i + 1 < n and command[i + 1] in '"\\$`':
-                cur.append(command[i + 1]); i += 2; continue
-            if c == quote:
+        c = s[i]
+        if quote == "'":                     # single quotes: nothing is special
+            cur.append(c); i += 1
+            if c == "'":
                 quote = None
-            i += 1
             continue
-        if c in ("'", '"'):
-            quote = c; cur.append(c); i += 1; continue
-        if c == "\\" and i + 1 < n:      # escaped operator outside quotes -> literal
-            cur.append(c); cur.append(command[i + 1]); i += 2; continue
-        two = command[i:i + 2]
+        if c == "\\" and i + 1 < n:
+            if s[i + 1] == "\n":             # line continuation: the shell deletes it
+                i += 2; continue
+            cur.append(s[i:i + 2]); i += 2; continue
+        if c == '"':
+            quote = None if quote == '"' else '"'
+            cur.append(c); i += 1; continue
+        if quote is None and s.startswith("$'", i):
+            # ANSI-C quoting: backslash escapes INSIDE, so `$'it\'s'` does not
+            # end at the escaped quote (reading it as a plain '...' left a
+            # phantom open quote that swallowed the git call after it).
+            j = i + 2
+            while j < n and s[j] != "'":
+                j += 2 if s[j] == "\\" else 1
+            cur.append(s[i:j + 1]); i = j + 1; continue
+        if quote is None and c == "'":
+            quote = "'"; cur.append(c); i += 1; continue
+        # Substitutions RUN, unquoted and inside double quotes alike.
+        if s.startswith("$(", i) or (quote is None and s[i:i + 2] in ("<(", ">(")):
+            sub = _walk(s, i + 2, ")")
+            unreadable |= add_child(sub)
+            cur.append(s[i:sub[3]]); i = sub[3]; continue
+        if c == "`":
+            j = i + 1
+            while j < n and s[j] != "`":
+                j += 2 if s[j] == "\\" else 1
+            body = re.sub(r"\\([\\`$])", r"\1", s[i + 1:min(j, n)])
+            unreadable |= add_child(_walk(body, 0, None))
+            end = min(j + 1, n)
+            cur.append(s[i:end]); i = end; continue
+        if quote == '"':
+            cur.append(c); i += 1; continue
+
+        # ---- unquoted from here on ----
+        if c == "#" and (not cur or cur[-1].isspace()):
+            # A comment: the shell never runs the tail, so it is dropped here,
+            # operators, `cd`s and `git`s in it included.
+            while i < n and s[i] != "\n":
+                i += 1
+            continue
+        if c == ")" and closer == ")":
+            segs.append("".join(cur))
+            return segs, seps, children, i + 1, unreadable or bool(pending)
+        if c == "\n":
+            if pending:
+                # Heredoc BODIES are data, never segments. Skipped exactly, so
+                # the common `git commit -m "$(cat <<'EOF' ... EOF\n)"` keeps
+                # its cwd tracking; only one that never closes is unreadable.
+                i, terminated = _skip_heredoc_bodies(s, i + 1, pending, scan_heredoc_body)
+                unreadable |= not terminated
+                pending = []
+                cut("\n"); continue
+            cut("\n"); i += 1; continue
+        two = s[i:i + 2]
         if two in ("&&", "||"):
-            segs.append("".join(cur)); seps.append(two); cur = []; i += 2; continue
-        if c in (";", "\n", "|"):
-            segs.append("".join(cur)); seps.append(c); cur = []; i += 1; continue
+            cut(two); i += 2; continue
+        if two == "|&":                      # pipe stdout+stderr: still a pipe
+            cut("|"); i += 2; continue
+        if c == "&":
+            # `2>&1`, `>&2`, `<&3`, `&>f`, `&>>f` are redirects, not background.
+            if (cur and cur[-1] in "<>") or s[i + 1:i + 2] == ">":
+                cur.append(c); i += 1; continue
+            cut("&"); i += 1; continue
+        if c in ";|":
+            cut(c); i += 1; continue
+        if c == "(":
+            # A `( )` subshell is a scoped child, like a substitution: it starts
+            # in the cwd its segment reached, and its own `cd` stays inside it.
+            # (It used to drop tracking for the WHOLE command, which falsely
+            # blocked `cd /clean && (git commit)` from a stalled session cwd.)
+            sub = _walk(s, i + 1, ")")
+            unreadable |= add_child(sub)
+            cur.append(s[i:sub[3]]); i = sub[3]; continue
+        if c == ")":
+            unreadable = True                # a `)` with no `(`: e.g. a case arm
+            cut(c); i += 1; continue
+        if two == "<<" and s[i + 2:i + 3] != "<":
+            line_end = s.find("\n", i)
+            pending.extend(_heredoc_delims(s[i:len(s) if line_end < 0 else line_end])
+                           if not pending else [])
         cur.append(c); i += 1
     segs.append("".join(cur))
-    return segs, seps
+    # An unclosed quote or substitution is a shape we could not read.
+    return segs, seps, children, n, unreadable or quote is not None or closer is not None
 
 
-# THE PROPERTY, not a list of syntax we happened to think of: a construct
-# belongs here iff it can make a computed segment boundary FAKE, or make a `cd`
-# we parsed INERT. Enumerated against that test, the shell's command-list
-# grammar yields exactly three, and each one was measured producing a
-# false ALLOW on this hook before it was added:
-#   ( )    subshell     -- scopes its own `cd`; it does not escape the group
-#   << <<< heredoc      -- the BODY is data whose lines look like commands
-#   #      comment      -- the tail is text the shell never runs
-# Deliberately NOT here, having been checked against the same property:
-#   > >> < 2>  redirects  -- create no boundary and leave no `cd` inert
-#   &          background -- `cd /a & git ...` leaves the `cd` with >1 operand,
-#                            so it is already unresolvable and takes the
-#                            session-cwd fallback
-#   $( ) ` `   substitution -- cannot move the CALLER's cwd, and tokenizes as
-#                            one word rather than a bare paren
-# Quoting is not on this list because it is not a bail: `_segments` handles it
-# correctly, which is the whole point of it being quote-aware.
-UNREADABLE_SHAPE_TOKENS = {"(", ")", "<<", "<<<", "#"}
+def _substitutions_only(body: str):
+    """Walk results for each `$( )` / backtick in heredoc BODY text, which is
+    data apart from those."""
+    out, i, n = [], 0, len(body)
+    while i < n:
+        c = body[i]
+        if c == "\\":
+            i += 2; continue
+        if body.startswith("$(", i):
+            sub = _walk(body, i + 2, ")")
+            out.append(sub); i = sub[3]; continue
+        if c == "`":
+            j = i + 1
+            while j < n and body[j] != "`":
+                j += 2 if body[j] == "\\" else 1
+            inner = re.sub(r"\\([\\`$])", r"\1", body[i + 1:min(j, n)])
+            out.append(_walk(inner, 0, None)); i = min(j + 1, n); continue
+        i += 1
+    return out
 
 
-def _unreadable_shape(command: str) -> bool:
-    """True iff `command` has an UNQUOTED construct that invalidates cwd tracking.
+def _parse(command: str):
+    """Every command segment the shell would RUN, with how to place it.
 
-    Quote-aware by construction: tokenized with `shlex` in punctuation mode, a
-    paren or `<<` inside a quoted word stays inside that word (`git commit -m
-    "fix (bug)"` -> [..., 'fix (bug)']) while a real subshell or heredoc becomes
-    its own token (`(cd /a && git commit)` -> ['(', ..., ')']; `cat <<EOF` ->
-    ['cat', '<<', 'EOF']). A naive substring test would confuse the two and
-    re-break every commit message containing a paren, a `<<`, or an issue
-    number like "#42".
+    Returns (segments, unreadable). Each segment is (text, sep_after, parent,
+    group): `parent` is the index of the segment whose substitution holds this
+    one (None at top level), and `group` numbers each separately walked body so
+    a `cd` in one substitution never leaks into another.
 
-    `commenters` is cleared so an unquoted `#` survives as its own token. Left
-    at the default, `shlex` silently DISCARDS the comment tail -- and a comment
-    tail is precisely where a phantom `cd` hides from this check.
+    WHY A WALKER (tickets#7909). This used to be a split on `&&`, `||`, `;`,
+    newline and `|`, and two shapes walked straight past it into a stalled
+    rebase with no bypass anywhere:
+        git status & git commit -m b    -- a lone `&` was not a split point, so
+                                           the commit hid in the status segment
+        echo "$(git commit -m inner)"   -- substitution bodies were never read
+    Adding those as two more special cases is how the next one gets missed, so
+    the walker follows the shell's own rules instead: the list operators
+    (`&&` `||` `;` `&` `|` `|&` newline, and `( )`), quoting, escapes, line
+    continuations, comments, heredoc bodies, and every place a command RUNS
+    inside a word -- `$( )`, backticks, `<( )`, `>( )`, in or out of double
+    quotes. `2>&1`-style redirects are not a background `&`.
 
-    Command substitution deliberately does NOT count: `$(...)` tokenizes as a
-    single word, and a substitution cannot move the caller's cwd anyway.
+    QUOTE AWARENESS IS LOAD-BEARING, not tidiness. With cwd tracking on top of
+    a plain regex split, `echo "a ; cd /elsewhere" && git commit` yielded a
+    phantom `cd /elsewhere` segment cut out of text the shell never executes;
+    the tracker followed it and a commit into a PAUSED REBASE was ALLOWED
+    (measured 2026-08-23). Segments keep their quotes, so each one is balanced
+    and tokenizes cleanly.
 
-    Fails toward True (abandon tracking, resolve from the session cwd) on any
-    tokenizer error -- an unbalanced quote means the shape is unreadable, and
-    an unreadable shape must not drive a repository decision.
+    Comments and heredoc bodies look like segments but never run as one; both
+    were measured planting a phantom `cd` (2026-08-23), so both are dropped
+    exactly rather than split.
+
+    A bare `( )` subshell is walked as a scoped child, like a substitution.
+
+    UNREADABLE (the cwd tracker falls back to the session cwd): a `)` with no
+    `(` (a case arm), a heredoc that never closes, an unclosed quote or
+    substitution. Git calls are still found in all of them;
+    only the cwd guess is dropped.
     """
-    try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lex.whitespace_split = True
-        lex.commenters = ""   # see docstring: the default HIDES comment tails
-        return any(tok in UNREADABLE_SHAPE_TOKENS for tok in lex)
-    except (ValueError, AttributeError):
-        return True
+    flat = []
+    groups = [0]
+
+    def emit(level, parent):
+        level_segs, level_seps, level_children = level
+        group = groups[0]; groups[0] += 1
+        base = len(flat)
+        for k, text in enumerate(level_segs):
+            sep = level_seps[k] if k < len(level_seps) else None
+            flat.append((text, sep, parent, group))
+        for local_idx, child in level_children:
+            emit(child, base + local_idx)
+
+    segs, seps, children, _end, unreadable = _walk(command, 0, None)
+    emit((segs, seps, children), None)
+    return flat, unreadable
 
 
 def _cd_targets(segment: str, bases):
@@ -481,6 +630,7 @@ def _cd_targets(segment: str, bases):
     i = 0
     while i < len(tokens) and (
         ENV_ASSIGN_RE.match(tokens[i]) or tokens[i] in WRAPPER_PREFIXES
+        or tokens[i] in RESERVED_PREFIXES
     ):
         i += 1
     if i >= len(tokens):
@@ -527,24 +677,25 @@ def _cd_targets(segment: str, bases):
     return [os.path.normpath(os.path.join(b, dest)) for b in bases]
 
 
-def _cwd_candidates_by_segment(command: str, session_cwd: str):
-    """Per shell segment, the working directories a command there could run in.
+def _cwd_candidates_by_segment(segments, unreadable: bool, session_cwd: str):
+    """Per segment from `_parse`, the working directories a command there could
+    run in. Index-aligned with `segments`, which `_git_invocations` walks too.
 
-    Aligned index-for-index with `_segments(command)[0]`, which is what
-    `_git_invocations` walks -- the same function, so the indices cannot drift.
     Usually a single directory; more than one only for the genuinely ambiguous
     `cd X ; git ...`, where the caller checks every candidate and blocks if ANY
-    is mid-operation.
+    is mid-operation. A substitution body starts in the directory its own
+    segment runs in, and a `cd` inside it stays inside it (its own group).
     """
-    segments, separators = _segments(command)
-
-    if _unreadable_shape(command):
+    if unreadable:
         return [[session_cwd] for _ in segments]
 
     out = []
-    current = [session_cwd]
-    tracking = True
-    for idx, seg in enumerate(segments):
+    state = {}   # group -> [current candidates, still tracking?]
+    for idx, (seg, sep, parent, group) in enumerate(segments):
+        if group not in state:
+            start = [session_cwd] if parent is None else list(out[parent])
+            state[group] = [start, True]
+        current, tracking = state[group]
         out.append(list(current))
         if not tracking:
             continue
@@ -554,20 +705,16 @@ def _cwd_candidates_by_segment(command: str, session_cwd: str):
             continue
         if targets is None:
             # An unreadable `cd`: stop guessing and fall back to the session cwd
-            # for the rest of the command -- byte-for-byte the behavior this
+            # for the rest of this level -- byte-for-byte the behavior this
             # hook had before cwd tracking existed, so it cannot regress it.
-            tracking = False
-            current = [session_cwd]
+            state[group] = [[session_cwd], False]
             continue
 
-        sep = separators[idx] if idx < len(separators) else None
-        prev = current
         if sep == "&&":
-            current = targets                      # cd must have succeeded
+            state[group][0] = targets              # cd must have succeeded
         elif sep in (";", "\n"):
-            current = targets + [p for p in prev if p not in targets]
-        else:
-            current = prev                         # `||` / `|`: cd did not apply
+            state[group][0] = targets + [p for p in current if p not in targets]
+        # `||` / `|` / `&` / end: the cd did not apply to what follows
     return out
 
 
@@ -586,15 +733,16 @@ def _is_git_exe(token: str) -> bool:
     return base == "git"
 
 
-def _git_invocations(command: str):
+def _git_invocations(segments):
     """Yield (segment_index, subcommand, args, workdir_override, gitdir_override)
-    for each git call in `command`. Skips leading env assignments and transparent
-    wrappers so `FOO=1 sudo git commit` is still seen as a commit.
+    for each git call in `segments` (from `_parse`). Skips leading env
+    assignments and transparent wrappers so `FOO=1 sudo git commit` is still
+    seen as a commit.
 
     The segment index is what lets the caller look up the working directory a
-    preceding `cd` put this call in; it indexes the same split, so it stays
+    preceding `cd` put this call in; it indexes the same list, so it stays
     correct even when earlier segments are skipped."""
-    for seg_index, seg in enumerate(_segments(command)[0]):
+    for seg_index, (seg, _sep, _parent, _group) in enumerate(segments):
         seg = seg.strip()
         if not seg:
             continue
@@ -612,6 +760,7 @@ def _git_invocations(command: str):
         env_work_tree = None
         while i < len(tokens) and (
             ENV_ASSIGN_RE.match(tokens[i]) or tokens[i] in WRAPPER_PREFIXES
+            or tokens[i] in RESERVED_PREFIXES
         ):
             if ENV_ASSIGN_RE.match(tokens[i]):
                 k, _, v = tokens[i].partition("=")
@@ -831,19 +980,19 @@ def main() -> int:
     if "git" not in command.lower():
         return 0
 
-    segs = _segments(command)[0]
+    segs, unreadable = _parse(command)
     session_cwd = payload.get("cwd") or os.getcwd()
-    seg_cwds = _cwd_candidates_by_segment(command, session_cwd)
+    seg_cwds = _cwd_candidates_by_segment(segs, unreadable, session_cwd)
     warnings = []
     warned_git_dirs = set()
 
-    for seg_index, subcmd, args, workdir_override, gitdir_override in _git_invocations(command):
+    for seg_index, subcmd, args, workdir_override, gitdir_override in _git_invocations(segs):
         if subcmd not in MUTATING_SUBCOMMANDS:
             continue
         if _is_resolution(subcmd, args):
             continue  # ending the operation is exactly what should stay possible
 
-        seg_text = segs[seg_index] if seg_index < len(segs) else ""
+        seg_text = segs[seg_index][0] if seg_index < len(segs) else ""
         bypassed = bypass_env or _segment_inline_bypass(seg_text, BYPASS_VAR)
 
         bases = seg_cwds[seg_index] if seg_index < len(seg_cwds) else [session_cwd]
