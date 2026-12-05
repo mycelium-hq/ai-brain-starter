@@ -40,7 +40,7 @@ After a meeting, pull action items from the transcript/notes and update your to-
    ## Inbox
    ```
    Tell the user where you put it, then proceed to Step 1.
-5. **On no**, stop here. Don't extract action items from a meeting you can't file anywhere; that's silent-no-op territory. Tell the user `/meeting-todos` needs a destination file and ask them to create one (or point you at where their tasks live) before re-running.
+5. **On no**, run Steps 1-3 for CRM work only (write the person notes the meeting explicitly asks for; they need no to-do file), then stop. Don't extract action items from a meeting you can't file anywhere; that's silent-no-op territory. Tell the user `/meeting-todos` needs a destination file and ask them to create one (or point you at where their tasks live) before re-running.
 
 Cache the resolved to-do path mentally for Step 5 — don't re-search the filesystem there.
 
@@ -85,6 +85,8 @@ Commitment cues are language-specific, so listen for them in the language actual
 
 **Decisions pending** — anything that was left unresolved and needs a meeting or decision soon.
 
+**CRM work** — any item that asks to add someone to the CRM, create or update their note, or fill in their stub. This is not a task: write the person's note now, per the CRM rule under Rules, before showing the preview (it is the user's own note, not a to-do, so it needs no yes). The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line. List it in the preview under "Done this pass", never under "Your action items".
+
 ## Step 4 — Confirm before writing
 
 Show the user a preview:
@@ -101,6 +103,9 @@ Show the user a preview:
 
 ### Open questions / decisions pending:
 - [item]
+
+### Done this pass (not to-dos):
+- Created/updated [Name]'s note in [CRM folder]
 
 Shall I add these to your to-do? (yes/no, or edit first)
 ```
@@ -149,6 +154,7 @@ Ask the user if they want this added before writing.
 ## Rules
 
 - Always confirm before writing to to-do
+- **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the meeting doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list.
 - Transcripts in any language are fine — extract in the language of the meeting, or match the user's preference
 - Be specific: "Research optimal response time for our target market" not "Do research"
 - Include context in the task where helpful: "Discuss referral API payload with John (what data to send when hotel can't take event)"
