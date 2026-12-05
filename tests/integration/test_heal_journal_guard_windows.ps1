@@ -45,7 +45,7 @@ $PwshCmd = Get-Command pwsh -ErrorAction SilentlyContinue
 $PsCmd = Get-Command powershell -ErrorAction SilentlyContinue
 if (-not $PwshCmd -or -not $PsCmd) {
     # Premise check: case 1 needs pwsh and case 2 needs Windows PowerShell 5.1.
-    Write-Host "::error::runner must have both pwsh and powershell (pwsh=$($PwshCmd -ne $null) powershell=$($PsCmd -ne $null))"
+    Write-Host "::error::runner must have both pwsh and powershell (pwsh=$($null -ne $PwshCmd) powershell=$($null -ne $PsCmd))"
     exit 1
 }
 $PsDir = Split-Path -Parent $PsCmd.Source
