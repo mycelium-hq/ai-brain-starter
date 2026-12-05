@@ -488,8 +488,13 @@ ABS_RETIRED_FINGERPRINTS = [
     # went to surface-dependabot-backlog.py. The file stays for old
     # project-level installs that still call it from their own settings.
     "ai-brain-starter/hooks/migrate-to-user-level.py",
+    # Retired 2026-12-05 (tickets#7935): it counted only typed /name commands and
+    # missed skills Claude runs itself. Claude Code's /skill-doctor shows unused
+    # skills and their context cost, so the starter keeps no logger of its own.
+    "ai-brain-starter/hooks/log-skill-usage.py",
 ]
 ABS_RETIRED_BASENAMES = {
+    "log-skill-usage.py",
     "email-gate-hook.py",
     "migrate-to-user-level.py",
     "ai-brain-auto-update.sh",

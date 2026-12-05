@@ -90,7 +90,7 @@ S3="$TMPROOT/migrate.json"
 python3 - "$S3" <<'PY'
 import json, sys
 settings = {"hooks": {"UserPromptSubmit": [{"hooks": [
-    {"type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/log-skill-usage.py 2>/dev/null || echo '{}'"},
+    {"type": "command", "command": "python3 ~/.claude/skills/ai-brain-starter/hooks/detect-closing-signal.py 2>/dev/null || echo '{}'"},
     {"type": "command", "command": "echo user-owned-unrelated-hook"},
 ]}]}}
 json.dump(settings, open(sys.argv[1], "w"), indent=2)
@@ -105,7 +105,7 @@ for groups in d.get("hooks", {}).values():
     for g in groups:
         for h in g.get("hooks", []):
             c = h.get("command", "")
-            if "log-skill-usage.py" in c:
+            if "detect-closing-signal.py" in c:
                 log_n += 1
                 if "hook_runner.py" in c:
                     runner_log_n += 1

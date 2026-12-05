@@ -97,7 +97,6 @@ Before writing the report, check which data sources exist for the target period:
 - Time Tracking file: does it have entries for this month?
 - Deep Work Chain: does it have entries for this month?
 - Decisions folder: do any decision files fall in this period?
-- Skill usage log: any entries for this period?
 - RescueTime MCP: is it connected?
 
 If a data source has no entries for the period, skip that section silently. If 3+ data sources are missing, add a one-line note at the top: "Note: some tracking systems started after this period. Sections that depend on them are omitted."
@@ -399,15 +398,6 @@ Scan `[VAULT_PATH]/Meta/Decisions/` for active decision files (those NOT in the 
 4. **Surface any patterns across decisions:** "You've made 3 decisions from a tired/anxious state this month, and 2 of them had worse outcomes than expected." Or: "Every time you decided quickly on hiring, the outcome was positive. Your instinct here is reliable."
 
 If there are no active decisions to review, skip this section silently.
-
-### 5c. Skill usage snapshot (if data exists)
-
-Check if `[VAULT_PATH]/Meta/skill-usage-log.jsonl` exists and has entries for the period. If it does, include a brief summary:
-- Which skills were used most this week/month
-- Any skills that haven't been used at all (might indicate forgotten capabilities)
-- Any usage spikes (e.g. "you ran /graphify 8 times this week, up from 2 last week")
-
-Keep this to 2-3 sentences. If the log file doesn't exist or is empty, skip this section silently.
 
 ### 5d. Obsidian ecosystem check (monthly only, skip for /weekly)
 
