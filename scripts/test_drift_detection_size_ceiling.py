@@ -18,6 +18,8 @@ def _run(*args: str, cwd: Path, env: dict[str, str] | None = None) -> subprocess
         cwd=cwd,
         env=env,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
         check=True,
     )
