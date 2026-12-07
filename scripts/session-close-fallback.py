@@ -13,7 +13,10 @@ Behavior:
   3. If empty AND ANTHROPIC_API_KEY available, call Haiku with transcript
   4. Write Haiku output to session file under existing headers
   5. Flag fallback-fired so user can review next session
-  6. If no API key: write a "fallback unavailable" notice to the file
+  6. If no API key (or the Haiku call fails): write the raw transcript tail
+     verbatim under Captures instead of just a "review manually" notice.
+     A notice without the conversation content cannot preserve the session;
+     the raw transcript keeps the information available for later review.
 
 Inputs (CLI):
   --session-id <id>          required
@@ -162,6 +165,40 @@ TRANSCRIPT:
         return None
 
 
+def mechanical_fallback_body(transcript_blob: str) -> str:
+    """Build the six-section body with no LLM call: raw transcript tail
+    verbatim, no summarization. Used when Haiku is unavailable (no API key,
+    or the call itself failed) so a real session never lands as a content-free
+    stub that nobody ends up reviewing."""
+    return f"""## What happened
+
+(mechanical fallback — Haiku was unavailable, so no LLM summary was possible.
+Read the raw transcript tail under Captures below to reconstruct what happened.)
+
+## Decisions
+
+(not extracted — check the raw transcript below for anything decision-shaped)
+
+## Captures
+
+RAW TRANSCRIPT TAIL (verbatim, unprocessed, most recent last):
+
+{transcript_blob}
+
+## To-dos filed
+
+(not extracted — check the raw transcript above)
+
+## Delegations
+
+(not extracted — check the raw transcript above)
+
+## Pending / incomplete
+
+(not extracted — check the raw transcript above)
+"""
+
+
 def write_fallback_into_session_file(session_file: Path, body: str, source: str) -> None:
     """Replace the empty section bodies with the fallback content."""
     if not session_file.is_file():
@@ -265,18 +302,14 @@ def main() -> int:
     if haiku_body:
         write_fallback_into_session_file(session_file, haiku_body, "haiku")
     else:
-        # No API key or Haiku failed — leave a notice + flag for next session
-        notice = (
-            "## Notice\n\nFallback unavailable (no ANTHROPIC_API_KEY or Haiku call failed). "
-            "The session ended with a close signal but the cascade did not run. "
-            "Review the conversation transcript manually and fill in this file, "
-            "or set ANTHROPIC_API_KEY and run "
-            "`scripts/recover-last-close.py` to retry.\n"
-        )
-        write_fallback_into_session_file(session_file, notice, "no-api-key")
+        # Preserve the raw transcript tail when Haiku is unavailable so the
+        # session still contains the information needed for later review.
+        log("no API key or Haiku failed — using mechanical (raw transcript) fallback")
+        body = mechanical_fallback_body(blob)
+        write_fallback_into_session_file(session_file, body, "mechanical")
         write_partial_flag(
             args.session_id, session_file,
-            "session body empty + fallback unavailable",
+            "session body empty + haiku unavailable, mechanical fallback used",
         )
 
     return 0

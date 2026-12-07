@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-07: Session recovery keeps the conversation when summaries fail
+
+**Who this affects:** anyone whose session closes without an API key or while the fallback summary service is unavailable.
+
+Instead of leaving an empty file with a manual-review notice, recovery now places the raw transcript tail under the usual six section headings so the session's information is preserved.
+
+---
+
 ## 2026-12-05: The kit's own skill-usage logger is gone; use `/skill-doctor`
 
 **Who this affects:** anyone who looked at the skill-usage report or the "most-used skills" ranking.
