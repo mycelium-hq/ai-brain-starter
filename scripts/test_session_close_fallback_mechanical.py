@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import os
 from pathlib import Path
 
 
@@ -74,3 +75,44 @@ def test_no_api_key_writes_transcript_tail_under_all_sections(tmp_path, monkeypa
     assert "Fallback unavailable" not in written
     for header in SECTION_HEADERS:
         assert header in written
+
+
+class _MonkeyPatch:
+    """Minimal stand-in for pytest's monkeypatch so the suite also runs as a plain script."""
+
+    def __init__(self):
+        self._undo = []
+
+    def setattr(self, target, name, value):
+        old = getattr(target, name)
+        self._undo.append(lambda: setattr(target, name, old))
+        setattr(target, name, value)
+
+    def setenv(self, name, value):
+        old = os.environ.get(name)
+        self._undo.append(lambda: os.environ.__setitem__(name, old) if old is not None else os.environ.pop(name, None))
+        os.environ[name] = value
+
+    def delenv(self, name, raising=True):
+        if name not in os.environ:
+            if raising:
+                raise KeyError(name)
+            return
+        old = os.environ.pop(name)
+        self._undo.append(lambda: os.environ.__setitem__(name, old))
+
+    def undo(self):
+        while self._undo:
+            self._undo.pop()()
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    monkeypatch = _MonkeyPatch()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            test_no_api_key_writes_transcript_tail_under_all_sections(Path(tmp), monkeypatch)
+    finally:
+        monkeypatch.undo()
+    print("ok   test_no_api_key_writes_transcript_tail_under_all_sections")
