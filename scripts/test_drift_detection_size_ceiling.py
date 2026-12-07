@@ -57,3 +57,11 @@ def test_ceiling_report_includes_active_claude_file_not_archive(tmp_path):
     ceiling = report.split("## Size-ceiling candidates", maxsplit=1)[1]
     assert "`CLAUDE.md`" in ceiling
     assert "`04 Archive/CLAUDE.md`" not in ceiling
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        test_ceiling_report_includes_active_claude_file_not_archive(Path(tmp))
+    print("ok   test_ceiling_report_includes_active_claude_file_not_archive")
