@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 
@@ -43,3 +44,44 @@ def test_auto_from_drift_reads_table_rows_and_deduplicates(tmp_path, monkeypatch
     monkeypatch.setattr(module, "VAULT_ROOT", tmp_path)
 
     assert module.auto_from_drift() == [large]
+
+
+class _MonkeyPatch:
+    """Minimal stand-in for pytest's monkeypatch so the suite also runs as a plain script."""
+
+    def __init__(self):
+        self._undo = []
+
+    def setattr(self, target, name, value):
+        old = getattr(target, name)
+        self._undo.append(lambda: setattr(target, name, old))
+        setattr(target, name, value)
+
+    def setenv(self, name, value):
+        old = os.environ.get(name)
+        self._undo.append(lambda: os.environ.__setitem__(name, old) if old is not None else os.environ.pop(name, None))
+        os.environ[name] = value
+
+    def delenv(self, name, raising=True):
+        if name not in os.environ:
+            if raising:
+                raise KeyError(name)
+            return
+        old = os.environ.pop(name)
+        self._undo.append(lambda: os.environ.__setitem__(name, old))
+
+    def undo(self):
+        while self._undo:
+            self._undo.pop()()
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    monkeypatch = _MonkeyPatch()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            test_auto_from_drift_reads_table_rows_and_deduplicates(Path(tmp), monkeypatch)
+    finally:
+        monkeypatch.undo()
+    print("ok   test_auto_from_drift_reads_table_rows_and_deduplicates")
