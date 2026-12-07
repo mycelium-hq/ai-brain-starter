@@ -12,6 +12,11 @@ DAYS_BACK days as candidates for human review of semantic drift. Pure
 git + Python by default (paper rules out LLM-as-judge: ≤25% variance
 correlation with parsing-based metrics).
 
+It also runs a second, independent scan for the 10K-token single-read limit
+for files Claude reads every session (CLAUDE.md, SKILL.md, rules/*, runbooks),
+regardless of edit count. compress-vault-doc.py --auto-from-drift reads both
+sections of the output below to build its candidate list.
+
 Optional `--semantic` mode adds Engram-inspired intent-shift judgment
 via claude-haiku-4-5. The paper's caveat applies: LLM judgment is a
 hint, not a verdict. Use it to *prioritize* candidates for human review.
@@ -135,6 +140,18 @@ MIN_EDITS = int(os.environ.get("DRIFT_MIN_EDITS", "5"))
 TOP_N = int(os.environ.get("DRIFT_TOP_N", "30"))
 INCLUDE_GLOB = "*.md"
 
+# ── Claude-facing document size-ceiling scan ─────────────────────────────
+# A second, independent signal from the edit-count scan above. That scan only
+# catches files someone keeps touching; a large Claude-facing doc that nobody
+# has edited in months would never surface there, yet still consumes its full
+# token cost every session. This scan checks size instead of edit frequency
+# for CLAUDE.md, SKILL.md, rules files, and runbooks. Archived and
+# machine-installed copies are out of scope because they are not read every
+# session.
+CEILING_TOKENS = 10_000
+APPROACHING_TOKENS = 8_000  # 80% of the single-read ceiling
+CEILING_EXCLUDE_PREFIXES = ("04 Archive/", ".claude/")
+
 SEMANTIC_MODEL = "claude-haiku-4-5-20251001"
 SEMANTIC_MAX_DIFF_CHARS = 12000
 
@@ -229,6 +246,65 @@ def judge_semantic_drift(client, file_path, diff_text):
     }
 
 
+def _is_ceiling_scope(rel_path: str) -> bool:
+    """Return whether a path is a Claude-facing document in ceiling scope."""
+    if any(rel_path.startswith(p) for p in CEILING_EXCLUDE_PREFIXES):
+        return False
+    name = Path(rel_path).name
+    if name == "CLAUDE.md" or name == "SKILL.md":
+        return True
+    if "runbook" in name.lower():
+        return True
+    if f"{META_DIR.name}/rules/" in rel_path:
+        return True
+    if rel_path == "System" or rel_path.startswith("System/"):
+        return True
+    return False
+
+
+def _count_tokens(text: str) -> tuple[int, bool]:
+    """Return (token_count, used_tiktoken). Falls back to a chars/4 estimate."""
+    try:
+        import tiktoken
+
+        enc = tiktoken.get_encoding("cl100k_base")
+        return len(enc.encode(text)), True
+    except Exception:
+        return len(text) // 4, False
+
+
+def scan_ceiling_candidates():
+    """Find Claude-facing files at or approaching the 10K-token ceiling."""
+    tracked = git(["ls-files", "*.md"]).splitlines()
+    rows = []
+    used_tiktoken = True
+    for rel in tracked:
+        rel = rel.strip()
+        if not rel or not _is_ceiling_scope(rel):
+            continue
+        full = VAULT_ROOT / rel
+        if not full.exists():
+            continue
+        try:
+            text = full.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        tokens, via_tiktoken = _count_tokens(text)
+        used_tiktoken = used_tiktoken and via_tiktoken
+        if tokens < APPROACHING_TOKENS:
+            continue
+        rows.append(
+            {
+                "path": rel,
+                "tokens": tokens,
+                "size_kb": round(len(text.encode("utf-8")) / 1024, 1),
+                "status": "PAST ceiling" if tokens >= CEILING_TOKENS else "approaching",
+            }
+        )
+    rows.sort(key=lambda r: -r["tokens"])
+    return rows, used_tiktoken
+
+
 def git(args):
     r = subprocess.run(
         ["git", "-c", "core.quotepath=off"] + args,
@@ -279,7 +355,6 @@ def main():
 
     if not log.strip():
         print(f"No vault commits in last {args.days} days.")
-        return 0
 
     edits = Counter()
     for line in log.splitlines():
@@ -348,6 +423,8 @@ def main():
                 row["semantic"] = judge_semantic_drift(semantic_client, path, full_diff)
 
         rows.append(row)
+
+    ceiling_rows, ceiling_used_tiktoken = scan_ceiling_candidates()
 
     META_DIR.mkdir(parents=True, exist_ok=True)
     out = META_DIR / "Drift Audit.md"
@@ -429,6 +506,36 @@ def main():
                 body.append(f"_Semantic mode requested but skipped: {semantic_skipped_reason}_")
     else:
         body.append("_No candidates met the threshold._")
+
+    body += [
+        "",
+        f"## Size-ceiling candidates ({CEILING_TOKENS:,}-token single-read limit)",
+        "",
+        "Claude-facing instruction docs — `CLAUDE.md`, `SKILL.md`, `rules/*.md`, `*runbook*.md` under "
+        "`System/` — at or approaching the limit for files Claude reads every session. Independent of the "
+        "edit-count scan above: a stale oversized file would never surface there. Excludes `04 Archive/` "
+        "and `.claude/` (not read every session).",
+        "",
+    ]
+    if not ceiling_used_tiktoken:
+        body.append("_tiktoken not installed — token counts are a chars/4 estimate, not exact._")
+        body.append("")
+    if ceiling_rows:
+        body.append("| File | Path | Tokens | Size | Status |")
+        body.append("|---|---|---|---|---|")
+        for r in ceiling_rows:
+            wikilink = f"[[{Path(r['path']).stem}]]"
+            body.append(
+                f"| {wikilink} | `{r['path']}` | {r['tokens']:,} | {r['size_kb']} KB | {r['status']} |"
+            )
+        body.append("")
+        body.append(
+            f"Run `python3 scripts/compress-vault-doc.py --dry-run \"<path>\"` on each PAST-ceiling file "
+            "for safe mechanical cuts. A manual rewrite can reduce the file further."
+        )
+    else:
+        body.append(f"_No files at or above {APPROACHING_TOKENS:,} tokens in scope._")
+    body.append("")
 
     body += [
         "",

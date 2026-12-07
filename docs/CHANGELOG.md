@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-07: Drift audits now warn about oversized instructions
+
+**Who this affects:** anyone whose always-read instructions, skills, rules, or runbooks are approaching the 10,000-token single-read limit.
+
+The audit now checks document size independently of edit history, reports files near or above the limit in a separate table, and leaves archived copies out of the results.
+
+---
+
 ## 2026-12-05: The kit's own skill-usage logger is gone; use `/skill-doctor`
 
 **Who this affects:** anyone who looked at the skill-usage report or the "most-used skills" ranking.
