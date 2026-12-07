@@ -55,6 +55,7 @@ def test_no_api_key_writes_transcript_tail_under_all_sections(tmp_path, monkeypa
     )
 
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(
         sys,
@@ -107,6 +108,12 @@ class _MonkeyPatch:
 
 
 if __name__ == "__main__":
+    # Windows cp1252-console safety (#313): force UTF-8 so a non-ASCII print can't crash.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")  # Python 3.7+
+        except (AttributeError, ValueError):
+            pass
     import tempfile
 
     monkeypatch = _MonkeyPatch()
