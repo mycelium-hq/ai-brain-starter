@@ -261,22 +261,30 @@ def process_file(path: Path, dry_run: bool = False) -> dict:
 
 
 def auto_from_drift() -> list[Path]:
-    """Read Drift Audit.md and extract files flagged for review (>30KB and high-edit)."""
+    """Read Drift Audit.md and extract files flagged for review (>30KB and high-edit).
+
+    Drift Audit uses markdown tables, so match a backtick-quoted `.md` path
+    followed anywhere on the same line by its size. This also accepts other
+    report sections with the same path-and-size shape.
+    """
     drift_path = VAULT_ROOT / "⚙️ Meta" / "Drift Audit.md"
     if not drift_path.exists():
         print(f"Drift Audit not found at {drift_path}. Run drift-detection.py first.", file=sys.stderr)
         return []
 
     text = drift_path.read_text(encoding="utf-8")
-    # Find lines like "- `path/to/file.md` — N edits, M.M KB ..."
     candidates: list[Path] = []
-    for m in re.finditer(r"-\s+`([^`]+\.md)`\s+—\s+\d+\s+edits,\s+([\d.]+)\s+KB", text):
+    seen: set[str] = set()
+    for m in re.finditer(r"`([^`]+\.md)`[^\n]*?([\d.]+)\s*KB", text):
         rel_path = m.group(1)
+        if rel_path in seen:
+            continue
         size_kb = float(m.group(2))
         if size_kb >= 30:  # only files >= 30KB
             full = VAULT_ROOT / rel_path
             if full.exists() and full.is_file():
                 candidates.append(full)
+                seen.add(rel_path)
     return candidates
 
 

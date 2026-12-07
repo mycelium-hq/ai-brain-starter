@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-07: Automatic compression now finds files listed in drift reports
+
+**Who this affects:** anyone who uses automatic compression from a generated drift audit.
+
+The compressor now reads the audit's table rows correctly, ignores files below 30 KB, and processes a repeated file only once.
+
+---
+
 ## 2026-12-05: The kit's own skill-usage logger is gone; use `/skill-doctor`
 
 **Who this affects:** anyone who looked at the skill-usage report or the "most-used skills" ranking.
