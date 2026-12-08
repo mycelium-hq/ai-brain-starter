@@ -1282,7 +1282,9 @@ function Invoke-HermeticGit([string]$Protocols, [object[]]$GitArgs) {
     foreach ($item in @(Get-ChildItem Env:)) { $saved[$item.Name] = $item.Value }
     try {
         foreach ($name in @($saved.Keys)) {
-            if ($script:GitEnvAllowlist -notcontains $name) {
+            # Empty variables are left alone: they carry nothing, and Windows
+            # cannot set one back afterwards (an empty value deletes it).
+            if ($saved[$name] -ne '' -and $script:GitEnvAllowlist -notcontains $name) {
                 Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
             }
         }
