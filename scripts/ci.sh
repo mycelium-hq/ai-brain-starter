@@ -304,6 +304,10 @@ INTEGRATION_TESTS=(
   test_memory_routing_guard
   test_bootstrap_omits_vault_hooks
   test_bootstrap_archive_entry
+  # tickets#92: bootstrap's git runs with no system/global gitconfig, a scrubbed
+  # env and https only, so a hostile gitconfig on a client machine runs nothing.
+  test_bootstrap_hermetic_git
+  test_bootstrap_ps1_hermetic_git
   test_bootstrap_brew_terminal_step
   test_bootstrap_intel_no_homebrew
   test_bootstrap_optional_packs_soft_fail

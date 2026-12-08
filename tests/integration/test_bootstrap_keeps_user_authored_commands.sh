@@ -38,8 +38,14 @@ check() { # check <description> <command...>
 
 echo "A. the block ships in bootstrap.sh and is extractable"
 BLOCK="$TMP/block.sh"
-awk '/^# ai-brain:slash-commands:start$/{on=1} on{print} /^# ai-brain:slash-commands:end$/{exit}' \
-  "$BOOTSTRAP" > "$BLOCK"
+# The block reads git through bootstrap's hermetic hgit_own (tickets#92), so the
+# harness carries those definitions too, taken from the same bootstrap.sh.
+{
+  awk '/^GIT_ENV_ALLOWLIST=/,/SSH_AUTH_SOCK"$/' "$BOOTSTRAP"
+  awk '/^hgit_argv\(\) \{/,/^\}/' "$BOOTSTRAP"
+  grep -E '^hgit(_own)?\(\) ' "$BOOTSTRAP"
+  awk '/^# ai-brain:slash-commands:start$/{on=1} on{print} /^# ai-brain:slash-commands:end$/{exit}' "$BOOTSTRAP"
+} > "$BLOCK"
 check "start and end markers present" grep -q '^# ai-brain:slash-commands:end$' "$BLOCK"
 check "block installs into ~/.claude/commands" grep -q 'HOME/.claude/commands' "$BLOCK"
 if ! grep -q '^# ai-brain:slash-commands:end$' "$BLOCK"; then
