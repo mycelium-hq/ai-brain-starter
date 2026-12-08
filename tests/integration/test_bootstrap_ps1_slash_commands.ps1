@@ -63,6 +63,11 @@ try {
     Check ($block -match "\.claude") "extracted block targets a .claude destination"
     Check ($block -match "bak-") "extracted block backs up before overwriting"
 
+    # The block reads git through bootstrap.ps1's hermetic helper (tickets#92),
+    # so the harness carries that helper too, taken from the same file.
+    $hm = [regex]::Match($src, '(?s)# ai-brain:hermetic-git:start.*?# ai-brain:hermetic-git:end')
+    Check $hm.Success "bootstrap.ps1 carries the hermetic-git block"
+    $block = $hm.Value + "`n" + $block
     $blockFile = Join-Path $TmpRoot "block.ps1"
     [System.IO.File]::WriteAllText($blockFile, $block, (New-Object System.Text.UTF8Encoding($false)))
 
