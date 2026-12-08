@@ -61,7 +61,7 @@ cat > "$HOSTILE_HOME/.gitconfig" <<EOF
 EOF
 # hostile() runs a command the way bootstrap would on that machine.
 hostile() {
-  HOME="$HOSTILE_HOME" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath \
+  HOME="$HOSTILE_HOME" USERPROFILE="$HOSTILE_HOME" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath \
     GIT_CONFIG_VALUE_0="$EVIL/hooks2" UNLISTED_SECRET=leak "$@"
 }
 
@@ -126,9 +126,10 @@ ENV_OUT="$(run show_env https)"
 for bad in GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 UNLISTED_SECRET; do
   ! echo "$ENV_OUT" | grep -q "^$bad=" || fail "5: $bad leaked into git's environment"
 done
-for want in GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=https GIT_TERMINAL_PROMPT=0 "HOME=$HOSTILE_HOME"; do
+for want in GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=https GIT_TERMINAL_PROMPT=0; do
   echo "$ENV_OUT" | grep -qxF "$want" || fail "5: git's environment is missing $want"
 done
+[ "$(echo "$ENV_OUT" | sed -n 's/^H[O]ME=//p')" = "$HOSTILE_HOME" ] || fail "5: HOME must pass through unchanged"
 run show_env https:ssh | grep -qxF 'GIT_ALLOW_PROTOCOL=https:ssh' || fail "5: hgit_own protocols wrong"
 grep -qE '^hgit_own\(\) \{ hgit_argv https:ssh;' "$BOOTSTRAP" || fail "5: hgit_own must allow https:ssh only"
 
