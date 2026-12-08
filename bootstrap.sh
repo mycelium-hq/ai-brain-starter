@@ -997,8 +997,43 @@ backup_file() {
   fi
 }
 
+# Hermetic git (tickets#92). This installer is the one place we run git on a
+# machine we don't control, and a global or system gitconfig there can alias
+# `clone` to a shell command, set a pager or fsmonitor that runs code, or rewrite
+# our https URLs (url.*.insteadOf) to ext:: or file://. So every git call in
+# this script goes through hgit / hgit_own / HGIT:
+#   - env -i, then only the names in GIT_ENV_ALLOWLIST (what git needs to reach
+#     GitHub: path, home, locale, temp, proxy and CA settings, ssh agent). Same
+#     positive-allowlist shape as memory-runtime-pro scripts/staging_git_push.py.
+#   - no system or global gitconfig (GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL).
+#     The repository's own .git/config is still read. Needs git 2.32+; older
+#     git ignores GIT_CONFIG_GLOBAL.
+#   - https only for anything we fetch new; hgit_own also allows ssh, because
+#     the user's existing clone may have an ssh origin.
+#   - never prompts for credentials (our repos are public).
+# HOME is passed through UNCHANGED on purpose. git stops reading ~/.gitconfig
+# because of GIT_CONFIG_GLOBAL, not because HOME moved, and this installer
+# writes under ~/.claude. Don't "fix" that by repointing HOME.
+# The argv is rebuilt on every call because PATH can change mid-run (git or
+# brew installed a few steps earlier).
+GIT_ENV_ALLOWLIST="PATH HOME LANG LC_ALL LC_CTYPE TMPDIR
+  http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY
+  GIT_SSL_CAINFO GIT_SSL_CAPATH SSL_CERT_FILE SSL_CERT_DIR SSH_AUTH_SOCK"
+hgit_argv() {
+  local name
+  HGIT=(env -i)
+  for name in $GIT_ENV_ALLOWLIST; do
+    if [[ -n "${!name+x}" ]]; then HGIT+=("$name=${!name}"); fi
+  done
+  HGIT+=(GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+         GIT_ALLOW_PROTOCOL="${1:-https}" GIT_TERMINAL_PROMPT=0 git)
+}
+hgit()     { hgit_argv https;     "${HGIT[@]}" "$@"; }
+hgit_own() { hgit_argv https:ssh; "${HGIT[@]}" "$@"; }
+
 # git_clone_safe URL DEST [DESCRIPTION] — respects DRY_RUN, enforces a 60s
 # timeout via run_with_timeout so a hanging clone doesn't stall indefinitely.
+# Runs under the hermetic env above and never recurses into submodules.
 GIT_CLONE_TIMEOUT_SECS="${GIT_CLONE_TIMEOUT_SECS:-60}"
 git_clone_safe() {
   local url="$1"
@@ -1012,7 +1047,8 @@ git_clone_safe() {
     return 0
   fi
   local ec=0
-  run_with_timeout "$GIT_CLONE_TIMEOUT_SECS" git clone --quiet "$url" "$dest" 2>/dev/null || ec=$?
+  hgit_argv https
+  run_with_timeout "$GIT_CLONE_TIMEOUT_SECS" "${HGIT[@]}" clone --quiet --no-recurse-submodules "$url" "$dest" 2>/dev/null || ec=$?
   if [[ "$ec" == "124" ]]; then
     soft_err "$desc — clone exceeded ${GIT_CLONE_TIMEOUT_SECS}s timeout. Skipping; re-run later."
   elif [[ "$ec" -ne 0 ]]; then
@@ -1291,19 +1327,19 @@ adopt_archive_install() {
   local dir="$1" repo_url="$2" shelved
   cd "$dir" || return 1
   rm -f "$dir/.adopt-backup-path" 2>/dev/null || true
-  git init -q || return 1
-  git remote remove origin 2>/dev/null || true
-  git remote add origin "$repo_url" || return 1
-  git fetch --quiet origin main || return 1
-  git add -A 2>/dev/null || true
-  if ! git diff --cached --quiet origin/main 2>/dev/null; then
+  hgit init -q || return 1
+  hgit remote remove origin 2>/dev/null || true
+  hgit remote add origin "$repo_url" || return 1
+  hgit fetch --quiet origin main || return 1
+  hgit add -A 2>/dev/null || true
+  if ! hgit diff --cached --quiet origin/main 2>/dev/null; then
     shelved="$dir.bak-$(date +%Y-%m-%d-%H%M)"
     cp -R "$dir" "$shelved" || return 1
     printf '%s\n' "$shelved" > "$dir/.adopt-backup-path" 2>/dev/null || true
   fi
-  git reset --hard --quiet origin/main || return 1
-  git branch -q -M main 2>/dev/null || true
-  git branch -q --set-upstream-to=origin/main main 2>/dev/null || true
+  hgit reset --hard --quiet origin/main || return 1
+  hgit branch -q -M main 2>/dev/null || true
+  hgit branch -q --set-upstream-to=origin/main main 2>/dev/null || true
   return 0
 }
 
@@ -1642,12 +1678,12 @@ if [[ -d "$SKILL_DIR/.git" ]]; then
   if [[ $DRY_RUN -eq 1 ]]; then
     dry "would: git fetch --quiet origin"
   else
-    git fetch --quiet origin 2>/dev/null || warn "git fetch failed — skipping update check"
+    hgit_own fetch --quiet origin 2>/dev/null || warn "git fetch failed — skipping update check"
   fi
 
   # Detect divergent history: count commits ahead and behind
-  AHEAD=$(git rev-list --count "@{u}..HEAD" 2>/dev/null || echo 0)
-  BEHIND=$(git rev-list --count "HEAD..@{u}" 2>/dev/null || echo 0)
+  AHEAD=$(hgit_own rev-list --count "@{u}..HEAD" 2>/dev/null || echo 0)
+  BEHIND=$(hgit_own rev-list --count "HEAD..@{u}" 2>/dev/null || echo 0)
 
   if [[ "$AHEAD" -gt 0 && "$BEHIND" -gt 0 ]]; then
     # Divergent fork — refuse to pull
@@ -1663,13 +1699,13 @@ if [[ -d "$SKILL_DIR/.git" ]]; then
     SKIPPED+=("ai-brain-starter clone (local commits, up to date)")
   elif [[ "$BEHIND" -gt 0 ]]; then
     # Behind upstream — safe to pull. Check for uncommitted changes first.
-    if ! git diff --quiet --ignore-submodules HEAD 2>/dev/null; then
+    if ! hgit_own diff --quiet --ignore-submodules HEAD 2>/dev/null; then
       STASH_MSG="bootstrap auto-stash $(date +%Y-%m-%d-%H%M)"
       log "Detected local uncommitted changes — stashing as: $STASH_MSG"
       log "Recover later with: cd $SKILL_DIR && git stash list && git stash pop"
       if [[ $DRY_RUN -eq 1 ]]; then
         dry "git stash push -u -m '$STASH_MSG'"
-      elif git stash push -u -m "$STASH_MSG" >/dev/null 2>&1; then
+      elif hgit_own stash push -u -m "$STASH_MSG" >/dev/null 2>&1; then
         # The checkout is now pristine upstream with the user's patches removed.
         # sync-vault-scripts.sh refuses to run while this is set, so the vault
         # does not get the UNPATCHED copies written over its patched ones. It
@@ -1686,7 +1722,7 @@ if [[ -d "$SKILL_DIR/.git" ]]; then
         warn "stash failed"
       fi
     fi
-    do_cmd "git pull --quiet (fast-forward $BEHIND commit(s))" git pull --quiet 2>/dev/null || warn "git pull failed"
+    do_cmd "git pull --quiet (fast-forward $BEHIND commit(s))" hgit_own pull --quiet --ff-only --no-recurse-submodules 2>/dev/null || warn "git pull failed"
     UPDATED+=("ai-brain-starter clone (pulled $BEHIND commit(s))")
   else
     log "ai-brain-starter clone is up to date"
@@ -1725,7 +1761,7 @@ elif [[ -f "$SKILL_DIR/bootstrap.sh" ]]; then
     fi
   fi
 else
-  do_cmd "clone ai-brain-starter to $SKILL_DIR" git clone --quiet "$REPO_URL" "$SKILL_DIR" || err "ai-brain-starter clone failed"
+  do_cmd "clone ai-brain-starter to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules "$REPO_URL" "$SKILL_DIR" || err "ai-brain-starter clone failed"
   INSTALLED+=("ai-brain-starter clone")
 fi
 [[ -f "$SKILL_DIR/SKILL.md" || $DRY_RUN -eq 1 ]] && ok "ai-brain-starter skill at $SKILL_DIR"
@@ -1911,10 +1947,10 @@ if [[ -d "$COMMANDS_SRC" ]]; then
   # install that sits inside some OTHER repo (a version-controlled ~/.claude)
   # never reads that repo's history.
   SHIPPED_BLOBS=""
-  if cmd_prefix="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null)" \
+  if cmd_prefix="$(hgit_own -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null)" \
      && [[ -z "$cmd_prefix" ]] \
-     && [[ "$(git -C "$SKILL_DIR" rev-parse --is-shallow-repository 2>/dev/null)" == "false" ]]; then
-    SHIPPED_BLOBS="$(git -C "$SKILL_DIR" log --format= --raw --no-abbrev -- commands/ 2>/dev/null \
+     && [[ "$(hgit_own -C "$SKILL_DIR" rev-parse --is-shallow-repository 2>/dev/null)" == "false" ]]; then
+    SHIPPED_BLOBS="$(hgit_own -C "$SKILL_DIR" log --format= --raw --no-abbrev -- commands/ 2>/dev/null \
       | awk 'NF >= 4 { print $3; print $4 }' | sort -u)" || SHIPPED_BLOBS=""
   fi
   for cmd_src in "$COMMANDS_SRC"/*.md; do
@@ -1926,7 +1962,7 @@ if [[ -d "$COMMANDS_SRC" ]]; then
         if [[ -n "$SHIPPED_BLOBS" ]]; then
           # --path applies the repo's attributes (eol), so a CRLF copy of a
           # shipped file still hashes to the blob that shipped it.
-          dst_blob="$(git -C "$SKILL_DIR" hash-object --path="commands/$cmd_name" "$cmd_dst" 2>/dev/null || true)"
+          dst_blob="$(hgit_own -C "$SKILL_DIR" hash-object --path="commands/$cmd_name" "$cmd_dst" 2>/dev/null || true)"
           if [[ -n "$dst_blob" ]] && ! printf '%s\n' "$SHIPPED_BLOBS" | grep -qxF "$dst_blob"; then
             warn "commands: kept your /${cmd_name%.md} — you wrote it, so it is not replaced. Upstream's version: $cmd_src"
             SKIPPED+=("/${cmd_name%.md} slash command (yours; upstream's version at $cmd_src)")
@@ -2602,8 +2638,8 @@ fi
 # --dry-run too (so `--profile corporate --dry-run` is a no-change review).
 # ───────────────────────────────────────────────────────────────────────────────
 if [[ "$CORPORATE_PROFILE" == "1" ]]; then
-  ABS_REV="$(git -C "$SKILL_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  ABS_DESC="$(git -C "$SKILL_DIR" describe --tags --always 2>/dev/null || echo "$ABS_REV")"
+  ABS_REV="$(hgit_own -C "$SKILL_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  ABS_DESC="$(hgit_own -C "$SKILL_DIR" describe --tags --always 2>/dev/null || echo "$ABS_REV")"
   CC_VER="$(claude --version 2>/dev/null | awk '{print $1}' || echo not-detected)"
   MANIFEST_PATH="$HOME/.claude/.ai-brain-starter-corporate-manifest.md"
 

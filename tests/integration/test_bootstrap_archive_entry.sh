@@ -111,9 +111,15 @@ git -C "$SEED" push -q origin main
 ADOPT_FN="$(awk '/^adopt_archive_install\(\) \{/,/^\}/' "$BOOTSTRAP")"
 [ -n "$ADOPT_FN" ] || fail "3: adopt_archive_install() not found in bootstrap.sh"
 
+# adopt_archive_install runs git through bootstrap's hermetic hgit (tickets#92),
+# which only allows https. The fixture origin here is a local path, so the
+# harness takes the REAL env builder (hgit_argv) and allows only `file`.
+HGIT_FNS="$(awk '/^GIT_ENV_ALLOWLIST=/,/SSH_AUTH_SOCK"$/' "$BOOTSTRAP"; awk '/^hgit_argv\(\) \{/,/^\}/' "$BOOTSTRAP")"
+echo "$HGIT_FNS" | grep -q 'GIT_CONFIG_GLOBAL' || fail "3: hgit_argv() not found in bootstrap.sh"
 run_adopt() { # run_adopt DIR REPO_URL -> prints exit code
   local d="$1" u="$2" h="$TMP/adopt.sh"
-  { echo "$ADOPT_FN"; echo 'adopt_archive_install "$1" "$2"; echo "RC=$?"'; } > "$h"
+  { echo "$HGIT_FNS"; echo 'hgit() { hgit_argv file; "${HGIT[@]}" "$@"; }'
+    echo "$ADOPT_FN"; echo 'adopt_archive_install "$1" "$2"; echo "RC=$?"'; } > "$h"
   ( bash "$h" "$d" "$u" 2>/dev/null || true )
 }
 
