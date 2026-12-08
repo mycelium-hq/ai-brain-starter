@@ -1011,6 +1011,10 @@ backup_file() {
 #   - https only for anything we fetch new; hgit_own also allows ssh, because
 #     the user's existing clone may have an ssh origin.
 #   - never prompts for credentials (our repos are public).
+# Trade-off, on purpose: proxy, CA bundle, credential helper and safe.directory
+# settings kept in the global or system config no longer apply to these calls.
+# The proxy and CA env vars (https_proxy, GIT_SSL_CAINFO, SSL_CERT_FILE) still
+# pass through, so a corporate machine can set those instead.
 # HOME is passed through UNCHANGED on purpose. git stops reading ~/.gitconfig
 # because of GIT_CONFIG_GLOBAL, not because HOME moved, and this installer
 # writes under ~/.claude. Don't "fix" that by repointing HOME.

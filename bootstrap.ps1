@@ -1259,6 +1259,10 @@ if (Have graphify) { Ok "graphify" } else { Err "graphify install failed" }
 #   - https only for anything fetched new; hgit_own also allows ssh, because the
 #     user's existing clone may have an ssh origin.
 #   - never prompts for credentials (our repos are public).
+# Trade-off, on purpose: proxy, CA bundle, credential helper and safe.directory
+# settings kept in the global or system config no longer apply to these calls.
+# The proxy and CA env vars (https_proxy, GIT_SSL_CAINFO, SSL_CERT_FILE) still
+# pass through, so a corporate machine can set those instead.
 # HOME / USERPROFILE are NOT repointed, on purpose: git stops reading the global
 # config because of GIT_CONFIG_GLOBAL, and this installer writes under
 # ~\.claude. Don't "fix" that by moving the profile.
@@ -1586,7 +1590,7 @@ if (-not (Test-Path -LiteralPath $commandsSrc)) {
         $eapSaved = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            $out = & git @GitArgs 2>$null
+            $out = Invoke-HermeticGit 'https:ssh' $GitArgs 2>$null
             if ($LASTEXITCODE -ne 0) { return $null }
             return ((@($out) -join "`n").Trim())
         } catch { return $null } finally { $ErrorActionPreference = $eapSaved }
@@ -1967,7 +1971,7 @@ if ($env:CLAUDE_CODE_ENTRYPOINT) {
 # Emitted LAST so it is the final thing a security reviewer sees. Prints under
 # -DryRun too (so `-Profile corporate -DryRun` is a no-change review).
 if ($CorporateProfile) {
-    try { $absRev = (git -C $SkillDir rev-parse --short HEAD 2>$null) } catch { $absRev = $null }
+    try { $absRev = (hgit_own -C $SkillDir rev-parse --short HEAD 2>$null) } catch { $absRev = $null }
     if (-not $absRev) { $absRev = "unknown" }
     try { $ccVer = ((claude --version 2>$null) -split ' ')[0] } catch { $ccVer = $null }
     if (-not $ccVer) { $ccVer = "not-detected" }
