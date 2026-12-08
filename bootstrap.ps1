@@ -1282,9 +1282,9 @@ function Invoke-HermeticGit([string]$Protocols, [object[]]$GitArgs) {
     foreach ($item in @(Get-ChildItem Env:)) { $saved[$item.Name] = $item.Value }
     try {
         foreach ($name in @($saved.Keys)) {
-            # Empty variables are left alone: they carry nothing, and Windows
-            # cannot set one back afterwards (an empty value deletes it).
-            if ($saved[$name] -ne '' -and $script:GitEnvAllowlist -notcontains $name) {
+            # Empty variables are left alone here and below: they carry nothing,
+            # and on Windows setting one back to '' deletes it.
+            if (-not [string]::IsNullOrEmpty($saved[$name]) -and $script:GitEnvAllowlist -notcontains $name) {
                 Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
             }
         }
@@ -1299,7 +1299,9 @@ function Invoke-HermeticGit([string]$Protocols, [object[]]$GitArgs) {
                 Remove-Item -LiteralPath "Env:$($item.Name)" -ErrorAction SilentlyContinue
             }
         }
-        foreach ($name in @($saved.Keys)) { Set-Item -LiteralPath "Env:$name" -Value $saved[$name] }
+        foreach ($name in @($saved.Keys)) {
+            if (-not [string]::IsNullOrEmpty($saved[$name])) { Set-Item -LiteralPath "Env:$name" -Value $saved[$name] }
+        }
     }
 }
 function hgit { Invoke-HermeticGit 'https' $args }
