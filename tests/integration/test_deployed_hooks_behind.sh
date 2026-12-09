@@ -172,6 +172,48 @@ if fired && mentions 'Ahead of canonical' && mentions 'daily-journal'; then
 else bad "an ahead copy went silent or unnamed" "$(printf '%s' "$OUT" | head -c 300)"; fi
 if printf '%s' "$OUT" | grep -qi 'upstream'; then ok "ahead message frames it as upstream, so the improvement reaches clients"; else bad "ahead message did not say upstream"; fi
 
+echo "=== 8. SECURITY HOOKS (tickets#97): each secret-stack hook unwired -> FIRES and names it ==="
+# Aug 2026: these were in hooks.json but unwired on a machine for months and the
+# surfacer said nothing. Each must be reported on its own.
+for SEC in block-claude-mcp-inline-secret.py block-mcp-config-inline-secret.py \
+           scrub-session-jsonl-secrets.py detect-secrets-in-bash-output.py; do
+  if ! grep -q "$SEC" "$REPO_ROOT/hooks.json"; then bad "$SEC no longer in hooks.json (update this list)"; continue; fi
+  cp "$H1/.claude/settings.json" "$TMP/sec.json"
+  strip_hook "$TMP/sec.json" "$SEC"
+  run_hook "$REPO_ROOT" "$TMP/sec.json"
+  if fired && mentions "$SEC"; then ok "unwired $SEC is reported"; else bad "unwired $SEC went silent" "$(printf '%s' "$OUT" | head -c 300)"; fi
+done
+
+echo "=== 9. NOT-OWNED HOOK (tickets#97): a hooks.json hook outside ABS_OWNED_BASENAMES unwired -> FIRES ==="
+# The root cause: the check only watched hooks on the installer's ownership list,
+# so anything hooks.json wires but that list missed could go unwired in silence.
+# Pick such a hook from the REAL manifest, so the case stays live as lists change.
+UNOWNED="$(python3 - "$REPO_ROOT" <<'PY'
+import importlib.util, json, os, re, sys
+root = sys.argv[1]
+spec = importlib.util.spec_from_file_location("i", os.path.join(root, "scripts/install-hooks-user-level.py"))
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+cfg = json.load(open(os.path.join(root, "hooks.json")))
+for groups in cfg["hooks"].values():
+    for g in groups:
+        for h in g.get("hooks", []):
+            c = h.get("command", "")
+            if m._hook_depends_on_vault(c) or m._owned_basenames(c):
+                continue
+            py = re.findall(r"([\w.-]+\.py)\b", c)
+            if py:
+                print(os.path.basename(py[-1])); sys.exit(0)
+PY
+)"
+if [ -z "$UNOWNED" ]; then
+  ok "every hooks.json .py hook is on the ownership list (nothing to probe)"
+else
+  cp "$H1/.claude/settings.json" "$TMP/unowned.json"
+  strip_hook "$TMP/unowned.json" "$UNOWNED"
+  run_hook "$REPO_ROOT" "$TMP/unowned.json"
+  if fired && mentions "$UNOWNED"; then ok "unwired not-owned hook $UNOWNED is reported"; else bad "unwired not-owned hook $UNOWNED went silent" "$(printf '%s' "$OUT" | head -c 300)"; fi
+fi
+
 echo
 echo "=== summary: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]
