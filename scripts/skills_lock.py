@@ -82,7 +82,7 @@ def check(lock: dict, skills_dir: Path) -> list[str]:
 
 def gh_json(args: list[str]):
     gh = os.environ.get("SKILLS_LOCK_GH", "gh")
-    out = subprocess.run([gh, "api", *args], capture_output=True, text=True, timeout=60)
+    out = subprocess.run([gh, "api", *args], capture_output=True, text=True, encoding="utf-8", timeout=60)
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip() or "gh api failed")
     return json.loads(out.stdout)

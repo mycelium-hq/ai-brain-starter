@@ -13,7 +13,7 @@ SCRIPT = Path(__file__).resolve().parent / "skills_lock.py"
 
 def run(args, env=None):
     e = {**os.environ, **(env or {})}
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=e)
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8", env=e)
 
 
 def make_repo(tmp_path):
