@@ -62,7 +62,10 @@ use, skipping any checkout where a process is running. It does the same in a
 shared Rust build folder that no checkout surrounds (a folder cargo tagged
 directly under those roots, or the `target-dir` in `~/.cargo/config.toml`), and
 there also deletes leftover debug object files that no binary's debug map
-names, only while no build holds cargo's lock. When space runs low it
+names, only while no build holds cargo's lock (not on Windows, which has no file
+locks: the report says the folder was left alone). There it keeps an old build copy
+that the program in `debug/` still points to, so that program keeps its file
+and line numbers. When space runs low it
 also deletes whole build folders (`node_modules`, `.venv`, Rust `target/`) from
 checkouts no session or build is using. Once a day was too slow: Rust worktrees
 were measured arriving at about 60 GB a day, and one checkout in use grew to

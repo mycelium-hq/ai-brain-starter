@@ -82,13 +82,15 @@ name's KEEP_NEWEST newest, and the matching stale `incremental` caches. Librarie
 symlinked `target`, `deps` or `incremental` is never followed. A copy where any
 process has its cwd is skipped (where no process probe exists, a live session
 lock skips it). Cargo sees the missing binary and rebuilds it if that variant is
-ever wanted again. Under --auto-gc the trim keeps its own first-report day.
+ever wanted again. Under --auto-gc the trim keeps its own first-report day (a machine
+that banked one before the shared build folder was covered applies those findings at its
+next scheduled run).
 
 --- THE SHARED BUILD FOLDER (tickets#8205)
 
 `~/.cargo/config.toml` can send every copy's builds to ONE folder with no checkout
-around it, which the trim above never saw: its dry run said "nothing to trim" while
-that folder held 209 GB, 197 GB of it debug objects. A rebuild of a variant writes a
+around it, which the trim above never saw: that folder grew to 209 GB, 197 GB of it
+debug objects, without the check noticing. A rebuild of a variant writes a
 new set of `deps/*.rcgu.o` and leaves the last build's set behind, named by no
 binary; the variant itself stays (newer than 24 h, or among its name's newest), so
 its stale objects stayed with it.
@@ -98,18 +100,26 @@ hold cargo's CACHEDIR.TAG and `debug/deps`, plus the `target-dir` of
 ~/.cargo/config.toml (read only without --dev-root, which names one root alone). Only
 its `debug/` is touched, never `release/`, a triple, `build/`, or an `.rlib`, `.rmeta`
 or `.dylib`:
-  * the stale variants, by the rules above;
+  * the stale variants, by the rules above, except one whose objects another binary
+    (the uplifted copy in `debug/` that people run) still names in its debug map;
   * a `<name>-<hash>.*.rcgu.o` of a linked-binary variant that no executable in
     `deps/` or `debug/` (the uplifted copies too) names in its debug map (the OSO
     entries of `nm -ap`), that no process has open (`lsof`) and that is over 30
     minutes old. A backtrace finds file and line through that map, so a named object
     is never deleted; a map that cannot be read, or an executable with none, deletes
-    nothing for it.
-With --apply, cargo's lock files and the build wrapper's (`debug/.cargo-lock`,
-`.dogfood-build.lock`, ...) are held with flock from the plan to the last delete, so
-no build starts meanwhile. A running build is waited for two minutes, then the
-folder waits for the next run. A process with its cwd inside it keeps it whole.
-Every delete is a line in the manifest.
+    nothing for it. An lsof listing that does not show a file this run holds open in
+    the folder is cut short or blind, and counts as no answer.
+With --apply a folder is first planned with no lock held: reading every binary's debug
+map is the slow part, and builds go on meanwhile. Only when that finds something is it
+planned again, with cargo's lock files and the build wrapper's (`debug/.cargo-lock`,
+`.dogfood-build.lock`, ...) held with flock to the last delete, so no build starts
+meanwhile; that plan re-reads only the binaries that changed, so the locks are held for
+seconds. They are taken all at once or not at all, never one by one while waiting for
+the next, so the trim cannot stall a build. A running build is waited for two minutes,
+then the folder waits for the next run. A process with its cwd inside it keeps it whole.
+The manifest is opened before the first delete (one that cannot be written stops the
+folder) and every delete is a line in it. Where there are no file locks (Windows) a
+shared folder is left alone, and the report says so.
 
 Usage:
   dev-build-reclaim.py                      # dry-run over the whole dev root
@@ -717,9 +727,12 @@ def trim_plan(dev_root: Path, now: float, hours: float = STALE_VARIANT_HOURS):
 OBJECT_MIN_AGE_S = 30 * 60      # a younger object may belong to a link still running
 BUILD_LOCK_WAIT_S = 120.0       # how long a build in progress is waited for
 NM_TIMEOUT_S = 600              # one binary's debug map; a hung nm fails closed
-# What cargo writes at the start of the CACHEDIR.TAG of every build folder.
+# The signature of the Cache Directory Tagging standard, which cargo writes at the start of
+# every build folder's CACHEDIR.TAG. Other tools write it too, so a folder also needs
+# `debug/deps` and no Cargo.toml or .git before it counts.
 _CACHEDIR_TAG = b"Signature: 8a477f597d28d172789f06886806bc55"
-# Taken in this order: a build wrapper holds its lock, then cargo takes its own.
+# The build wrapper's lock, then cargo's own, which differ by cargo version (older ones
+# take only `.cargo-lock`). `build_locks` takes the set whole, whatever the order.
 _BUILD_LOCKS = (".dogfood-build.lock", "debug/.cargo-lock", "debug/.cargo-build-lock",
                 "debug/.cargo-artifact-lock")
 # `<name>-<16 hex>.<unit>.rcgu.o`: a debug object of one linked-binary variant.
@@ -749,9 +762,10 @@ def is_cargo_target(p: Path) -> bool:
 def configured_target_dirs() -> list:
     """The `[build] target-dir` of ~/.cargo/config.toml, the folder cargo is told to
     share. A relative path counts from the folder above `.cargo`, as cargo reads it.
-    Only this one file: not $CARGO_HOME, a project's own config or the environment."""
+    Only this one file: not $CARGO_HOME, a project's own config or the environment. A
+    link to it (dotfile managers make them) is followed to the real file."""
     conf = Path.home() / ".cargo" / "config.toml"
-    read = safe_read_text(conf)
+    read = safe_read_text(Path(os.path.realpath(conf)))
     if not read.ok:
         return []
     section, found = "", []
@@ -786,32 +800,52 @@ def standalone_targets(dev_root: Path, extra=()) -> list:
     return found
 
 
+def _fold(path: str) -> str:
+    """macOS volumes ignore case and lsof prints the case on disk, so a folder named in
+    another case would show nothing open. Matching more only keeps more."""
+    return path.lower() if sys.platform == "darwin" else path
+
+
 def open_files_under(target: Path):
-    """What any process has open under `target`, relative to it: each open file and
-    every folder above it. None when that cannot be listed (the caller then deletes
-    nothing)."""
+    """What any process has open under `target`, relative to it (folded): each open
+    file and every folder above it. None when that cannot be listed (the caller then
+    deletes nothing). lsof exits non-zero on a partly unreadable table, so its answer
+    is trusted only once it lists the folder this process holds open there: a listing
+    cut short, or one that never saw the folder, is no answer."""
+    real = os.path.realpath(target).rstrip(os.sep)
+    try:   # a handle of ours on the folder, held only so that lsof has something of ours to show
+        probe = os.open(real, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return None
     try:
-        out = subprocess.run(["lsof", "-n", "-w", "-F", "n"], capture_output=True,
+        out = subprocess.run(["lsof", "-n", "-w", "-F", "pn"], capture_output=True,
                              encoding="utf-8", errors="replace", cwd=os.path.abspath(os.sep),
                              timeout=RECLAIM_PROCESS_PROBE_TIMEOUT).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    if not out.strip():
-        return None             # lsof exits non-zero on a partly unreadable table; none at all is no answer
-    prefix = os.path.realpath(target).rstrip(os.sep) + os.sep
+    finally:
+        os.close(probe)
+    me, here, prefix = f"p{os.getpid()}", _fold(real), _fold(real + os.sep)
     opens: set = set()
+    pid, listed = None, False
     for ln in out.splitlines():
-        if ln.startswith("n" + prefix):
-            rel = ln[1 + len(prefix):]
+        if ln.startswith("p"):
+            pid = ln
+            continue
+        name = _fold(ln[1:]) if ln.startswith("n") else ""
+        if name == here:
+            listed = listed or pid == me
+        elif name.startswith(prefix):
+            rel = name[len(prefix):]
             while rel and rel not in opens:
                 opens.add(rel)
                 rel = rel.rpartition(os.sep)[0]
-    return opens
+    return opens if listed else None
 
 
 def _in_use(paths, target: Path, opens: set) -> bool:
     """True when a process has any of `paths`, or a file under one, open."""
-    return any(os.path.relpath(p, target) in opens for p in paths)
+    return any(_fold(os.path.relpath(p, target)) in opens for p in paths)
 
 
 def oso_names(binary: Path) -> set:
@@ -833,9 +867,9 @@ def oso_names(binary: Path) -> set:
                 ref = ref[ref.rindex("(") + 1:-1]
             names.add(ref.rsplit("/", 1)[-1])
     finally:
-        timer.cancel()
         proc.stdout.close()
-        code = proc.wait()
+        code = proc.wait()      # the timer stays armed until nm has exited, not just closed stdout
+        timer.cancel()
     if code != 0:
         raise OSError(f"nm exited {code}")
     return names
@@ -850,20 +884,37 @@ def _executables(d: Path) -> list:
         return []
 
 
-def leftover_objects(debug: Path, planned: set, now: float):
-    """({variant stem: [object paths]}, problem): the debug objects in debug/deps of
-    linked-binary variants that no executable in deps/ or debug/ (the uplifted copies
-    too) names in its debug map, untouched for OBJECT_MIN_AGE_S, and not part of a
-    variant already planned for deletion. A variant counts only when its own
-    executable has a debug map, so a stripped or unreadable one proves nothing.
-    `problem` is set, and nothing returned, when any debug map cannot be read."""
-    deps = debug / "deps"
+def debug_maps(debug: Path, cache: dict | None = None):
+    """({binary: the object base names its debug map names}, problem): every linked
+    binary in deps/ and debug/, the uplifted copies too. `problem` is set, and nothing
+    returned, when any one of them cannot be read. A binary found again as it was (the
+    same file, size and modification time) is not read again when it is in `cache`."""
+    maps: dict = {}
+    for binary in _executables(debug / "deps") + _executables(debug):
+        try:
+            st = binary.stat()
+            key = (str(binary), st.st_ino, st.st_size, st.st_mtime_ns)
+            names = cache.get(key) if cache is not None else None
+            if names is None:
+                names = oso_names(binary)
+                if cache is not None:
+                    cache[key] = names
+            maps[binary] = names
+        except (OSError, subprocess.SubprocessError) as e:
+            return {}, f"the debug map of {binary.name} could not be read ({e})"
+    return maps, None
+
+
+def leftover_candidates(deps: Path, planned: set, now: float) -> dict:
+    """{variant stem: [object paths]}: the debug objects in deps/ of linked-binary
+    variants untouched for OBJECT_MIN_AGE_S that are not part of a variant already
+    planned for deletion. No binary is read here: `unreferenced` says which are named."""
     if is_link(deps):
-        return {}, None
+        return {}
     try:
         names = os.listdir(deps)
-    except OSError as e:
-        return {}, f"{deps} could not be listed ({e})"
+    except OSError:
+        return {}
     found: dict = {}
     for n in names:
         m = _OBJECT_RE.match(n)
@@ -871,65 +922,80 @@ def leftover_objects(debug: Path, planned: set, now: float):
         if (m and _is_executable(deps / m["stem"]) and str(p) not in planned
                 and not is_link(p) and now - _mtime(p) >= OBJECT_MIN_AGE_S):
             found.setdefault(m["stem"], []).append(p)
-    if not found:
-        return {}, None             # nothing to prove, so no binary is read
-    named: set = set()
-    mapped: set = set()
-    for binary in _executables(deps) + _executables(debug):
-        try:
-            refs = oso_names(binary)
-        except (OSError, subprocess.SubprocessError) as e:
-            return {}, f"the debug map of {binary.name} could not be read ({e})"
-        named |= refs
-        if refs:
-            mapped.add(binary)
+    return found
+
+
+def unreferenced(found: dict, maps: dict, deps: Path) -> dict:
+    """The candidates that no binary's debug map names. A variant counts only when its
+    own executable has a debug map, so a stripped one proves nothing."""
+    named: set = set().union(*maps.values())
+    mapped = {b for b, refs in maps.items() if refs}
     out: dict = {}
     for stem, objs in found.items():
         keep = [o for o in objs if o.name not in named]
         if keep and deps / stem in mapped:
             out[stem] = sorted(keep)
-    return out, None
+    return out
+
+
+def _has_objects(paths) -> bool:
+    return any(str(p).endswith(".rcgu.o") for p in paths)
+
+
+def named_elsewhere(group, maps: dict) -> bool:
+    """True when a binary outside this variant's own files names one of its objects:
+    the uplifted copy in debug/ that people run, or another variant's binary. Deleting
+    the variant would leave that binary without file and line numbers."""
+    own = {str(p) for p in group}
+    objs = {Path(p).name for p in group if str(p).endswith(".rcgu.o")}
+    return any(refs & objs for binary, refs in maps.items() if str(binary) not in own)
 
 
 @contextlib.contextmanager
 def build_locks(target: Path):
     """Hold the build wrapper's lock and cargo's on `target`, so no build starts while
     it is trimmed. Yields None once every lock is held, or the name of the one a
-    running build still held after BUILD_LOCK_WAIT_S (all are released again)."""
+    running build still held after BUILD_LOCK_WAIT_S (none is held then). All or
+    nothing: when one lock is taken the rest are let go and the whole set tried again,
+    never waited for while holding another, since a build takes cargo's locks in its
+    own order and would be stalled by a lock held out of it."""
     held: list = []
     blocked = None
     deadline = time.monotonic() + BUILD_LOCK_WAIT_S
     try:
-        for rel in _BUILD_LOCKS:
-            path = target / rel
-            # cargo creates its own .cargo-lock on first build: a missing one is made here
-            if rel != "debug/.cargo-lock" and not path.exists():
-                continue
-            try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
-            except OSError as e:
-                blocked = f"{rel} ({e.strerror})"
-                break
-            while True:
+        while True:
+            blocked, retry = None, False
+            for rel in _BUILD_LOCKS:
+                path = target / rel
+                # cargo creates its own .cargo-lock on first build: a missing one is made here
+                if rel != "debug/.cargo-lock" and not path.exists():
+                    continue
+                try:
+                    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+                except OSError as e:
+                    blocked = f"{rel} ({e.strerror})"
+                    break
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     held.append(fd)
-                    break
+                    continue
                 except BlockingIOError:
-                    if time.monotonic() < deadline:
-                        time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
-                        continue
-                    blocked = rel
+                    blocked, retry = rel, True
                 except OSError as e:
                     blocked = f"{rel} ({e.strerror})"
                 os.close(fd)
                 break
-            if blocked:
+            if blocked is None:
                 break
+            while held:
+                os.close(held.pop())
+            if not retry or time.monotonic() >= deadline:
+                break
+            time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
         yield blocked
     finally:
-        for fd in held:
-            os.close(fd)
+        while held:
+            os.close(held.pop())
 
 
 def _remove_paths(paths) -> None:
@@ -958,26 +1024,53 @@ def _remove_objects(paths) -> tuple:
     return gone, errors
 
 
-def _manifest_row(row: dict) -> None:
-    """One line of the audit trail, <log-dir>/build-reclaim-<UTC date>.jsonl."""
+def _open_manifest():
+    """The audit trail, <log-dir>/build-reclaim-<UTC date>.jsonl, open for appending."""
     ldir = log_dir()
     ldir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc)
-    with open(ldir / f"build-reclaim-{stamp:%Y-%m-%d}.jsonl", "a", encoding="utf-8") as mf:
-        mf.write(json.dumps({**row, "ts": stamp.isoformat()}) + "\n")
+    return open(ldir / f"build-reclaim-{datetime.now(timezone.utc):%Y-%m-%d}.jsonl", "a",
+                encoding="utf-8")
 
 
-def _plan_shared(target: Path, shown: str, now: float, seen: set, notes: list, probe_cache: dict):
-    """(variant items, object items) of one build folder; deletes nothing. Called with
-    the locks already held when applying, so what it reads stays true until the delete."""
+def _log_row(mf, res: dict, row: dict) -> None:
+    """One line of the audit trail, flushed at once so a killed run keeps what it wrote."""
+    try:
+        mf.write(json.dumps({**row, "ts": datetime.now(timezone.utc).isoformat()}) + "\n")
+        mf.flush()
+    except OSError as e:
+        res["failed"].append(f"manifest: {e}")
+
+
+def _plan_shared(target: Path, shown: str, now: float, seen: set, notes: list,
+                 probe_cache: dict, cache: dict | None = None):
+    """(variant items, object items) of one build folder; deletes nothing. When applying
+    it is made twice: first without the locks, to fill `cache` with the debug maps (the
+    slow part), then under them, where only a binary that changed since is read again, so
+    what the delete acts on is read with no build able to run."""
     debug = next((p for p in profile_dirs(target) if p == target / "debug"), None)
     if debug is None:
         return [], []
-    variants = (stale_binary_variants(debug / "deps", now, STALE_VARIANT_HOURS)
-                + stale_incremental(debug / "incremental", now, STALE_VARIANT_HOURS))
-    groups, problem = leftover_objects(debug, {str(p) for v in variants for p in v}, now)
+    deps = debug / "deps"
+    bins = stale_binary_variants(deps, now, STALE_VARIANT_HOURS)
+    incs = stale_incremental(debug / "incremental", now, STALE_VARIANT_HOURS)
+
+    def going() -> set:
+        return {str(p) for v in bins + incs for p in v}
+
+    # Binaries are read only when something needs proving: an object to delete, loose or
+    # in a stale variant. A variant's objects go only when no other binary names them.
+    maps, problem = {}, None
+    if any(_has_objects(v) for v in bins) or leftover_candidates(deps, going(), now):
+        maps, problem = debug_maps(debug, cache)
     if problem:
-        notes.append(f"{shown}: {problem}, its leftover debug objects preserved")
+        notes.append(f"{shown}: {problem}, its leftover debug objects and the stale "
+                     f"variants holding objects preserved")
+        bins = [v for v in bins if not _has_objects(v)]
+        groups: dict = {}
+    else:
+        bins = [v for v in bins if not named_elsewhere(v, maps)]
+        groups = unreferenced(leftover_candidates(deps, going(), now), maps, deps)
+    variants = bins + incs
     if not (variants or groups):
         return [], []
     busy = _trim_busy(target, now, probe_cache)
@@ -1012,52 +1105,71 @@ def _plan_shared(target: Path, shown: str, now: float, seen: set, notes: list, p
 
 def trim_shared(dev_root: Path, extra, now: float, apply: bool) -> dict:
     """The stale variants and leftover debug objects of every shared build folder.
-    With `apply`, each folder is planned and trimmed under its locks."""
+    With `apply`, a folder is planned once with no lock held, which takes the time (each
+    binary's debug map is read) while builds go on, and only when that finds work it is
+    planned again and trimmed under its locks, which is quick: the plan that deletes is
+    always the one made with no build able to run."""
     res = {"variants": [], "groups": [], "deleted": 0, "objects_deleted": 0,
            "failed": [], "skipped": [], "folders": []}
-    if fcntl is None:
-        return res
     seen: set = set()
-    probe_cache: dict = {}
     root = os.path.realpath(dev_root) + os.sep
-    for target in standalone_targets(dev_root, extra):
-        shown = (os.path.relpath(target, dev_root)
-                 if os.path.realpath(target).startswith(root) else str(target))
-        with (build_locks(target) if apply else contextlib.nullcontext()) as blocked:
-            if blocked:
-                res["skipped"].append(f"{shown}: a build holds {blocked}, its stale build "
-                                      f"variants and leftover debug objects preserved")
+    with contextlib.ExitStack() as stack:
+        manifest = None
+        for target in standalone_targets(dev_root, extra):
+            shown = (os.path.relpath(target, dev_root)
+                     if os.path.realpath(target).startswith(root) else str(target))
+            kept = "its stale build variants and leftover debug objects preserved"
+            if fcntl is None:        # no flock here, so no build can be kept out
+                res["skipped"].append(f"{shown}: no file locks on this platform, {kept}")
                 continue
-            v_items, g_items = _plan_shared(target, shown, now, seen, res["skipped"],
-                                            probe_cache)
-            res["variants"] += v_items
-            res["groups"] += g_items
-            if v_items or g_items:
-                mb = sum(i["size_mb"] for i in v_items + g_items)
-                res["folders"].append(
-                    f"{shown}: {len(v_items)} variant(s), "
-                    f"{sum(len(g['paths']) for g in g_items)} object(s), {mb / 1024:.1f} GB")
-            if not apply:
-                continue
-            for it in v_items:
-                try:
-                    _remove_paths(it["paths"])
+            debug_cache: dict = {}
+            if apply:
+                notes: list = []
+                first = _plan_shared(target, shown, now, set(), notes, {}, debug_cache)
+                if not (first[0] or first[1]):
+                    res["skipped"] += notes
+                    continue
+            with (build_locks(target) if apply else contextlib.nullcontext()) as blocked:
+                if blocked:
+                    res["skipped"].append(
+                        f"{shown}: could not take the build lock {blocked}, {kept}")
+                    continue
+                v_items, g_items = _plan_shared(target, shown, now, seen, res["skipped"], {},
+                                                debug_cache)
+                if apply and (v_items or g_items) and manifest is None:
+                    try:        # open before the first delete, so a full log stops it
+                        manifest = stack.enter_context(_open_manifest())
+                    except OSError as e:
+                        res["skipped"].append(f"{shown}: the manifest cannot be written "
+                                              f"({e.strerror}), {kept}")
+                        continue
+                res["variants"] += v_items
+                res["groups"] += g_items
+                if v_items or g_items:
+                    mb = sum(i["size_mb"] for i in v_items + g_items)
+                    res["folders"].append(
+                        f"{shown}: {len(v_items)} variant(s), "
+                        f"{sum(len(g['paths']) for g in g_items)} object(s), {mb / 1024:.1f} GB")
+                if not apply:
+                    continue
+                for it in v_items:
+                    try:
+                        _remove_paths(it["paths"])
+                    except OSError as e:
+                        res["failed"].append(f"{it['paths'][0]}: {e}")
+                        continue
                     res["deleted"] += 1
-                    _manifest_row({**it, "kind": "stale-build-variant"})
-                except OSError as e:
-                    res["failed"].append(f"{it['paths'][0]}: {e}")
-            for it in g_items:
-                gone, errors = _remove_objects(it["paths"])
-                res["failed"] += errors
-                res["objects_deleted"] += len(gone)
-                try:
+                    _log_row(manifest, res, {**it, "kind": "stale-build-variant"})
+                for it in g_items:
+                    gone, errors = _remove_objects(it["paths"])
+                    res["failed"] += errors
+                    res["objects_deleted"] += len(gone)
                     if gone:
-                        _manifest_row({"kind": "unreferenced-debug-objects",
-                                       "worktree": it["worktree"], "group": it["group"],
-                                       "count": len(gone), "size_mb": it["size_mb"],
-                                       "names": [p.name for p in gone]})
-                except OSError as e:
-                    res["failed"].append(f"manifest: {e}")
+                        _log_row(manifest, res, {
+                            "kind": "unreferenced-debug-objects", "worktree": it["worktree"],
+                            "group": it["group"], "count": len(gone),
+                            "size_mb": round(it["size_mb"] * len(gone) / len(it["paths"]), 1),
+                            "names": [p.name for p in gone]})
     return res
 
 
