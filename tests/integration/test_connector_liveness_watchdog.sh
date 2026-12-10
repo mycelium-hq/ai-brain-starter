@@ -170,5 +170,99 @@ case "$OUT" in
   *) echo "FAIL(7): Slack #marketing (running but count:0 after regular data) not flagged; out=[$OUT]" >&2; exit 1 ;;
 esac
 
+# An explicit lifecycle/owner applies to one stream, never every stream with
+# the same source name. The active count:0 stream must still alarm.
+cat > "$CONFIG" <<'JSON'
+{"connectors": [
+  {"source": "slack", "scope": "eng", "lifecycle": "retired"},
+  {"source": "granola", "scope": "meetings", "owner": "external"}
+]}
+JSON
+run "$V"
+if [ "$RC" != 1 ]; then
+  echo "FAIL(8): active local stream must still alarm; rc=$RC out=[$OUT]" >&2
+  exit 1
+fi
+for skipped in 'SKIP_CONNECTOR:slack:eng:retired' 'SKIP_CONNECTOR:granola:meetings:external'; do
+  case "$OUT" in
+    *"$skipped"*) ;;
+    *) echo "FAIL(8): missing explicit skip [$skipped]; out=[$OUT]" >&2; exit 1 ;;
+  esac
+done
+case "$OUT" in
+  *CONNECTOR_GAP:slack:eng:*|*CONNECTOR_GAP:granola:*)
+    echo "FAIL(8): retired/external stream still alarms; out=[$OUT]" >&2; exit 1 ;;
+esac
+case "$OUT" in
+  *CONNECTOR_GAP:slack:marketing:*) ;;
+  *) echo "FAIL(8): policy hid the active sibling stream; out=[$OUT]" >&2; exit 1 ;;
+esac
+echo "PASS(8): explicit skipped streams leave active sibling checked"
+
+# A vault with only retired exports is not evidence that any source is fresh.
+V3="$TMP/retired"
+for day in 01 02 03; do ext "$V3" Slack eng "2026-06-$day" 4; done
+run "$V3"
+if [ "$RC" != 0 ] || [ "${OUT%%$'\n'*}" != "SKIP_NO_LOCAL_CONNECTORS" ]; then
+  echo "FAIL(9): only-retired vault must skip, never pass fresh; rc=$RC out=[$OUT]" >&2
+  exit 1
+fi
+echo "PASS(9): all skipped is distinct from fresh"
+
+# Mixed healthy local + retired streams qualify the local-only verdict.
+for day in 01 02 03; do ext "$V2" Slack eng "2026-06-$day" 4; done
+run "$V2"
+if [ "$RC" != 0 ] || [ "${OUT%%$'\n'*}" != "OK_LOCAL_FRESH" ]; then
+  echo "FAIL(10): mixed verdict must cover only local streams; rc=$RC out=[$OUT]" >&2
+  exit 1
+fi
+echo "PASS(10): mixed freshness is qualified as local only"
+
+# A typo must not turn a local failure into an external-owner skip.
+for invalid in \
+  '{"connectors":[{"source":"slack","scope":"eng","owner":"externl"}]}' \
+  '{"connectors":[{"source":"slack","lifecycle":"retired"}]}' \
+  '{"connectors":[{"source":"slack","scope":"eng","lifecycle":"retierd"}]}' \
+  '{"connectors":[{"source":"slack","scope":"eng","owner":"external"},{"source":"slack","scope":"eng","lifecycle":"active"}]}' \
+  '{"cadence_days":{"slack":1e309}}' \
+  '{broken'; do
+  printf '%s\n' "$invalid" > "$CONFIG"
+  run "$V"
+  if [ "$RC" != 2 ] || [[ "$OUT" != CONFIG_ERROR:* ]]; then
+    echo "FAIL(11): invalid config needs a visible error; rc=$RC out=[$OUT]" >&2
+    exit 1
+  fi
+done
+echo "PASS(11): invalid monitoring policy never reports fresh or skipped"
+
+# Run diagnose's actual connector section against the real checker without
+# running the unrelated host-inspection sections of that command.
+python3 - "$REPO_ROOT/scripts/diagnose.sh" "$TMP/diagnose-connectors.sh" <<'PY'
+import sys
+from pathlib import Path
+text = Path(sys.argv[1]).read_text()
+section = text.split('# ----- 14b. Connector liveness', 1)[1].split('# ----- 15.', 1)[0]
+section = section.split('\n', 1)[1]
+Path(sys.argv[2]).write_text('''#!/usr/bin/env bash
+VAULT="$1"
+section() { :; }
+ok() { printf 'OK %s\\n' "$1"; }
+warn() { printf 'WARN %s\\n' "$1"; }
+''' + section)
+PY
+ln -s "$SCRIPT" "$TMP/check-connector-liveness.py"
+mkdir -p "$V3/Meta"
+printf '%s\n' '{"connectors":[{"source":"slack","scope":"eng","lifecycle":"retired"}]}' \
+  > "$V3/Meta/connector-cadence.json"
+DIAG_OUT="$(bash "$TMP/diagnose-connectors.sh" "$V3")"
+case "$DIAG_OUT" in
+  *OK*|*WARN*) echo "FAIL(12): diagnose treated skip as fresh/failure: $DIAG_OUT" >&2; exit 1 ;;
+esac
+case "$DIAG_OUT" in
+  *SKIP*) ;;
+  *) echo "FAIL(12): diagnose omitted skipped state: $DIAG_OUT" >&2; exit 1 ;;
+esac
+echo "PASS(12): diagnose renders unassessed streams as skipped"
+
 echo
 echo "All assertions passed. connector-liveness watchdog invariant holds."

@@ -544,8 +544,12 @@ if [ -n "$CHECK_CONN" ]; then
   case "${cverdict%%$'\n'*}" in
     OK_ALL_FRESH)
       ok "All ingest connectors are producing data within their cadence" ;;
+    OK_LOCAL_FRESH)
+      ok "Locally monitored exports are producing data within their cadence" ;;
     SKIP_NO_CONNECTORS)
       ok "No ingest connectors have landed data yet (nothing to watch)" ;;
+    SKIP_NO_LOCAL_CONNECTORS)
+      echo "  SKIP  No active local exports to assess" ;;
     CONNECTOR_GAP:*)
       connlist="$(printf '%s\n' "$cverdict" | grep '^CONNECTOR_GAP:' | cut -d: -f2,3 | paste -sd ',' -)"
       warn "Connector(s) silently went empty (the 0-vs-0 gap): $connlist" \
@@ -553,6 +557,10 @@ if [ -n "$CHECK_CONN" ]; then
     *)
       warn "Could not evaluate connector liveness" "check-connector-liveness.py returned: ${cverdict:-<empty>}" ;;
   esac
+  if printf '%s\n' "$cverdict" | grep -q '^SKIP_CONNECTOR:'; then
+    echo "  SKIP  Retired or externally managed exports are not assessed here:"
+    printf '%s\n' "$cverdict" | grep '^SKIP_CONNECTOR:' | cut -d: -f2- | sed 's/^/        /'
+  fi
 else
   warn "check-connector-liveness.py not found" "Cannot check connectors for the silent-empty gap."
 fi

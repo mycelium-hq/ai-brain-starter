@@ -42,15 +42,22 @@ Usage:
 
   --now      Evaluate "today" as this date (default: today). The test seam.
   --config   JSON: {"cadence_days": {"slack": 2, ...}} merged over the defaults.
+             Optional connectors entries declare each source/scope's lifecycle
+             (active or retired) and owner (local or external). Defaults stay
+             active/local. See docs/CONNECTOR_MONITORING.md.
              If omitted, also reads <vault>/Meta/connector-cadence.json when present.
   VAULT      Vault root (default: walk up from CWD; else CWD).
 
 Exit codes:
   0  OK    - every connector is fresh, or no connectors found
   1  HIT   - one or more connectors are silently overdue
-  2  USAGE - bad arguments
+  2  USAGE - bad arguments or invalid configuration
 
 Porcelain first token: OK_ALL_FRESH | SKIP_NO_CONNECTORS | CONNECTOR_GAP:<source>:<scope>:<days_silent>
+  OK_LOCAL_FRESH qualifies a mixed local/skipped result. SKIP_NO_LOCAL_CONNECTORS
+  means nothing was assessed. SKIP_CONNECTOR:<source>:<scope>:<reason> lists
+  retired/external streams without claiming that their current owner is healthy.
+  CONFIG_ERROR:<detail> means no liveness verdict could be made.
   (one CONNECTOR_GAP line per overdue connector)
 """
 # exit-contract: ENFORCING
@@ -232,8 +239,13 @@ def _detect_vault(start: Path) -> Path:
     return cur
 
 
-def _load_cadence_config(config_path: Path | None, vault: Path) -> dict[str, int]:
+class ConfigError(ValueError):
+    """Configuration cannot be used to make a liveness verdict."""
+
+
+def _load_config(config_path: Path | None, vault: Path):
     cadence = dict(DEFAULT_CADENCE_DAYS)
+    policies: dict[tuple[str, str], tuple[str, str]] = {}
     paths: list[Path] = []
     if config_path is not None:
         paths.append(config_path)
@@ -242,19 +254,56 @@ def _load_cadence_config(config_path: Path | None, vault: Path) -> dict[str, int
             paths.append(vault / name / "connector-cadence.json")
     for p in paths:
         if not p.is_file():
+            if config_path is not None:
+                raise ConfigError("config file is missing or unreadable")
             continue
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+        except (OSError, ValueError) as exc:
+            raise ConfigError("{} could not be read as JSON".format(p.name)) from exc
+        if not isinstance(data, dict):
+            raise ConfigError("{} must be an object".format(p.name))
         overrides = data.get("cadence_days", {})
-        if isinstance(overrides, dict):
-            for k, v in overrides.items():
-                try:
-                    cadence[str(k).lower()] = int(v)
-                except (TypeError, ValueError):
-                    continue
-    return cadence
+        if not isinstance(overrides, dict):
+            raise ConfigError("cadence_days must be an object")
+        for k, v in overrides.items():
+            try:
+                days = int(v)
+                if isinstance(v, bool) or days < 1:
+                    raise ValueError()
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ConfigError("cadence_days values must be positive day counts") from exc
+            cadence[str(k).lower()] = days
+        entries = data.get("connectors", [])
+        if not isinstance(entries, list):
+            raise ConfigError("connectors must be a list")
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) - {"source", "scope", "lifecycle", "owner"}:
+                raise ConfigError("connector entries allow source, scope, lifecycle and owner only")
+            source, scope = entry.get("source"), entry.get("scope")
+            if not all(isinstance(value, str) and value.strip() == value and value for value in (source, scope)):
+                raise ConfigError("each connector needs an exact non-empty source and scope")
+            lifecycle, owner = entry.get("lifecycle", "active"), entry.get("owner", "local")
+            if lifecycle not in ("active", "retired") or owner not in ("local", "external"):
+                raise ConfigError("connector lifecycle must be active/retired and owner local/external")
+            key = (source.lower(), scope)
+            if key in policies:
+                raise ConfigError("a source/scope policy is declared more than once")
+            policies[key] = (lifecycle, owner)
+    return cadence, policies
+
+
+def local_connectors(connectors, policies):
+    """Partition local histories by declared responsibility, never by source name."""
+    local, skipped = {}, []
+    for key, days in connectors.items():
+        lifecycle, owner = policies.get(key, ("active", "local"))
+        reason = "retired" if lifecycle == "retired" else "external" if owner == "external" else None
+        if reason:
+            skipped.append((*key, reason))
+        else:
+            local[key] = days
+    return local, sorted(skipped)
 
 
 def main(argv):
@@ -293,7 +342,11 @@ def main(argv):
     if now is None:
         now = datetime.now().date()
     vault = vault_arg.resolve() if vault_arg is not None else _detect_vault(Path.cwd())
-    cadence = _load_cadence_config(config_path, vault)
+    try:
+        cadence, policies = _load_config(config_path, vault)
+    except ConfigError as exc:
+        print("CONFIG_ERROR:{}".format(exc))
+        return 2
 
     connectors = discover_external_inputs(vault)
     connectors.update(discover_granola(vault))
@@ -305,20 +358,30 @@ def main(argv):
             print("OK    No ingest connectors have landed data yet (nothing to watch).")
         return 0
 
+    connectors, skipped = local_connectors(connectors, policies)
     gaps = evaluate(connectors, now, cadence)
 
-    if not gaps:
-        if porcelain:
-            print("OK_ALL_FRESH")
+    if porcelain:
+        if gaps:
+            for source, scope, silence, _tol in gaps:
+                print("CONNECTOR_GAP:{}:{}:{}".format(source, scope, silence))
         else:
-            print("OK    All {} connector(s) are producing data within their "
-                  "expected cadence.".format(len(connectors)))
+            print("SKIP_NO_LOCAL_CONNECTORS" if not connectors else "OK_LOCAL_FRESH" if skipped else "OK_ALL_FRESH")
+        for source, scope, reason in skipped:
+            print("SKIP_CONNECTOR:{}:{}:{}".format(source, scope, reason))
+        return 1 if gaps else 0
+
+    for source, scope, reason in skipped:
+        print("SKIP  {}/{}: {} local export; current source not assessed here.".format(source, scope, reason))
+
+    if not connectors:
+        print("SKIP  No active local exports to assess.")
         return 0
 
-    if porcelain:
-        for source, scope, silence, _tol in gaps:
-            print("CONNECTOR_GAP:{}:{}:{}".format(source, scope, silence))
-        return 1
+    if not gaps:
+        print("OK    All {} locally monitored connector(s) are producing data within their "
+              "expected cadence.".format(len(connectors)))
+        return 0
 
     print("WARN  {} connector(s) have silently stopped producing data "
           "(the 0-vs-0 gap):".format(len(gaps)))
