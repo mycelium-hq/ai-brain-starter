@@ -13,7 +13,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 **Who this affects:** anyone whose `~/.cargo/config.toml` sends every project's Rust builds to one shared folder (`target-dir`).
 
-The 30-minute disk check cleaned each project's own build folder but never that shared one, so it could grow past 200 GB without the check ever noticing. Most of it was old debug files that no program refers to any more. The check now finds the shared folder and deletes its old build copies and, on a Mac, those leftover debug files. It waits for a build in progress (it takes cargo's own lock first) and keeps every file a program's debug information still points to, so error messages keep their file and line numbers. Release builds and the rest of the folder stay as they are.
+The 30-minute disk check cleaned each project's own build folder but never that shared one, so it could grow past 200 GB without the check ever noticing. Most of it was old debug files that no program refers to any more. The check now finds the shared folder and deletes its old build copies and, on a Mac, those leftover debug files. It looks without slowing your builds, takes cargo's own lock only for the few seconds the deleting needs (and waits if a build is running), and keeps every file that a program in that folder still uses for its file and line numbers, so error messages keep them. Release builds and the rest of the folder stay as they are. Windows is left out for now: the folder is left alone there, and the report says so.
 
 ---
 
