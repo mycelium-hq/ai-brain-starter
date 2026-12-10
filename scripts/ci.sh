@@ -1323,6 +1323,10 @@ echo "==> (e10) exit contract: $PY scripts/check-exit-contract.py"
 "$PY" scripts/check-exit-contract.py --self-test >/dev/null
 "$PY" scripts/check-exit-contract.py
 
+# Vendored skills match skills-lock.json (also a lint.yml step; same command in both).
+echo "==> (e10b) vendored skills lock: $PY scripts/skills_lock.py"
+"$PY" scripts/skills_lock.py
+
 echo "==> (e2b) hook activation: $PY scripts/check-hook-activation.py"
 "$PY" scripts/check-hook-activation.py --selftest >/dev/null
 "$PY" scripts/check-hook-activation.py
