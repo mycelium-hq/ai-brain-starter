@@ -99,9 +99,14 @@ def main() -> int:
         vault = find_vault_root(Path.cwd())
         if vault is None:
             return 0
-        cadence = mod._load_cadence_config(None, vault)
+        try:
+            cadence, policies = mod._load_config(None, vault)
+        except mod.ConfigError as exc:
+            print(json.dumps({"systemMessage": "[connector-liveness] Invalid config; local export liveness was not assessed: " + str(exc)}))
+            return 0
         connectors = mod.discover_external_inputs(vault)
         connectors.update(mod.discover_granola(vault))
+        connectors, _skipped = mod.local_connectors(connectors, policies)
         if not connectors:
             return 0
         gaps = mod.evaluate(connectors, _resolve_now(), cadence)
@@ -131,4 +136,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     sys.exit(main())

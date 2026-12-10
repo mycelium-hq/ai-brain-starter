@@ -78,5 +78,37 @@ if [ -n "$OUT" ]; then
 fi
 echo "PASS(4): CONNECTOR_LIVENESS_SURFACE_BYPASS silences the hook"
 
+# An externally managed historical export is no longer this local monitor's
+# responsibility. Other streams from the same source remain monitored.
+mkdir -p "$VB/Meta"
+cat > "$VB/Meta/connector-cadence.json" <<'JSON'
+{"connectors": [{"source": "slack", "scope": "eng", "owner": "external"}]}
+JSON
+OUT="$(run_hook "$VB")"
+if [ -n "$OUT" ]; then
+  echo "FAIL(5): external historical export raised a local-import alarm: $OUT" >&2
+  exit 1
+fi
+for day in 01 02 03; do ext "$VB" Slack active "2026-06-$day" 4; done
+OUT="$(run_hook "$VB")"
+case "$OUT" in
+  *slack/active*) ;;
+  *) echo "FAIL(6): active sibling no longer monitored: $OUT" >&2; exit 1 ;;
+esac
+case "$OUT" in
+  *slack/eng*) echo "FAIL(6): external stream named as broken: $OUT" >&2; exit 1 ;;
+esac
+echo "PASS(5-6): external ownership skips only the declared stream"
+
+# The hook must not swallow malformed policy and silently lose monitoring.
+printf '%s\n' '{"connectors":[{"source":"slack","scope":"active","owner":"externl"}]}' \
+  > "$VB/Meta/connector-cadence.json"
+OUT="$(run_hook "$VB")"
+case "$OUT" in
+  *connector-liveness*config*) ;;
+  *) echo "FAIL(7): invalid config was hidden at SessionStart: $OUT" >&2; exit 1 ;;
+esac
+echo "PASS(7): invalid config is visible at SessionStart"
+
 echo
 echo "All assertions passed. connector-liveness SessionStart surface holds."
