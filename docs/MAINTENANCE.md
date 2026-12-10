@@ -58,7 +58,11 @@ The same installer adds a disk check that runs every 30 minutes
 Codex's `~/.codex/worktrees`. Every run, it deletes old Rust build variants
 (linked test and app binaries not built in 24 hours, beyond each name's two
 newest, and their incremental caches) from every checkout, including ones in
-use, skipping any checkout where a process is running. When space runs low it
+use, skipping any checkout where a process is running. It does the same in a
+shared Rust build folder that no checkout surrounds (a folder cargo tagged
+directly under those roots, or the `target-dir` in `~/.cargo/config.toml`), and
+there also deletes leftover debug object files that no binary's debug map
+names, only while no build holds cargo's lock. When space runs low it
 also deletes whole build folders (`node_modules`, `.venv`, Rust `target/`) from
 checkouts no session or build is using. Once a day was too slow: Rust worktrees
 were measured arriving at about 60 GB a day, and one checkout in use grew to
