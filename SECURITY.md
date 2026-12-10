@@ -67,9 +67,11 @@ If Claude asks for permission to do something and you are not sure what it does,
 
 ## 5. What the install sends to our servers (and what it never sends)
 
-Local-first by default. Your vault, journals, notes, and files never leave your machine. The install does not require an email and does not phone home about your content.
+Local-first by default. Your vault, journals, notes, and files stay on your machine and never reach our servers. When Claude reads one of them in a session, that text goes to Anthropic, the same as anything else you show Claude. Health connectors you turn on (Fitbit, Google Health) talk to those vendors directly. The install does not require an email and does not phone home about your content.
 
-There is exactly one opt-in. At the end of setup you may choose to give an email (for occasional update notes and a free workflow audit). If you do, an install token is minted: `mycelium-ai.co/api/install/quick-mint` receives the email, name, and language you gave, plus a short OS label (e.g. `mac-arm`). That is the email submission you chose to make.
+One signal is on unless you turn it off: `hooks/install-ping.py` sends the plugin name and version to `mycelium-ai.co/api/install` once per machine. Nothing else rides along. Set `MYCELIUM_NO_PING=1` before starting Claude Code to stop it.
+
+Everything else is opt-in. At the end of setup you may choose to give an email (for occasional update notes and a free workflow audit). If you do, an install token is minted: `mycelium-ai.co/api/install/quick-mint` receives the email, name, and language you gave, plus a short OS label (e.g. `mac-arm`). That is the email submission you chose to make.
 
 While that token exists on your machine, three best-effort, fail-open events may be sent. Each carries only the token and a coarse signal — never any content:
 
