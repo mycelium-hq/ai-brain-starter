@@ -15,6 +15,7 @@ Usage (run from anywhere; paths default to this repo):
 
 Skills written in-house have no upstream and are not listed. Standard library only.
 """
+# exit-contract: ENFORCING
 from __future__ import annotations
 
 import argparse
@@ -24,6 +25,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "hooks"))
@@ -102,7 +104,9 @@ def upstream_report(lock: dict) -> int:
                 since = base["commit"]["committer"]["date"]
                 query = f"repos/{repo}/commits?since={since}&per_page=100"
                 if path:
-                    query += f"&path={path}"
+                    # a renamed or moved path would list nothing and look "current"
+                    gh_json([f"repos/{repo}/contents/{quote(path)}"])
+                    query += f"&path={quote(path)}"
                 newer = [c for c in gh_json([query]) if c["sha"] != commit]
             except Exception as exc:  # network, moved repo, rate limit: never a pass
                 print(f"skipped  {label}: {exc}")

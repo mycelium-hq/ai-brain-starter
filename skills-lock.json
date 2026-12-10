@@ -30,6 +30,19 @@
         }
       ]
     },
+    "optimize-brain": {
+      "computedHash": "209bda71bc5413030e547457919998ca16e105d2deba7eb8f0ea6e00c7f29dcd",
+      "upstreams": [
+        {
+          "source": "RinDig/icm-architect",
+          "sourceType": "github",
+          "commit": "b20fb45063a564cf607b03526e206f519d174def",
+          "commitBasis": "newest upstream commit on or before the day this skill was added here",
+          "license": "MIT",
+          "relation": "pattern"
+        }
+      ]
+    },
     "repurpose-talk": {
       "computedHash": "122440b13e094f9d720ec79d361aa62f1f594c682b362a483d28a45b8e2a2e2c",
       "upstreams": [
