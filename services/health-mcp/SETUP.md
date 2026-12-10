@@ -1,6 +1,6 @@
 # health-mcp setup
 
-**Local-only. Your health data never leaves your machine. Every score is directional, not diagnostic.**
+**Stored only on your machine; our servers never receive it. When Claude reads it in a session, it goes to Anthropic like anything else you show Claude. Not medical advice. Every score is directional, not diagnostic.**
 
 Three Apple Health ingestion modes plus optional manual lab CSV import. Pick the modes that fit your data flow.
 

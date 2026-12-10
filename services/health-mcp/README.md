@@ -1,6 +1,6 @@
 # health-mcp
 
-**Local-only. Your health data never leaves your machine. The scores this MCP produces are directional, not diagnostic.**
+**Stored only on your machine; our servers never receive it. When Claude reads it in a session, it goes to Anthropic like anything else you show Claude. Not medical advice. The scores this MCP produces are directional, not diagnostic.**
 
 Apple Health MCP server for the ai-brain-starter substrate. Brings biometric, cycle, lab, sleep, longevity, symptom, and ECG data into the substrate so the daily-journal, coaching, advisory-panel, patterns, and insights skills can read body context alongside the emotional track.
 
