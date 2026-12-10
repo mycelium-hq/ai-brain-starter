@@ -26,6 +26,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "hooks"))
+from _lib.safe_read import safe_read_bytes, safe_read_text  # noqa: E402  (bounded read, the repo's file-walker rule)
 IGNORED_DIRS = {"__pycache__", ".pytest_cache"}
 IGNORED_FILES = {".DS_Store"}
 
@@ -43,12 +45,18 @@ def folder_hash(folder: Path) -> str:
         files.append(rel)
     for rel in sorted(files, key=lambda r: r.as_posix()):
         h.update(rel.as_posix().encode() + b"\0")
-        h.update(hashlib.sha256((folder / rel).read_bytes()).digest())
+        got = safe_read_bytes(folder / rel, timeout=5.0, max_bytes=5_000_000)
+        if not got.ok:
+            raise SystemExit(f"cannot read {folder / rel}: {got.status} {got.detail}")
+        h.update(hashlib.sha256(got.data).digest())
     return h.hexdigest()
 
 
 def load(lock_path: Path) -> dict:
-    return json.loads(lock_path.read_text(encoding="utf-8"))
+    got = safe_read_text(lock_path, timeout=5.0, max_bytes=1_000_000)
+    if not got.ok:
+        raise SystemExit(f"cannot read {lock_path}: {got.status}")
+    return json.loads(got.text)
 
 
 def check(lock: dict, skills_dir: Path) -> list[str]:
