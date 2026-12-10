@@ -105,6 +105,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from unittest import mock
@@ -197,7 +198,7 @@ def cargo_target(root: Path, name: str = ".cargo-target-shared") -> Path:
     (t / "debug" / "deps").mkdir(parents=True)
     (t / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n",
                                     encoding="utf-8")
-    for lock in (".cargo-lock", ".cargo-build-lock"):
+    for lock in (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"):
         (t / "debug" / lock).touch()
     (t / ".dogfood-build.lock").touch()
     return t
@@ -255,7 +256,19 @@ def fake_nm(base: Path) -> str:
     script = d / "nm"
     script.write_text(
         "#!/usr/bin/env python3\n"
-        "import sys\n"
+        "import fcntl, os, sys\n"
+        "log = os.environ.get('NM_LOG')\n"
+        "if log:   # note whether a build could take its lock right now: 'free' or 'locked'\n"
+        "    d = os.path.dirname(sys.argv[-1])\n"
+        "    d = os.path.dirname(d) if os.path.basename(d) == 'deps' else d\n"
+        "    state = 'free'\n"
+        "    fd = os.open(os.path.join(d, '.cargo-lock'), os.O_WRONLY)\n"
+        "    try:\n"
+        "        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+        "    except BlockingIOError:\n"
+        "        state = 'locked'\n"
+        "    os.close(fd)\n"
+        "    open(log, 'a').write(state + '\\n')\n"
         "lines = open(sys.argv[-1], 'rb').read().split(b'\\n')\n"
         "if b'FAIL' in lines:\n"
         "    sys.exit(1)\n"
@@ -302,6 +315,18 @@ def run_home(home: Path, *args: str, fakebin: str | None = None):
         env.update(with_path(fakebin))
     return subprocess.run([sys.executable, str(TOOL), *args], capture_output=True,
                           text=True, encoding="utf-8", env=env, timeout=120)
+
+
+def run_without_fcntl(root: Path, *args: str):
+    """The tool on a platform that has no file locks (Windows): `import fcntl` fails."""
+    with tempfile.TemporaryDirectory() as home:
+        env = {k: v for k, v in os.environ.items() if k not in ("ABS_DEV_ROOT", "CARGO_HOME")}
+        env.update(HOME=home, USERPROFILE=home, DEV_BUILD_RECLAIM_LOG_DIR=str(root / "_logs"))
+        stub = ("import runpy, sys; sys.modules['fcntl'] = None; sys.argv = sys.argv[1:]; "
+                "runpy.run_path(sys.argv[0], run_name='__main__')")
+        return subprocess.run([sys.executable, "-c", stub, str(TOOL), "--dev-root", str(root), *args],
+                              capture_output=True, text=True, encoding="utf-8", env=env,
+                              timeout=120)
 
 
 def standalone_controls(mod) -> None:  # noqa: C901
@@ -409,6 +434,19 @@ def standalone_controls(mod) -> None:  # noqa: C901
         r = run_home(home, "--apply", "--min-idle-days", "9999")
         ok("[23] no cargo config at all is fine", all_exist(stale, keep) and r.returncode == 0)
 
+        # A dotfile manager's link at ~/.cargo/config.toml is followed to the real file.
+        (home / "dotfiles").mkdir()
+        (home / "dotfiles" / "cargo.toml").write_text(f'[build]\ntarget-dir = "{t}"\n',
+                                                      encoding="utf-8")
+        try:
+            conf.symlink_to(home / "dotfiles" / "cargo.toml")
+            r = run_home(home, "--min-idle-days", "9999")
+            ok("[23] a cargo config that is a link to the real one is read",
+               "cfg-target" in r.stdout and "WOULD TRIM: 2 stale" in r.stdout)
+            conf.unlink()
+        except (OSError, NotImplementedError):
+            print("  skip [23] symlinked cargo config: symlinks unavailable on this platform")
+
         # A configured folder that sits inside a scanned root is planned once.
         (home / "code").mkdir()
         inside = cargo_target(home / "code")
@@ -433,7 +471,7 @@ def standalone_controls(mod) -> None:  # noqa: C901
                 return mod.trim(ns, root, time.time())
 
         for lock in (t / "debug" / ".cargo-lock", t / "debug" / ".cargo-build-lock",
-                     t / ".dogfood-build.lock"):
+                     t / "debug" / ".cargo-artifact-lock", t / ".dogfood-build.lock"):
             with open(lock, "ab") as holder:
                 fcntl.flock(holder, fcntl.LOCK_EX)         # a build is running
                 res = trim_now()
@@ -701,9 +739,17 @@ def standalone_controls(mod) -> None:  # noqa: C901
         stale, keep = four_variants(deps)
         m = objects(deps, "bin_m", "f", ["c0", "c1"])
         fake_macho(deps / f"bin_m-{'f' * 16}", [m[0]])
+        # `busy` lists the folder this process holds open (lsof is only trusted once it shows
+        # that), a file a process holds and a stranger's, and exits 1 as lsof does on a partly
+        # unreadable table; `cut` is a listing that never mentions this process, and `other`
+        # one where only another process has the folder open.
+        here = t.resolve()
         for name, body in (("silent", "#!/bin/sh\nexit 1\n"),
-                           ("busy", "#!/bin/sh\nprintf 'p1\\nn%s/debug/deps/held\\nn/elsewhere/f\\n'"
-                                    f" '{t.resolve()}'\n")):
+                           ("busy", "#!/bin/sh\nprintf "
+                                    "'p%s\\nn%s\\nn%s/debug/deps/held\\nn/elsewhere/f\\n' "
+                                    f"\"$PPID\" '{here}' '{here}'\nexit 1\n"),
+                           ("other", f"#!/bin/sh\nprintf 'p1\\nn%s\\n' '{here}'\n"),
+                           ("cut", "#!/bin/sh\nprintf 'p1\\nn/elsewhere/f\\n'\n")):
             (Path(tb) / name).mkdir()
             (Path(tb) / name / "lsof").write_text(body, encoding="utf-8")
             os.chmod(Path(tb) / name / "lsof", 0o755)
@@ -713,6 +759,18 @@ def standalone_controls(mod) -> None:  # noqa: C901
         with mock.patch.dict(os.environ, with_path(str(Path(tb) / "busy"))):
             check("[25] what is open under the folder is listed, with the folders above it",
                   mod.open_files_under(t), {"debug/deps/held", "debug/deps", "debug"})
+        with mock.patch.dict(os.environ, with_path(str(Path(tb) / "other"))):
+            ok("[28] a listing that shows the folder open in another process only is no answer",
+               mod.open_files_under(t) is None)
+        with mock.patch.dict(os.environ, with_path(str(Path(tb) / "cut"))):
+            ok("[28] a listing that never shows this process's own open folder is cut short, "
+               "so no answer", mod.open_files_under(t) is None)
+            env = {"PATH": os.pathsep.join([str(Path(tb) / "cut"), nm_dir, os.environ["PATH"]]),
+                   "DEV_BUILD_RECLAIM_LOG_DIR": str(root / "_logs")}
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+                res = mod.trim(ns, root, time.time())
+            ok("[28] and then nothing in the folder is deleted", all_exist(stale, keep, m))
+            ok("[28] and that is reported", any("preserved" in s for s in res["skipped"]))
         env = dict(with_path(nm_dir), DEV_BUILD_RECLAIM_LOG_DIR=str(root / "_logs"))
         with mock.patch.dict(os.environ, env), \
              mock.patch.object(mod, "open_files_under", lambda target: None), \
@@ -745,6 +803,201 @@ def standalone_controls(mod) -> None:  # noqa: C901
             except OSError:
                 cut = True
         ok("[25] a hung nm is cut off and counts as unreadable", cut and time.time() - began < 20)
+
+    # ---- [27] a stale variant that a binary still names --------------------------
+    # Cargo uplifts the latest build of a name to debug/<name>, as a copy or a hard link, and
+    # that file's debug map names the variant's objects: deleting the variant would leave the
+    # binary people run without file and line numbers.
+    def stale_named(deps: Path, crate: str, hsh: str) -> list:
+        """The oldest of a name's three variants (72 h; the other two are its newest two, so
+        it is stale): its binary and the two objects its debug map names."""
+        objs = objects(deps, crate, hsh, ["c0", "c1"], age_s=72 * 3600)
+        exe = fake_macho(deps / f"{crate}-{hsh * 16}", objs)
+        os.utime(exe, (time.time() - 72 * 3600,) * 2)
+        for h, hours in (("e", 1), ("f", 0)):
+            newer = fake_macho(deps / f"{crate}-{h * 16}", [])
+            os.utime(newer, (time.time() - hours * 3600,) * 2)
+        return [exe] + objs
+
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as tb:
+        root = Path(td)
+        nm_dir = fake_nm(Path(tb))
+        t = cargo_target(root, ".cargo-target-uplift")
+        copied = stale_named(t / "debug" / "deps", "up_copy", "a")
+        fake_macho(t / "debug" / "up_copy", copied[1:2])      # the uplifted copy names one
+        hard = stale_named(t / "debug" / "deps", "up_link", "b")
+        try:
+            os.link(hard[0], t / "debug" / "up_link")         # the uplift, as a hard link
+            linked = True
+        except (OSError, NotImplementedError):
+            linked = False
+        loose = stale_named(t / "debug" / "deps", "up_none", "c")     # nothing uplifted
+        r = run(root, "--json", "--min-idle-days", "9999", env_extra=with_path(nm_dir))
+        check("[27] the plan holds only the variants no other binary names",
+              json.loads(r.stdout)["trim"]["variants"], 1 if linked else 2)
+        ok("[27] and the dry run deletes nothing", all_exist(copied, hard, loose))
+        run(root, "--apply", "--min-idle-days", "9999", env_extra=with_path(nm_dir))
+        ok("[27] a stale variant the uplifted copy names stays whole", all_exist(copied))
+        if linked:
+            ok("[27] and so does one the uplifted hard link names", all_exist(hard))
+        ok("[27] a stale variant nothing else names goes whole", none_exist(loose))
+
+    # Not knowing is not a reason to delete: with a debug map unreadable, a stale variant that
+    # holds objects stays (a plain one, with nothing to prove, still goes).
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as tb:
+        root = Path(td)
+        nm_dir = fake_nm(Path(tb))
+        t = cargo_target(root)
+        held = stale_named(t / "debug" / "deps", "up_bad", "a")
+        fake_macho(t / "debug" / "up_bad", [], fail=True)     # its uplifted copy cannot be read
+        plain, _ = four_variants(t / "debug" / "deps")
+        r = run(root, "--apply", "--min-idle-days", "9999", env_extra=with_path(nm_dir))
+        ok("[27] a stale variant with objects stays while a debug map cannot be read",
+           all_exist(held))
+        ok("[27] and that is reported", "debug map" in r.stdout and "preserved" in r.stdout)
+        ok("[27] a stale variant with no objects needs no proof and still goes", none_exist(plain))
+
+    # ---- [28] open files are seen whatever case the folder is named in --------------
+    # APFS ignores case and lsof prints the case on disk: a folder reached through another
+    # spelling must not make every open file look like a stranger's.
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as tb:
+        root = Path(td)
+        shout = root.with_name(root.name.upper())
+        if shout != root and shout.exists():
+            nm_dir = fake_nm(Path(tb))
+            t = cargo_target(root)
+            deps = t / "debug" / "deps"
+            s = objects(deps, "Bin_S", "1", ["c0", "c1", "c2"])      # capitals: both sides fold
+            fake_macho(deps / f"Bin_S-{'1' * 16}", [s[0]])
+            with open(s[1], "ab"):                            # a process has this one open
+                run(shout, "--apply", "--min-idle-days", "9999", env_extra=with_path(nm_dir))
+            ok("[28] an object a process has open stays when the folder is named in another "
+               "case", all_exist(s[:2]))
+            ok("[28] and the unnamed one beside it, which nothing has open, goes",
+               none_exist([s[2]]))
+        else:
+            print("  skip [28] case: this volume tells names apart by case")
+
+    # ---- [29] the build locks: never waited on while holding another, never taken idly --
+    # A build takes cargo's locks in its own order, so the trim must not sit on one lock while
+    # it waits for another: that stalls the build until the trim gives up.
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        t = cargo_target(root)
+        got: list = []
+        free_meanwhile: set = set()
+
+        def want_locks() -> None:
+            with mod.build_locks(t) as blocked:
+                got.append(blocked)
+
+        with open(t / "debug" / ".cargo-artifact-lock", "ab") as holder, \
+             mock.patch.object(mod, "BUILD_LOCK_WAIT_S", 2.5):
+            fcntl.flock(holder, fcntl.LOCK_EX)                 # a build is running
+            waiter = threading.Thread(target=want_locks)
+            waiter.start()
+            time.sleep(0.5)                                    # the trim is waiting for it now
+            for lock in (t / ".dogfood-build.lock", t / "debug" / ".cargo-lock",
+                         t / "debug" / ".cargo-build-lock"):
+                for _ in range(20):
+                    with open(lock, "ab") as probe:
+                        try:
+                            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            free_meanwhile.add(lock.name)
+                            break
+                        except BlockingIOError:
+                            pass
+                    time.sleep(0.02)
+            waiter.join()
+        check("[29] while it waits for one lock, a build can take each of the others",
+              len(free_meanwhile), 3)
+        check("[29] and the lock that was never free is the one named", got,
+              ["debug/.cargo-artifact-lock"])
+
+    # A running build makes a trim that has nothing to do wait for nothing.
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        t = cargo_target(root)
+        stale, keep = four_variants(t / "debug" / "deps")
+        for f in _flat(stale):
+            f.unlink()
+        with open(t / "debug" / ".cargo-lock", "ab") as holder, \
+             mock.patch.dict(os.environ, {"DEV_BUILD_RECLAIM_LOG_DIR": str(root / "_logs")}), \
+             mock.patch.object(mod, "BUILD_LOCK_WAIT_S", 5.0), \
+             contextlib.redirect_stdout(io.StringIO()):
+            fcntl.flock(holder, fcntl.LOCK_EX)                 # a build is running
+            began = time.time()
+            res = mod.trim(ns, root, time.time())
+            waited = time.time() - began
+        ok("[29] a trim with nothing to do does not wait for a running build", waited < 2.0)
+        check("[29] and reports no build in its way", res["skipped"], [])
+
+    # ---- [30] the manifest is open before anything is deleted ------------------------
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as tb:
+        root = Path(td)
+        nm_dir = fake_nm(Path(tb))
+        t = cargo_target(root)
+        deps = t / "debug" / "deps"
+        stale, keep = four_variants(deps)
+        z = objects(deps, "bin_z", "1", ["c0", "c1"])
+        fake_macho(deps / f"bin_z-{'1' * 16}", [z[0]])
+        not_a_folder = root / "the-log-folder-is-a-file"
+        not_a_folder.write_text("x", encoding="utf-8")
+        r = run(root, "--apply", "--min-idle-days", "9999", log_dir=not_a_folder,
+                env_extra=with_path(nm_dir))
+        ok("[30] a manifest that cannot be written deletes nothing", all_exist(stale, keep, z))
+        ok("[30] and that is reported", "manifest" in r.stdout and "preserved" in r.stdout
+           and r.returncode == 0)
+        run(root, "--apply", "--min-idle-days", "9999", env_extra=with_path(nm_dir))
+        ok("[30] with a manifest the same run deletes", none_exist(stale, z[1:])
+           and all_exist(keep, z[:1]))
+
+    # ---- [31] binaries are read while builds run, and only what changed under the locks --
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as tb:
+        root = Path(td)
+        nm_dir = fake_nm(Path(tb))
+        t = cargo_target(root)
+        deps = t / "debug" / "deps"
+        n = objects(deps, "bin_n", "2", ["c0", "c1", "c2"])
+        fake_macho(deps / f"bin_n-{'2' * 16}", [n[0]])
+        fake_macho(t / "debug" / "bin_n", [n[0]])                # the uplifted copy
+        nm_log = root / "nm.log"
+        run(root, "--apply", "--min-idle-days", "9999",
+            env_extra=dict(with_path(nm_dir), NM_LOG=str(nm_log)))
+        ok("[31] the leftovers went", none_exist(n[1:]) and all_exist(n[:1]))
+        check("[31] each binary was read once, while a build could take the locks",
+              (safe_read_text(nm_log).text or "").split(), ["free", "free"])
+
+    # A build that finishes while the plan is being made is seen before anything is deleted.
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as tb:
+        root = Path(td)
+        nm_dir = fake_nm(Path(tb))
+        t = cargo_target(root)
+        deps = t / "debug" / "deps"
+        v = objects(deps, "bin_v", "3", ["c0", "c1", "c2"])
+        exe = fake_macho(deps / f"bin_v-{'3' * 16}", [v[0]])
+        lsof_dir = Path(tb) / "building"
+        lsof_dir.mkdir()
+        (lsof_dir / "lsof").write_text(
+            "#!/bin/sh\n"
+            f"if [ ! -e '{root}/looked' ]; then : > '{root}/looked'; echo '{v[1]}' >> '{exe}'; fi\n"
+            f"printf 'p%s\\nn%s\\n' \"$PPID\" '{t.resolve()}'\n", encoding="utf-8")
+        os.chmod(lsof_dir / "lsof", 0o755)       # the first look: a build links, naming one more
+        run(root, "--apply", "--min-idle-days", "9999",
+            env_extra={"PATH": os.pathsep.join([str(lsof_dir), nm_dir, os.environ["PATH"]])})
+        ok("[31] an object the binary came to name meanwhile stays, with the one it named before",
+           all_exist(v[:2]))
+        ok("[31] and the one still unnamed goes", none_exist(v[2:]))
+
+    # ---- [32] no file locks on this platform: nothing is trimmed, and it says so --------
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        t = cargo_target(root)
+        stale, keep = four_variants(t / "debug" / "deps")
+        r = run_without_fcntl(root, "--apply", "--min-idle-days", "9999")
+        ok("[32] without file locks the shared folder is left alone", all_exist(stale, keep)
+           and r.returncode == 0)
+        ok("[32] and that is reported", "preserved" in r.stdout)
 
     # ---- [26] a real binary, on macOS --------------------------------------------
     if sys.platform == "darwin" and shutil.which("rustc") and shutil.which("nm"):
