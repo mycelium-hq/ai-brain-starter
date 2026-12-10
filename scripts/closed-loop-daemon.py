@@ -73,13 +73,12 @@ def release_pidfile(pidfile: Path) -> None:
 
 
 def pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    # Shared check: os.kill(pid, 0) would KILL the process on Windows.
+    hooks_dir = Path(__file__).resolve().parent.parent / "hooks"
+    if str(hooks_dir) not in sys.path:
+        sys.path.insert(0, str(hooks_dir))
+    from _lib.pid_alive import pid_alive as _alive
+    return _alive(pid)
 
 
 def list_learning_files(learnings_dir: Path) -> set[str]:

@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-10: Windows: two more background checks no longer kill the process they look at
+
+**Who this affects:** Windows users.
+
+Two scripts (the worktree cleanup guard and the closed-loop daemon) checked "is that process still running?" in a way that, on Windows, ends the process instead. They now use one safe check that works on Windows, Mac and Linux. A test fails if the unsafe call comes back. Mac and Linux behave as before.
+
+---
+
 ## 2026-12-05: The kit's own skill-usage logger is gone; use `/skill-doctor`
 
 **Who this affects:** anyone who looked at the skill-usage report or the "most-used skills" ranking.

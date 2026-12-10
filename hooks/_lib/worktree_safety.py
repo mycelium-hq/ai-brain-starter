@@ -1122,18 +1122,15 @@ SESSION_LOCK_REL = ".claude/.session-lock.json"
 
 
 def _pid_alive(pid: int) -> bool:
-    """True if `pid` names a running process. Errs toward 'alive' (over-preserve)."""
-    if not isinstance(pid, int) or pid <= 0:
-        return False
+    """True if `pid` names a running process. Errs toward 'alive' (over-preserve).
+
+    Delegates to pid_alive: a signal-0 kill call terminates the process on Windows.
+    """
     try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True  # exists, owned by another uid
-    except OSError:
-        return True  # unsure → treat as alive so we never reap a maybe-live session
+        from .pid_alive import pid_alive
+    except ImportError:
+        from pid_alive import pid_alive  # type: ignore
+    return pid_alive(pid)
 
 
 def live_session_cwds(main_repo: Path, grace_min: int = 35) -> set[str] | None:
