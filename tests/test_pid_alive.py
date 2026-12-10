@@ -5,6 +5,7 @@ Run: python3 tests/test_pid_alive.py   (stdlib only, exits non-zero on failure)
 
 Why: on Windows os.kill(pid, 0) TERMINATES the process instead of probing it.
 """
+import os
 import re
 import subprocess
 import sys
@@ -48,14 +49,32 @@ def test_bad_pids():
         assert pid_alive(bad) is False
 
 
+def _tracked_py_and_sh():
+    """The repo's tracked .py/.sh files, as git lists them (no tree walk)."""
+    proc = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "--cached", "-z", "--", "*.py", "*.sh"],
+        capture_output=True, timeout=30,
+    )
+    assert proc.returncode == 0, "git ls-files failed: " + proc.stderr.decode("utf-8", "replace")[:200]
+    return sorted({os.fsdecode(item) for item in proc.stdout.split(b"\0") if item})
+
+
+def test_bare_pattern_catches_the_unsafe_call():
+    # Positive control: the repo scan below only means something if the pattern can fire.
+    assert BARE.search("    os.kill(pid, 0)")
+    assert BARE.search("os.kill( self.pid , 0 )")
+    assert not BARE.search("os.kill(pid, signal.SIGTERM)")
+
+
 def test_no_new_bare_os_kill_zero():
+    files = _tracked_py_and_sh()
+    assert len(files) > 20, f"git ls-files gave {len(files)} files: the scan would prove nothing"
     offenders = []
-    for path in list(ROOT.rglob("*.py")) + list(ROOT.rglob("*.sh")):
-        rel = path.relative_to(ROOT).as_posix()
-        if rel in ALLOWED or ".git/" in rel or "node_modules" in rel or rel.startswith("tests/test_pid_alive"):
+    for rel in files:
+        if rel in ALLOWED or "node_modules" in rel or rel.startswith("tests/test_pid_alive"):
             continue
         try:
-            text = path.read_text(encoding="utf-8")
+            text = (ROOT / rel).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         for n, line in enumerate(text.splitlines(), 1):

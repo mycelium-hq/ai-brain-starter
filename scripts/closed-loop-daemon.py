@@ -53,7 +53,7 @@ class DaemonAlreadyRunning(Exception):
 def acquire_pidfile(pidfile: Path) -> None:
     if pidfile.exists():
         try:
-            existing = int(pidfile.read_text().strip())
+            existing = int(pidfile.read_text(encoding="utf-8").strip())
         except (ValueError, OSError):
             existing = 0
         if existing and pid_alive(existing):
@@ -62,7 +62,7 @@ def acquire_pidfile(pidfile: Path) -> None:
             )
         pidfile.unlink(missing_ok=True)
     pidfile.parent.mkdir(parents=True, exist_ok=True)
-    pidfile.write_text(str(os.getpid()))
+    pidfile.write_text(str(os.getpid()), encoding="utf-8")
 
 
 def release_pidfile(pidfile: Path) -> None:
@@ -98,7 +98,10 @@ def run_promote(vault_root: Path) -> tuple[int, str]:
         "--quiet",
     ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=300,
+        )
     except subprocess.TimeoutExpired:
         return 124, "promote timed out (>5 min)"
     except Exception as exc:

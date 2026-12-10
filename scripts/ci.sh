@@ -1790,6 +1790,11 @@ PY_DIRECT=(
   # Stdlib only; the end-to-end cases stop before the PyYAML import. 3 of its 7 checks
   # fail against the pre-fix revision.
   hooks/test_lint_vault_frontmatter_decisions.py
+  # On Windows os.kill(pid, 0) TERMINATES the process it was meant to probe (tickets#7326).
+  # hooks/_lib/pid_alive.py is the safe check. This suite proves a live process survives it,
+  # a dead one reads dead, and it fails the build on any NEW bare os.kill(pid, 0) in the repo
+  # (a positive control keeps that scan from going blind).
+  tests/test_pid_alive.py
 )
 dormant_py=()
 while IFS= read -r -d '' f; do
