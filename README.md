@@ -195,7 +195,7 @@ That's the whole prompt. After you paste, what happens:
 
 No browser tab. No Terminal. No email required to install. Paste, read the screen, and say yes if you want it.
 
-*Local install. Our servers never receive your vault data. When Claude reads a note, journal or health file, that text goes to Anthropic like anything else you show Claude. The email — if you choose to give one — is the only thing that touches our servers, and only what's listed in [`SECURITY.md`](SECURITY.md) and the [privacy policy](https://myceliumai.co/privacy).*
+*Local install. Our servers never receive your vault data. When Claude reads a note, journal or health file, that text goes to Anthropic like anything else you show Claude. Our servers get only a one-time install ping (plugin name and version; turn it off with `MYCELIUM_NO_PING=1`) and the email, if you choose to give one, as listed in [`SECURITY.md`](SECURITY.md) and the [privacy policy](https://myceliumai.co/privacy).*
 
 ### What Claude will ask you, and why it's safe
 

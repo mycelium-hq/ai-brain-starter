@@ -67,7 +67,7 @@ If Claude asks for permission to do something and you are not sure what it does,
 
 ## 5. What the install sends to our servers (and what it never sends)
 
-Local-first by default. Your vault, journals, notes, and files stay on your machine and never reach our servers. When Claude reads one of them in a session, that text goes to Anthropic, the same as anything else you show Claude. Health connectors you turn on (Fitbit, Google Health) talk to those vendors directly. The install does not require an email and does not phone home about your content.
+Local-first by default. Your vault, journals, notes, and files stay on your machine and never reach our servers. When Claude reads one of them in a session, that text goes to Anthropic, the same as anything else you show Claude. Health connectors you turn on (Fitbit, Google Health, Oura) talk to those vendors directly. The install does not require an email and does not phone home about your content.
 
 One signal is on unless you turn it off: `hooks/install-ping.py` sends the plugin name and version to `mycelium-ai.co/api/install` once per machine. Nothing else rides along. Set `MYCELIUM_NO_PING=1` before starting Claude Code to stop it.
 
