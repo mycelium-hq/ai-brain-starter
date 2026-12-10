@@ -180,4 +180,3 @@ After applying interview-me:
 ## Attribution
 
 This skill adapts content from `addyosmani/agent-skills` under MIT License. The hypothesis-with-confidence-number, predict-next-3-reactions stop test, hollow-yes rejection list, and "if you didn't have to justify this" probe trace to the upstream skill.
-tampered on purpose (tickets#118 CI demo)
