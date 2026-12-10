@@ -19,12 +19,12 @@ def run(args, env=None):
 def make_repo(tmp_path):
     skill = tmp_path / "skills" / "demo"
     skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("original body\n")
+    (skill / "SKILL.md").write_text("original body\n", encoding="utf-8")
     lock = tmp_path / "skills-lock.json"
     lock.write_text(json.dumps({"version": 1, "skills": {"demo": {
         "computedHash": "x",
         "upstreams": [{"source": "o/r", "sourceType": "github", "sourcePath": "skills/demo",
-                       "commit": "a" * 40, "license": "MIT", "relation": "adapted"}]}}}))
+                       "commit": "a" * 40, "license": "MIT", "relation": "adapted"}]}}}), encoding="utf-8")
     base = ["--lock", str(lock), "--skills-dir", str(tmp_path / "skills")]
     assert run([*base, "--update"]).returncode == 0
     return skill, base
@@ -33,12 +33,12 @@ def make_repo(tmp_path):
 def test_clean_copy_passes_and_hand_edit_fails(tmp_path):
     skill, base = make_repo(tmp_path)
     assert run(base).returncode == 0
-    (skill / "SKILL.md").write_text("original body, hand-edited\n")
+    (skill / "SKILL.md").write_text("original body, hand-edited\n", encoding="utf-8")
     r = run(base)
     assert r.returncode == 1 and "demo: content changed" in r.stdout
     # an added file is a change too
-    (skill / "SKILL.md").write_text("original body\n")
-    (skill / "extra.md").write_text("new\n")
+    (skill / "SKILL.md").write_text("original body\n", encoding="utf-8")
+    (skill / "extra.md").write_text("new\n", encoding="utf-8")
     assert run(base).returncode == 1
 
 
@@ -67,7 +67,7 @@ else:                  # commits since, filtered by path like the real API
 def test_upstream_lists_commits_on_adopted_path_only(tmp_path):
     skill, base = make_repo(tmp_path)
     gh = tmp_path / "fake-gh"
-    gh.write_text(FAKE_GH)
+    gh.write_text(FAKE_GH, encoding="utf-8")
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
     r = run([*base, "--upstream"], {"SKILLS_LOCK_GH": str(gh)})
     assert r.returncode == 0  # drift is information, never a failure
@@ -79,7 +79,7 @@ def test_upstream_lists_commits_on_adopted_path_only(tmp_path):
 def test_upstream_unreachable_says_skipped_not_current(tmp_path):
     skill, base = make_repo(tmp_path)
     gh = tmp_path / "broken-gh"
-    gh.write_text("#!/bin/sh\necho 'no network' >&2\nexit 1\n")
+    gh.write_text("#!/bin/sh\necho 'no network' >&2\nexit 1\n", encoding="utf-8")
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
     r = run([*base, "--upstream"], {"SKILLS_LOCK_GH": str(gh)})
     assert r.returncode == 0 and "skipped" in r.stdout and "current" not in r.stdout
