@@ -57,6 +57,51 @@ class Launchctl:
         return subprocess.CompletedProcess(argv, 0, "", "")
 
 
+class LaunchctlDecoding(unittest.TestCase):
+    def decode_child(self, stdout, stderr=b""):
+        command = "import os; os.write(1, " + repr(stdout) + "); os.write(2, " + repr(stderr) + ")"
+        program = (
+            "import importlib.util, json, locale, subprocess, sys\n"
+            "spec = importlib.util.spec_from_file_location('decode_fixture', "
+            + repr(str(SCRIPTS / "install-granola-export.py")) + ")\n"
+            "module = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(module)\n"
+            "real_run = subprocess.run\n"
+            "def emit(_argv, **kwargs):\n"
+            "    return real_run([sys.executable, '-c', " + repr(command) + "], **kwargs)\n"
+            "module.subprocess.run = emit\n"
+            "try:\n"
+            "    result = module.launchctl('print', 'gui/fixture')\n"
+            "    payload = dict(decode_error=False, stdout=result.stdout, stderr=result.stderr)\n"
+            "except UnicodeDecodeError:\n"
+            "    payload = dict(decode_error=True)\n"
+            "payload['utf8_mode'] = sys.flags.utf8_mode\n"
+            "payload['locale_encoding'] = locale.getpreferredencoding(False)\n"
+            "print(json.dumps(payload))\n"
+        )
+        environment = dict(os.environ, LC_ALL="C", LANG="C", PYTHONCOERCECLOCALE="0")
+        result = subprocess.run([sys.executable, "-X", "utf8=0", "-c", program], env=environment,
+                                capture_output=True, text=True, encoding="utf-8", check=True)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["utf8_mode"], 0)
+        self.assertIn(payload["locale_encoding"].lower(), ["ascii", "us-ascii", "ansi_x3.4-1968"])
+        return payload
+
+    def test_utf8_registration_paths_decode_under_an_ascii_parent_locale(self):
+        result = self.decode_child(b"program = /fixture/caf\xc3\xa9\n", b"scheduler-\xc3\xb1\n")
+        self.assertFalse(result["decode_error"])
+        self.assertEqual(result["stdout"], "program = /fixture/caf\u00e9\n")
+        self.assertEqual(result["stderr"], "scheduler-\u00f1\n")
+
+    def test_ascii_registration_output_still_decodes(self):
+        result = self.decode_child(b"program = /fixture/python\n")
+        self.assertFalse(result["decode_error"])
+        self.assertEqual(result["stdout"], "program = /fixture/python\n")
+
+    def test_invalid_utf8_is_refused_instead_of_replacing_identity_bytes(self):
+        self.assertTrue(self.decode_child(b"program = /fixture/\xff\n")["decode_error"])
+
+
 class InstallGranolaExport(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -90,7 +135,7 @@ class InstallGranolaExport(unittest.TestCase):
     def legacy(self, extra=None):
         self.plist.parent.mkdir()
         custom = self.root / "custom-export.py"
-        custom.write_text("# the owner's custom exporter stays untouched\n")
+        custom.write_text("# the owner's custom exporter stays untouched\n", encoding="utf-8")
         data = {"Label": "com.granola-export", "ProgramArguments": [sys.executable, str(custom),
                 "--vault-root", str(self.vault), "--meeting-dir", "Chosen notes", "--key-file", str(self.root / "chosen-key")],
                 "StartCalendarInterval": {"Hour": 4, "Minute": 25}, "RunAtLoad": False,
@@ -273,7 +318,7 @@ class InstallGranolaExport(unittest.TestCase):
         other = invoking / "vault"
         other.mkdir()
         arguments = [sys.executable, str(self.root / "custom-export.py"), "--meeting-dir", "Chosen notes", "--key-file", "relative-key"]
-        environment = {"HOME": str(old_dir / "job-home")}
+        environment = {"HOME": str(old_dir / "job-home"), "USERPROFILE": str(old_dir / "job-home")}
         if env_root:
             environment["VAULT_ROOT"] = "vault"
         else:
@@ -304,8 +349,8 @@ class InstallGranolaExport(unittest.TestCase):
         old_dir, invoking, other = self.relative_job(env_root=env_root)
         before = json.dumps({"exported": ["kept"], "last_sync": "2026-01-01T00:00:00Z"})
         old_state, other_state = self.vault / ".granola_export_state.json", other / ".granola_export_state.json"
-        old_state.write_text(before)
-        other_state.write_text(before)
+        old_state.write_text(before, encoding="utf-8")
+        other_state.write_text(before, encoding="utf-8")
         previous_dir = Path.cwd()
         try:
             os.chdir(invoking)
@@ -322,9 +367,9 @@ class InstallGranolaExport(unittest.TestCase):
         self.assertEqual(self.read()["EnvironmentVariables"]["HOME"], str(old_dir / "job-home"))
         self.execute_registered_empty()
         with self.subTest(boundary="actual old state"):
-            self.assertNotEqual(old_state.read_text(), before)
+            self.assertNotEqual(old_state.read_text(encoding="utf-8"), before)
         with self.subTest(boundary="other state untouched"):
-            self.assertEqual(other_state.read_text(), before)
+            self.assertEqual(other_state.read_text(encoding="utf-8"), before)
 
     def test_inherited_argument_root_keeps_the_old_runtime_directory(self):
         self.check_inherited_relative_root()
@@ -372,7 +417,7 @@ class InstallGranolaExport(unittest.TestCase):
         args[args.index("--vault-root") + 1] = "~/vault"
         self.plist.write_bytes(plistlib.dumps(data))
         self.launch.jobs["com.granola-export"] = args[:]
-        with patch.dict(os.environ, {"HOME": str(caller_home)}):
+        with patch.dict(os.environ, {"HOME": str(caller_home), "USERPROFILE": str(caller_home)}):
             code, _ = self.invoke("--apply", "--adopt")
         self.assertEqual(code, 0)
         updated = self.read()["ProgramArguments"]
@@ -411,7 +456,7 @@ class InstallGranolaExport(unittest.TestCase):
     def check_registered_incomplete(self):
         argv = self.launch.jobs["com.granola-export"]
         state = self.vault / ".granola_export_state.json"
-        state.write_text(json.dumps({"exported": ["kept"], "last_sync": "2026-01-01T00:00:00Z"}))
+        state.write_text(json.dumps({"exported": ["kept"], "last_sync": "2026-01-01T00:00:00Z"}), encoding="utf-8")
         before = state.read_bytes()
         spec = importlib.util.spec_from_file_location("granola_core", self.skill / "scripts/granola_core.py")
         core = importlib.util.module_from_spec(spec)

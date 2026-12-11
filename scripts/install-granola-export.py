@@ -30,7 +30,7 @@ LABEL = "com.granola-export"
 
 
 def launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True, timeout=30)
+    return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True, encoding="utf-8", timeout=30)
 
 
 def checked(*args: str) -> str:
