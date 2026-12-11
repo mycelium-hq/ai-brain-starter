@@ -200,7 +200,9 @@ if [ "$CACHE_ONLY" = 1 ] || { [ ! -e "$VAULT/.git" ] && [ ! -L "$VAULT/.git" ] &
   [ "$DRYRUN" != 1 ] || _cache_args+=(--dry-run)
   [ "$ROLLBACK" != 1 ] || _cache_args+=(--rollback)
   [ "$QUIET" != 1 ] || _cache_args+=(--quiet)
-  exec "$PYBIN" -B "$(dirname "$0")/relocate-tagged-caches.py" "$VAULT" "${_cache_args[@]}"
+  _cache_helper="$(dirname "$0")/relocate-tagged-caches.py"
+  [ -f "$_cache_helper" ] || { err "cache-only helper unavailable; no changes made"; exit 1; }
+  exec "$PYBIN" -B "$_cache_helper" "$VAULT" "${_cache_args[@]}"
 fi
 
 

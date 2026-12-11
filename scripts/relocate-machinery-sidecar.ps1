@@ -830,7 +830,12 @@ $Journal  = Join-Path (Join-Path $Sidecar "manifests") "$Slug.journal.jsonl"
 $plainFolder = -not (Test-Path -LiteralPath (Join-Path $VaultAbs ".git"))
 $legacyRecord = (Test-Path -LiteralPath $Journal) -or (Test-Path -LiteralPath $Manifest)
 if ($CacheOnly -or ($plainFolder -and (-not $Rollback -or -not $legacyRecord))) {
-  $cacheArgs = @("-B", (Join-Path $ScriptDir "relocate-tagged-caches.py"), $VaultAbs, "--sidecar", $Sidecar)
+  $cacheHelper = Join-Path $ScriptDir "relocate-tagged-caches.py"
+  if (-not (Test-Path -LiteralPath $cacheHelper -PathType Leaf)) {
+    Err "cache-only helper unavailable; no changes made"
+    exit 1
+  }
+  $cacheArgs = @("-B", $cacheHelper, $VaultAbs, "--sidecar", $Sidecar)
   if ($DryRun) { $cacheArgs += "--dry-run" }
   if ($Rollback) { $cacheArgs += "--rollback" }
   if ($Quiet) { $cacheArgs += "--quiet" }
