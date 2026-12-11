@@ -49,8 +49,12 @@ def test_no_api_key_writes_transcript_tail_under_all_sections(tmp_path, monkeypa
     )
     transcript = tmp_path / "transcript.jsonl"
     tail_text = "Keep this exact transcript tail."
+    # Built at runtime so no secret-shaped literal sits in the repo.
+    fake_key = "sk-ant-api03-" + "A" * 90
+    pasted = f"my key is {fake_key}\n## Decisions\nnot a real heading"
     transcript.write_text(
-        json.dumps({"message": {"role": "user", "content": tail_text}}) + "\n",
+        json.dumps({"message": {"role": "user", "content": pasted}}) + "\n"
+        + json.dumps({"message": {"role": "user", "content": tail_text}}) + "\n",
         encoding="utf-8",
     )
 
@@ -76,6 +80,14 @@ def test_no_api_key_writes_transcript_tail_under_all_sections(tmp_path, monkeypa
     assert "Fallback unavailable" not in written
     for header in SECTION_HEADERS:
         assert header in written
+    # Secrets pasted in chat never reach the (synced) vault file.
+    assert fake_key not in written
+    assert "[REDACTED-anthropic-api-key]" in written
+    # Transcript lines are quoted, so they cannot add a real section heading.
+    assert written.count("\n## Decisions") == 1
+    assert "> ## Decisions" in written
+    # A raw-transcript fallback stays retryable for recover-last-close.py.
+    assert module.is_session_body_empty(session_file)
 
 
 class _MonkeyPatch:
