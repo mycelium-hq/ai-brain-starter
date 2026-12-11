@@ -511,8 +511,8 @@ def main():
         "",
         f"## Size-ceiling candidates ({CEILING_TOKENS:,}-token single-read limit)",
         "",
-        "Claude-facing instruction docs — `CLAUDE.md`, `SKILL.md`, `rules/*.md`, `*runbook*.md` under "
-        "`System/` — at or approaching the limit for files Claude reads every session. Independent of the "
+        "Claude-facing instruction docs — `CLAUDE.md`, `SKILL.md`, `rules/*.md`, any `*runbook*.md`, and "
+        "anything under `System/` — at or approaching the limit for files Claude reads every session. Independent of the "
         "edit-count scan above: a stale oversized file would never surface there. Excludes `04 Archive/` "
         "and `.claude/` (not read every session).",
         "",
