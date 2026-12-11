@@ -161,7 +161,7 @@ def writable_source(source: Path, vault: Path) -> None:
 
 
 def write_backup(destination: Path, tree: dict) -> None:
-    destination.mkdir(parents=True, exist_ok=False)
+    destination.mkdir(parents=True, exist_ok=False, mode=0o700)
     for rel, (mode, data) in tree.items():
         path = destination / rel
         if data is None:

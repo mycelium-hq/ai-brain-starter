@@ -116,6 +116,23 @@ class PlainFolderCache(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assert_relocated()
 
+    @unittest.skipIf(os.name == "nt", "POSIX directory permission contract")
+    def test_private_cache_backup_stays_private_with_normal_umask(self):
+        prior = os.umask(0o022)
+        try:
+            self.cache.chmod(0o700)
+            result = self.run_cli("--cache-only")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assert_relocated()
+            self.assertEqual(self.cache.resolve().stat().st_mode & 0o777, 0o700)
+            record_path = next(self.sidecar.glob("cache-only/*/relocation.json"))
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            backup = Path(record["moves"][0]["backup"])
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((backup / "index.bin").read_bytes(), b"derived index\x00")
+        finally:
+            os.umask(prior)
+
     def test_dry_run_is_read_only(self):
         result = self.run_cli("--cache-only", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
