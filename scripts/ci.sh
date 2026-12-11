@@ -304,6 +304,10 @@ INTEGRATION_TESTS=(
   test_memory_routing_guard
   test_bootstrap_omits_vault_hooks
   test_bootstrap_archive_entry
+  # tickets#92: bootstrap's git runs with no system/global gitconfig, a scrubbed
+  # env and https only, so a hostile gitconfig on a client machine runs nothing.
+  test_bootstrap_hermetic_git
+  test_bootstrap_ps1_hermetic_git
   test_bootstrap_brew_terminal_step
   test_bootstrap_intel_no_homebrew
   test_bootstrap_optional_packs_soft_fail
@@ -1319,6 +1323,10 @@ echo "==> (e10) exit contract: $PY scripts/check-exit-contract.py"
 "$PY" scripts/check-exit-contract.py --self-test >/dev/null
 "$PY" scripts/check-exit-contract.py
 
+# Vendored skills match skills-lock.json (also a lint.yml step; same command in both).
+echo "==> (e10b) vendored skills lock: $PY scripts/skills_lock.py"
+"$PY" scripts/skills_lock.py
+
 echo "==> (e2b) hook activation: $PY scripts/check-hook-activation.py"
 "$PY" scripts/check-hook-activation.py --selftest >/dev/null
 "$PY" scripts/check-hook-activation.py
@@ -1786,6 +1794,11 @@ PY_DIRECT=(
   # Stdlib only; the end-to-end cases stop before the PyYAML import. 3 of its 7 checks
   # fail against the pre-fix revision.
   hooks/test_lint_vault_frontmatter_decisions.py
+  # On Windows os.kill(pid, 0) TERMINATES the process it was meant to probe (tickets#7326).
+  # hooks/_lib/pid_alive.py is the safe check. This suite proves a live process survives it,
+  # a dead one reads dead, and it fails the build on any NEW bare os.kill(pid, 0) in the repo
+  # (a positive control keeps that scan from going blind).
+  tests/test_pid_alive.py
 )
 dormant_py=()
 while IFS= read -r -d '' f; do

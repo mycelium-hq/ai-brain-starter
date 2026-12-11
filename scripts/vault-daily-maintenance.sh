@@ -412,7 +412,9 @@ else
   #    (the pressure ladder); never a worktree whose SOURCE is recent, whose
   #    session lock is live, or whose source is too large to measure. Every run
   #    it also trims old Rust build variants inside worktrees in use (not built
-  #    in 24 h, beyond each name's two newest), skipping any with a live process.
+  #    in 24 h, beyond each name's two newest), skipping any with a live process,
+  #    and the same inside a shared cargo build folder that no checkout
+  #    surrounds, plus its leftover debug objects (tickets#8205).
   BUILDRECLAIM="$SCRIPT_DIR/dev-build-reclaim.py"
   [ -f "$BUILDRECLAIM" ] && run "dev-build-reclaim" /usr/bin/env python3 "$BUILDRECLAIM" $DESTRUCTIVE_MODE
 

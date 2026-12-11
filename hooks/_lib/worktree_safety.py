@@ -975,15 +975,15 @@ def drive_mirror_root_paths(db_path: str | Path | None = None) -> list[str]:
     SINGLE source of that signal, shared by detect_cloud_sync (the install guard
     + the SessionStart footprint signal) and the check-sync-folder-machinery
     audit (MYC-1130) so they can never drift. Read FAIL-OPEN: a missing / locked
-    / malformed DB returns [] and never raises. `immutable=1` so a LIVE Drive
-    holding a write lock still reads (a plain `mode=ro` can return empty).
+    / malformed DB returns [] and never raises. Read-only mode includes committed
+    WAL updates from a running Drive client; immutable mode ignores its WAL.
     """
     db = Path(db_path) if db_path is not None else DRIVEFS_ROOTS_DB
     if not db.exists():
         return []
     roots: list[str] = []
     try:
-        con = sqlite3.connect(db.as_uri() + "?immutable=1", uri=True, timeout=2.0)
+        con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2.0)
         try:
             cur = con.execute(
                 "SELECT last_seen_absolute_path, root_path FROM roots "
@@ -1122,18 +1122,15 @@ SESSION_LOCK_REL = ".claude/.session-lock.json"
 
 
 def _pid_alive(pid: int) -> bool:
-    """True if `pid` names a running process. Errs toward 'alive' (over-preserve)."""
-    if not isinstance(pid, int) or pid <= 0:
-        return False
+    """True if `pid` names a running process. Errs toward 'alive' (over-preserve).
+
+    Delegates to pid_alive: a signal-0 kill call terminates the process on Windows.
+    """
     try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True  # exists, owned by another uid
-    except OSError:
-        return True  # unsure → treat as alive so we never reap a maybe-live session
+        from .pid_alive import pid_alive
+    except ImportError:
+        from pid_alive import pid_alive  # type: ignore
+    return pid_alive(pid)
 
 
 def live_session_cwds(main_repo: Path, grace_min: int = 35) -> set[str] | None:

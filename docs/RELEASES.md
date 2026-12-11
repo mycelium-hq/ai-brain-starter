@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-11: Tell the local monitor when an exporter is retired
+
+If you stop an exporter or move it to another service, its old files no longer need to trigger a broken-connector warning. [Declare its lifecycle or owner](CONNECTOR_MONITORING.md) in the existing cadence config. Active local sources keep their checks; skipped sources are never reported as fresh.
+
+---
+
 ## 2026-06-20 — v1.5.1: restore agentic-os + security-snapshot; harden open-core guard (MYC-1339)
 
 v1.5.0 over-pruned two intentional free assets that were misclassified as boundary violations.

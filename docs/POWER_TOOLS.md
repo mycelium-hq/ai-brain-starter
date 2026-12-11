@@ -388,7 +388,7 @@ Restart Claude Code, then run `/ingest-health <path-to-export.zip>` and `health_
 
 **Composition:** `health-context` skill auto-fires when daily-journal, coaching, advisory-panel, patterns, or insights skills run. Host skills get biometric context folded into their prompts without each one re-implementing the connection layer.
 
-**Privacy:** local-only. DuckDB stays on disk. No cloud sync, no telemetry. Vault-aware tools READ frontmatter; never write. TCP live mode is local Wi-Fi only.
+**Privacy:** stored locally. DuckDB stays on disk, and our servers never receive it. When Claude reads it in a session it goes to Anthropic. Vault-aware tools READ frontmatter; never write. TCP live mode is local Wi-Fi only.
 
 **Source:** `services/health-mcp/` in this repo. Built with [FastMCP](https://github.com/jlowin/fastmcp) + [DuckDB](https://duckdb.org/) + [lxml](https://lxml.de/) for streaming XML parse. Existing-impl audit: surveyed [the-momentum/open-wearables](https://github.com/the-momentum/open-wearables), [the-momentum/apple-health-mcp-server](https://github.com/the-momentum/apple-health-mcp-server), [neiltron/apple-health-mcp](https://github.com/neiltron/apple-health-mcp), [HealthyApps/health-auto-export-mcp-server](https://github.com/HealthyApps/health-auto-export-mcp-server) before building. None covered the substrate-fit surface (Python + lightweight + multi-mode + vault-aware) so we unioned best-of-each per the WhatsApp-MCP build pattern.
 

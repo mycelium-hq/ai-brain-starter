@@ -147,7 +147,10 @@ else
 fi
 
 # ---- T5: drift surfacer SILENT on a Windows-form install ---------------------
-OUT=$(run_sandboxed "$TMPROOT/home" env ABS_SKILL_DIR="$REPO_ROOT" ABS_SETTINGS_JSON="$S" \
+# The surfacer runs on the same (simulated) Windows machine, so it gets the same
+# ABS_FORCE_WINDOWS: there it must not demand the bare .sh hooks the installer
+# skips on Windows (tickets#97 widened the check to every hooks.json script).
+OUT=$(run_sandboxed "$TMPROOT/home" env "${WIN_ENV[@]}" ABS_SKILL_DIR="$REPO_ROOT" ABS_SETTINGS_JSON="$S" \
   python3 "$SURFACER" </dev/null 2>/dev/null)
 if printf '%s' "$OUT" | grep -q "additionalContext"; then
   no "T5: drift surfacer FIRED on a healthy Windows install: $(printf '%s' "$OUT" | head -c 200)"

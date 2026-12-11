@@ -58,7 +58,7 @@ A reader who has never heard of any of this should finish the article understand
 
 7. **The case for labs.** Apple Health captures roughly the visible 20% of health — heart rate, sleep, steps, exercise. The chemistry that drives chronic disease (ApoB, fasting insulin, hs-CRP, full thyroid panel, Vitamin D, ferritin) is invisible to it. Quarterly labs run roughly $200-400 direct-pay at LabCorp or Quest in the US. The labs change the prescription. Frame this as a self-knowledge investment, not a cost.
 
-8. **The privacy line.** Local-only. Their health data never leaves their machine. The system does not send anything to OpenAI or Anthropic or any third party beyond what their existing wearable apps already do. This is one paragraph, near the top, not buried.
+8. **The privacy line.** Stored only on their machine; Mycelium's servers never receive it. When Claude reads it in a session, that text goes to Anthropic like anything else they show Claude. Nothing else is sent to a third party beyond what their wearable apps already do. This is one paragraph, near the top, not buried.
 
 ## Article structure
 

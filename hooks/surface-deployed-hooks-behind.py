@@ -17,8 +17,10 @@ MYC-720 fought, moved one level up. update-check.sh only checks CHECKOUT-behind
 the maintainer's own private skills repo. So a paying client whose deploy silently failed has ZERO signal.
 
 WHAT IT CHECKS (cheap, LOCAL only — no git, no network):
-  committed = the ABS-owned hooks in this checkout's hooks.json
-  deployed  = the ABS-owned hooks in ~/.claude/settings.json
+  committed = every hook script this checkout's hooks.json wires (tickets#97:
+              not only the installer's ownership list, which once missed the
+              secret-stack hooks and hid them for months)
+  deployed  = the hook scripts wired in ~/.claude/settings.json
   drift  ==  a committed hook is MISSING from settings.json on its event, OR a
              RETIRED hook is STILL wired there (the install should have removed it).
 On drift: one line + the one-command fix. Healthy install: silent (neg-control).
@@ -82,6 +84,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -255,26 +258,41 @@ def _iter_commands(config: dict):
                     yield event, cmd
 
 
-def _committed_by_event(template: dict, owned_basenames, depends_on_vault) -> dict[str, set[str]]:
-    """event -> set of ABS-owned, NON-vault-dependent basenames the checkout ships.
+_SCRIPT_RE = re.compile(r"([\w.-]+\.(?:py|sh))")
+
+
+def _manifest_basenames(cmd: str, owned_basenames) -> set[str]:
+    """Every script basename a hook command names, not only the installer's
+    ABS_OWNED_BASENAMES (tickets#97). That list decides what the installer may
+    dedup or prune; it was never meant to decide what the drift check WATCHES.
+    In Aug 2026 the secret-stack hooks were in hooks.json but not yet in that
+    list, so five unwired security hooks went unreported for months. Anything
+    hooks.json wires is something the deploy should have wired."""
+    return {os.path.basename(m) for m in _SCRIPT_RE.findall(cmd)} | set(owned_basenames(cmd))
+
+
+def _committed_by_event(template: dict, owned_basenames, depends_on_vault,
+                        deploy_skips=lambda cmd: False) -> dict[str, set[str]]:
+    """event -> set of NON-vault-dependent script basenames the checkout ships.
     Vault-dependent hooks are excluded (the auto-update deploy never wires them;
-    /setup-brain does, on a different path)."""
+    /setup-brain does, on a different path), and so is anything the deploy
+    itself skips on this platform (deploy_skips)."""
     out: dict[str, set[str]] = {}
     for event, cmd in _iter_commands(template):
-        if depends_on_vault(cmd):
+        if depends_on_vault(cmd) or deploy_skips(cmd):
             continue
-        bns = owned_basenames(cmd)
+        bns = _manifest_basenames(cmd, owned_basenames)
         if bns:
             out.setdefault(event, set()).update(bns)
     return out
 
 
 def _deployed_by_event(settings: dict, owned_basenames) -> dict[str, set[str]]:
-    """event -> set of ABS-owned basenames wired in settings.json (vault or not —
+    """event -> set of script basenames wired in settings.json (vault or not —
     membership only; the missing-direction diff subtracts these)."""
     out: dict[str, set[str]] = {}
     for event, cmd in _iter_commands(settings):
-        bns = owned_basenames(cmd)
+        bns = _manifest_basenames(cmd, owned_basenames)
         if bns:
             out.setdefault(event, set()).update(bns)
     return out
@@ -394,7 +412,16 @@ def _drift_message() -> str | None:
     if template is None or settings is None:
         return None
 
-    committed = _committed_by_event(template, owned_basenames, depends_on_vault)
+    # On Windows the installer drops hooks that are a bare .sh with no .py
+    # (install-hooks-user-level.py, Windows rewrite), so never demand those there.
+    win_py = getattr(installer, "_WIN_PY_PATH_RE", None)
+    is_win = getattr(installer, "_is_windows", lambda: os.name == "nt")()
+
+    def deploy_skips(cmd: str) -> bool:
+        return (is_win and ".sh" in cmd
+                and not (win_py.search(cmd) if win_py else False))
+
+    committed = _committed_by_event(template, owned_basenames, depends_on_vault, deploy_skips)
     deployed = _deployed_by_event(settings, owned_basenames)
 
     missing: dict[str, set[str]] = {}

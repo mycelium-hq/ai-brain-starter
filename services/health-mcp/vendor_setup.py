@@ -38,7 +38,7 @@ _GUIDES: dict[str, dict[str, Any]] = {
         "tool_to_run": "health_import_xml",
         "ongoing_cadence": "Re-export from iOS Health every 1-4 weeks for a fresh snapshot. The streaming parser handles 1M+ records.",
         "notes": [
-            "All ingestion modes are local-only. Your data never leaves your machine.",
+            "All ingestion modes store data only on this machine; our servers never receive it.",
             "Idempotent: re-importing the same file returns skipped=True unless force=True.",
         ],
     },
