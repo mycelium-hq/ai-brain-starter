@@ -181,7 +181,7 @@ def list_notes(key: str, created_after: str | None, user_agent: str = DEFAULT_US
     cursor, pages = None, 0
     seen: set[str] = set()
     while True:
-        q = []
+        q = ["page_size=30"]  # the spec maximum: 50 pages then covers 1,500 notes
         if created_after:
             q.append("created_after=" + urllib.parse.quote(created_after))
         if cursor:

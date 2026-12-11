@@ -86,6 +86,7 @@ class GranolaPagination(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(after)["exported"], ["already-kept", "note-one"])
         self.assertIn("cursor=second-page", requests[1])
+        self.assertTrue(all("page_size=30" in r for r in requests[:2]))
         self.assertEqual(requests[2], "/notes/note-one?include=transcript")
 
     def test_incomplete_or_malformed_pages_leave_persisted_state_unchanged(self):
