@@ -17,6 +17,17 @@ Plain-folder notes stay without Git when you repair cloud-synced caches. Only ex
 
 ---
 
+## 2026-12-11: Granola exports distinguish an empty result from an unfinished read
+
+An incomplete or malformed page no longer looks like a successful sync or moves
+the saved window past unread notes. A valid empty window still succeeds.
+The [opt-in scheduler helper](GRANOLA_EXPORT.md) keeps new or explicitly adopted
+jobs on maintained code, verifies the registered command, and preserves custom
+jobs and disabled-job opt-outs. Existing detached script copies need the explicit
+migration; updating the framework alone does not update those copies.
+
+---
+
 ## 2026-12-11: Tell the local monitor when an exporter is retired
 
 If you stop an exporter or move it to another service, its old files no longer need to trigger a broken-connector warning. [Declare its lifecycle or owner](CONNECTOR_MONITORING.md) in the existing cadence config. Active local sources keep their checks; skipped sources are never reported as fresh.

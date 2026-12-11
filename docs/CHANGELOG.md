@@ -15,6 +15,23 @@ The cloud-sync recommendation now follows the folder’s actual contract. A fold
 
 ---
 
+## 2026-12-11: Granola exports keep their place when a read cannot finish
+
+The shared REST exporter now validates list pages and stops on unusable or
+repeated continuation, or the existing page cap before the end. It preserves the
+saved watermark and exported IDs on those failures, while complete empty and
+multi-page windows still succeed. Health validates its first-page result.
+
+The new [opt-in scheduler installer](GRANOLA_EXPORT.md) previews before applying,
+runs the maintained exporter with an explicit vault, and verifies launchd's
+registered executable and arguments. It preserves scheduling and key-file
+choices, backs up changed job files, refuses disabled jobs, and requires explicit
+adoption of custom jobs. Old script files are preserved. New jobs and adopted
+jobs receive subsequent code updates through the maintained checkout; detached,
+pinned or opted-out copies remain explicit migration cases.
+
+---
+
 ## 2026-12-11: Retired exports no longer look like broken connectors
 
 The local connector check can now distinguish an active exporter from one you retired or moved to another service. Declare its exact source and scope in [the monitoring config](CONNECTOR_MONITORING.md). The report marks those old local streams as skipped, and keeps checking every active local stream. It does not claim the other service is healthy. Invalid configuration is reported visibly instead of silently losing the check.
