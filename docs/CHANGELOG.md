@@ -62,6 +62,14 @@ The compressor now reads the audit's table rows correctly, ignores files below 3
 
 ---
 
+## 2026-12-07: Drift audits now warn about oversized instructions
+
+**Who this affects:** anyone whose always-read instructions, skills, rules, or runbooks are approaching the 10,000-token single-read limit.
+
+The audit now checks document size independently of edit history, reports files near or above the limit in a separate table, and leaves archived copies out of the results.
+
+---
+
 ## 2026-12-07: Session recovery keeps the conversation when summaries fail
 
 **Who this affects:** anyone whose session closes without an API key or while the fallback summary service is unavailable.
