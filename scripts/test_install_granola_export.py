@@ -4,9 +4,11 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import plistlib
 import runpy
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,7 @@ class Launchctl:
         self.jobs = {}
         self.programs = {}
         self.disabled = False
+        self.disabled_text = None
         self.mismatch = False
         self.wrong_program = False
         self.fail_bootstrap = False
@@ -32,7 +35,7 @@ class Launchctl:
         action = argv[1]
         if action == "print-disabled":
             text = 'disabled services = {\n"com.granola-export" => %s\n}\n' % str(self.disabled).lower()
-            return subprocess.CompletedProcess(argv, 0, text, "")
+            return subprocess.CompletedProcess(argv, 0, self.disabled_text if self.disabled_text is not None else text, "")
         if action == "print":
             label = argv[2].split("/")[-1]
             if label not in self.jobs:
@@ -171,6 +174,48 @@ class InstallGranolaExport(unittest.TestCase):
         self.assertEqual(custom.read_bytes(), body)
         self.assertTrue(any(p.read_bytes() == before for p in self.plist.parent.glob("*.backup-*")))
 
+    def test_sensitive_config_is_private_at_first_write_not_after_chmod(self):
+        secret = "synthetic-config-secret"
+        self.legacy({"EnvironmentVariables": {"GRANOLA_API_KEY": secret}})
+        first_write_modes = []
+        original_open, original_fdopen = Path.open, os.fdopen
+
+        class Witness:
+            def __init__(self, stream):
+                self.stream = stream
+
+            def __enter__(self):
+                self.stream.__enter__()
+                return self
+
+            def __exit__(self, *args):
+                return self.stream.__exit__(*args)
+
+            def __getattr__(self, name):
+                return getattr(self.stream, name)
+
+            def write(self, data):
+                if isinstance(data, (bytes, bytearray, memoryview)) and secret.encode() in bytes(data):
+                    first_write_modes.append(stat.S_IMODE(os.fstat(self.stream.fileno()).st_mode))
+                return self.stream.write(data)
+
+        def opened(path, *args, **kwargs):
+            return Witness(original_open(path, *args, **kwargs))
+
+        def fdopened(*args, **kwargs):
+            return Witness(original_fdopen(*args, **kwargs))
+
+        previous_mask = os.umask(0o022)
+        try:
+            with patch.object(Path, "open", opened), patch.object(os, "fdopen", fdopened):
+                code, output = self.invoke("--apply", "--adopt")
+        finally:
+            os.umask(previous_mask)
+        self.assertEqual(code, 0)
+        self.assertGreaterEqual(len(first_write_modes), 2, "both backup and target writes must be observed")
+        self.assertEqual(first_write_modes, [0o600] * len(first_write_modes), "sensitive bytes were written before private mode")
+        self.assertNotIn(secret, output)
+
     def test_managed_update_preserves_choices_without_requiring_adoption_again(self):
         self.legacy()
         self.assertEqual(self.invoke("--apply", "--adopt")[0], 0)
@@ -194,6 +239,146 @@ class InstallGranolaExport(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(self.plist.read_bytes(), before)
                 self.assertFalse(any(c[0] in ["bootstrap", "bootout"] for c in self.launch.calls))
+
+    def test_unknown_truncated_or_contradictory_opt_out_read_preserves_job(self):
+        _, before = self.legacy()
+        old = self.launch.jobs["com.granola-export"][:]
+        for text in [
+            'disabled services = {\n"com.granola-export" => unknown\n}\n',
+            'disabled services = {\n"com.granola-export" => false\n',
+            'disabled services = {\n"com.granola-export" => false\n"com.granola-export" => true\n}\n',
+        ]:
+            with self.subTest(text=text):
+                self.plist.write_bytes(before)
+                self.launch.jobs["com.granola-export"] = old[:]
+                self.launch.programs["com.granola-export"] = old[0]
+                self.launch.disabled_text = text
+                self.launch.calls = []
+                code, _ = self.invoke("--apply", "--adopt")
+                self.assertNotEqual(code, 0)
+                self.assertEqual(self.plist.read_bytes(), before)
+                self.assertEqual(self.launch.jobs["com.granola-export"], old)
+                self.assertFalse(any(c[0] in ["bootstrap", "bootout"] for c in self.launch.calls))
+
+    def test_absent_opt_out_in_a_complete_read_is_enabled(self):
+        self.launch.disabled_text = "disabled services = {\n}\n"
+        self.assertEqual(self.invoke("--apply", "--vault-root", str(self.vault))[0], 0)
+
+    def relative_job(self, env_root=False, working_directory=True):
+        old_dir, invoking = self.root / "old-working", self.root / "invoking"
+        old_dir.mkdir()
+        invoking.mkdir()
+        self.vault = old_dir / "vault"
+        self.vault.mkdir()
+        other = invoking / "vault"
+        other.mkdir()
+        arguments = [sys.executable, str(self.root / "custom-export.py"), "--meeting-dir", "Chosen notes", "--key-file", "relative-key"]
+        environment = {"HOME": str(old_dir / "job-home")}
+        if env_root:
+            environment["VAULT_ROOT"] = "vault"
+        else:
+            arguments += ["--vault-root", "vault"]
+        extra = {"ProgramArguments": arguments, "EnvironmentVariables": environment}
+        if working_directory:
+            extra["WorkingDirectory"] = str(old_dir)
+        self.legacy(extra)
+        return old_dir, invoking, other
+
+    def execute_registered_empty(self):
+        argv = self.launch.jobs["com.granola-export"]
+        spec = importlib.util.spec_from_file_location("granola_core", self.skill / "scripts/granola_core.py")
+        core = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(core)
+        previous_dir = Path.cwd()
+        try:
+            os.chdir(self.read()["WorkingDirectory"])
+            with patch.dict(sys.modules, {"granola_core": core}), patch.object(sys, "argv", argv[1:]), \
+                    patch.object(sys, "path", list(sys.path)), patch.object(core, "load_api_key", return_value="fixture"), \
+                    patch.object(core, "api_get", return_value={"notes": [], "hasMore": False, "cursor": None}), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                runpy.run_path(argv[1], run_name="__main__")
+        finally:
+            os.chdir(previous_dir)
+
+    def check_inherited_relative_root(self, env_root=False):
+        old_dir, invoking, other = self.relative_job(env_root=env_root)
+        before = json.dumps({"exported": ["kept"], "last_sync": "2026-01-01T00:00:00Z"})
+        old_state, other_state = self.vault / ".granola_export_state.json", other / ".granola_export_state.json"
+        old_state.write_text(before)
+        other_state.write_text(before)
+        previous_dir = Path.cwd()
+        try:
+            os.chdir(invoking)
+            code, _ = self.invoke("--apply", "--adopt")
+        finally:
+            os.chdir(previous_dir)
+        self.assertEqual(code, 0)
+        args = self.read()["ProgramArguments"]
+        with self.subTest(boundary="registered destination"):
+            self.assertEqual(args[args.index("--vault-root") + 1], str(self.vault))
+        self.assertEqual(args[args.index("--key-file") + 1], "relative-key")
+        self.assertEqual(args[args.index("--meeting-dir") + 1], "Chosen notes")
+        self.assertEqual(self.read()["WorkingDirectory"], str(old_dir))
+        self.assertEqual(self.read()["EnvironmentVariables"]["HOME"], str(old_dir / "job-home"))
+        self.execute_registered_empty()
+        with self.subTest(boundary="actual old state"):
+            self.assertNotEqual(old_state.read_text(), before)
+        with self.subTest(boundary="other state untouched"):
+            self.assertEqual(other_state.read_text(), before)
+
+    def test_inherited_argument_root_keeps_the_old_runtime_directory(self):
+        self.check_inherited_relative_root()
+
+    def test_inherited_environment_root_keeps_the_old_runtime_directory(self):
+        self.check_inherited_relative_root(env_root=True)
+
+    def test_inherited_relative_root_without_runtime_context_requires_explicit_choice(self):
+        _, invoking, _ = self.relative_job(working_directory=False)
+        before = self.plist.read_bytes()
+        old = self.launch.jobs["com.granola-export"][:]
+        previous_dir = Path.cwd()
+        try:
+            os.chdir(invoking)
+            code, _ = self.invoke("--apply", "--adopt")
+        finally:
+            os.chdir(previous_dir)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.plist.read_bytes(), before)
+        self.assertEqual(self.launch.jobs["com.granola-export"], old)
+        self.assertFalse(any(c[0] in ["bootstrap", "bootout"] for c in self.launch.calls))
+
+    def test_explicit_new_relative_root_and_key_use_the_invokers_directory(self):
+        old_dir, invoking, other = self.relative_job()
+        previous_dir = Path.cwd()
+        try:
+            os.chdir(invoking)
+            code, _ = self.invoke("--apply", "--adopt", "--vault-root", "vault", "--key-file", "new-key")
+        finally:
+            os.chdir(previous_dir)
+        self.assertEqual(code, 0)
+        args = self.read()["ProgramArguments"]
+        self.assertEqual(args[args.index("--vault-root") + 1], str(other))
+        self.assertEqual(args[args.index("--key-file") + 1], str(invoking / "new-key"))
+        self.assertEqual(self.read()["WorkingDirectory"], str(old_dir))
+
+    def test_inherited_tilde_is_literal_and_does_not_expand_against_installer_home(self):
+        old_dir, invoking, _ = self.relative_job()
+        literal = old_dir / "~" / "vault"
+        literal.mkdir(parents=True)
+        caller_home = invoking / "home"
+        (caller_home / "vault").mkdir(parents=True)
+        data = self.read()
+        args = data["ProgramArguments"]
+        args[args.index("--vault-root") + 1] = "~/vault"
+        self.plist.write_bytes(plistlib.dumps(data))
+        self.launch.jobs["com.granola-export"] = args[:]
+        with patch.dict(os.environ, {"HOME": str(caller_home)}):
+            code, _ = self.invoke("--apply", "--adopt")
+        self.assertEqual(code, 0)
+        updated = self.read()["ProgramArguments"]
+        self.assertEqual(updated[updated.index("--vault-root") + 1], str(literal))
+        self.assertEqual(updated[updated.index("--key-file") + 1], "relative-key")
+        self.assertEqual(self.read()["EnvironmentVariables"]["HOME"], str(old_dir / "job-home"))
 
     def test_successful_bootstrap_without_matching_registered_argv_is_failure(self):
         self.launch.mismatch = True

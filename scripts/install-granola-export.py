@@ -62,10 +62,21 @@ def registered(service: str) -> tuple[str, list[str]] | None:
 
 def disabled(domain: str, label: str) -> bool:
     text = checked("print-disabled", domain)
-    if not re.search(r"disabled services\s*=\s*\{.*\}", text, re.S):
+    block = re.fullmatch(r"\s*disabled services\s*=\s*\{(.*?)\}\s*", text, re.S)
+    if not block:
         raise ValueError("could not read scheduler opt-outs")
-    match = re.search(re.escape(json.dumps(label)) + r"\s*=>\s*(true|false)\b", text)
-    return bool(match and match.group(1) == "true")
+    values = {}
+    for line in block.group(1).splitlines():
+        if not line.strip():
+            continue
+        row = re.fullmatch(r'\s*("(?:[^"\\]|\\.)*")\s*=>\s*(true|false)\s*,?\s*', line)
+        if not row:
+            raise ValueError("scheduler opt-out observation is unknown; no changes are safe")
+        name = json.loads(row.group(1))
+        if name in values:
+            raise ValueError("scheduler opt-out observation repeats a label; no changes are safe")
+        values[name] = row.group(2) == "true"
+    return values.get(label, False)
 
 
 def old_options(argv: list[str]) -> argparse.Namespace:
@@ -124,10 +135,22 @@ def configure(args: argparse.Namespace) -> None:
         raise ValueError("this job is not framework-owned; preview explicit --adopt before replacing its command")
     options = old_options(old_argv) if previous is not None else argparse.Namespace(
         vault_root=None, meeting_dir=None, key_file=None, since=None, dry_run=False, health=False)
-    vault = args.vault_root or options.vault_root or env.get("VAULT_ROOT")
-    if not vault or not Path(vault).expanduser().is_dir():
+    if args.vault_root is not None:
+        vault = args.vault_root.expanduser().resolve()
+    else:
+        inherited = options.vault_root or env.get("VAULT_ROOT")
+        if not isinstance(inherited, str) or not inherited:
+            raise ValueError("an existing --vault-root directory is required")
+        vault = Path(inherited)
+        if not vault.is_absolute():
+            working = data.get("WorkingDirectory")
+            if not isinstance(working, str) or not Path(working).is_absolute():
+                raise ValueError("inherited relative vault has no runtime directory; choose --vault-root explicitly")
+            vault = Path(working) / vault
+        # The exporter treats inherited paths literally; do not expand them against this installer's HOME.
+        vault = vault.resolve()
+    if not vault.is_dir():
         raise ValueError("an existing --vault-root directory is required")
-    vault = Path(vault).expanduser().resolve()
     interpreter = str(args.python) if args.python else old_argv[0] if previous is not None else sys.executable
     if previous is not None and data.get("Program", old_argv[0]) != old_argv[0] and not args.python:
         raise ValueError("the custom Program differs from its arguments; choose --python explicitly to adopt it")
@@ -136,6 +159,8 @@ def configure(args: argparse.Namespace) -> None:
     argv = [interpreter, str(script), "--vault-root", str(vault)]
     for name in ["meeting_dir", "key_file"]:
         value = getattr(args, name) or getattr(options, name)
+        if name == "key_file" and args.key_file is not None:
+            value = args.key_file.expanduser().resolve()
         if value:
             argv.extend(["--" + name.replace("_", "-"), str(value)])
     if options.since:
@@ -176,8 +201,7 @@ def configure(args: argparse.Namespace) -> None:
     if before is not None:
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup = target.with_name(target.name + ".backup-" + stamp)
-        backup.write_bytes(before)
-        backup.chmod(0o600)
+        write_plist(backup, before)
     write_plist(target, plistlib.dumps(data))
     try:
         if running is not None:

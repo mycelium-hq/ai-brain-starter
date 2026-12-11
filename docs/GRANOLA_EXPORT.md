@@ -39,7 +39,8 @@ the interpreter, vault, meeting folder, key-file choice, environment, logs and
 schedule unless you explicitly replace a supported option. `--interval SECONDS`
 explicitly replaces its calendar/interval schedule; `--python /path/to/python3`
 explicitly chooses its interpreter. The helper does not enable disabled jobs or
-override their opt-out.
+override their opt-out. An unreadable or ambiguous scheduler opt-out also stops
+the change.
 
 ## Move an older scheduled copy to maintained code
 
@@ -50,12 +51,16 @@ of its label is not proof that the framework owns it. Preview the selected job:
 python3 ~/.claude/skills/ai-brain-starter/scripts/install-granola-export.py --plist /path/to/existing.plist --adopt --vault-root /path/to/vault
 ```
 
-After reviewing the command, repeat with `--apply`. The helper backs up the job
+After reviewing the command, repeat with `--apply`. The helper privately backs up the job
 file and changes that job to the maintained exporter. It leaves the old Python
 files alone. Existing supported arguments and scheduling choices are retained;
 unknown custom arguments need a manual migration. A different registered command
 under the same label is refused. Failed registration is reported, with the prior
 file restored and the known prior registration recovered when possible.
+
+An inherited relative vault path uses the old job's recorded working folder.
+If that context is missing, choose `--vault-root` explicitly. Existing relative
+key-file and meeting-folder arguments and the job's home setting stay as configured.
 
 Once the job points to the maintained checkout, its next scheduled run uses that
 checkout's code. Existing framework updates still follow their normal staged
