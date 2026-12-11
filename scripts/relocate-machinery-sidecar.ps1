@@ -69,6 +69,8 @@
 
   Options:
     -Sidecar <dir>   sidecar root (default: $env:BRAIN_SIDECAR or ~/.brain-sidecar)
+    -CacheOnly      relocate only CACHEDIR.TAG-marked caches; no Git commands
+                    (automatic for a plain folder without .git)
     -DryRun          print intended actions, change nothing
     -Rollback        reverse a previous relocation using the recorded moves
     -Force           proceed even if linked worktrees / live sessions exist, a
@@ -85,6 +87,7 @@
 param(
   [Parameter(Position = 0)][string]$Vault,
   [string]$Sidecar,
+  [switch]$CacheOnly,
   [switch]$DryRun,
   [switch]$Rollback,
   [switch]$Force,
@@ -822,6 +825,19 @@ $SideWt   = Join-Path (Join-Path $Sidecar "worktrees") $Slug
 $Manifest = Join-Path (Join-Path $Sidecar "manifests") "$Slug.json"
 # Append-only write-ahead record, kept across runs (see Add-JournalRecord).
 $Journal  = Join-Path (Join-Path $Sidecar "manifests") "$Slug.journal.jsonl"
+
+# Both CLI implementations delegate plain folders to one cache-only contract.
+$plainFolder = -not (Test-Path -LiteralPath (Join-Path $VaultAbs ".git"))
+$legacyRecord = (Test-Path -LiteralPath $Journal) -or (Test-Path -LiteralPath $Manifest)
+if ($CacheOnly -or ($plainFolder -and (-not $Rollback -or -not $legacyRecord))) {
+  $cacheArgs = @("-B", (Join-Path $ScriptDir "relocate-tagged-caches.py"), $VaultAbs, "--sidecar", $Sidecar)
+  if ($DryRun) { $cacheArgs += "--dry-run" }
+  if ($Rollback) { $cacheArgs += "--rollback" }
+  if ($Quiet) { $cacheArgs += "--quiet" }
+  $py = Get-PyExe
+  & $py @cacheArgs
+  exit $LASTEXITCODE
+}
 
 if ($Rollback) { $rbrc = @(Invoke-Rollback)[-1]; exit ([int]$rbrc) }
 

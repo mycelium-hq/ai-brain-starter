@@ -74,6 +74,8 @@
 #
 # Options:
 #   --sidecar <dir>   sidecar root (default: $BRAIN_SIDECAR or ~/.brain-sidecar)
+#   --cache-only      relocate only CACHEDIR.TAG-marked caches; no Git commands
+#                     (automatic for a plain folder without .git)
 #   --nosync          keep caches in-tree as <name>.nosync (iCloud-ignored) +
 #                     symlink, instead of relocating them to the sidecar
 #   --dry-run         print intended actions, change nothing
@@ -105,10 +107,11 @@ WORKTREES_REL=".claude/worktrees"
 
 # ---- arg parse --------------------------------------------------------------
 VAULT="" ; SIDECAR="${BRAIN_SIDECAR:-${MYCELIUM_SIDECAR:-$HOME/.brain-sidecar}}"
-NOSYNC=0 ; DRYRUN=0 ; ROLLBACK=0 ; FORCE=0 ; QUIET=0
+NOSYNC=0 ; DRYRUN=0 ; ROLLBACK=0 ; FORCE=0 ; QUIET=0 ; CACHE_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --sidecar) SIDECAR="${2:?--sidecar needs a path}"; shift 2;;
+    --cache-only) CACHE_ONLY=1; shift;;
     --nosync) NOSYNC=1; shift;;
     --dry-run|--dryrun) DRYRUN=1; shift;;
     --rollback) ROLLBACK=1; shift;;
@@ -187,6 +190,18 @@ MANIFEST="$SIDECAR/manifests/$SLUG.json"
 # Append-only write-ahead record. Written BEFORE each move, fsynced, and kept
 # across runs, so a SIGKILL at ANY point still leaves --rollback a full map.
 JOURNAL="$SIDECAR/manifests/$SLUG.journal.jsonl"
+
+# Plain folders stay plain. Rollback of an existing legacy record still uses
+# its original mechanism, including an interrupted pre-init record.
+if [ "$CACHE_ONLY" = 1 ] || { [ ! -e "$VAULT/.git" ] && [ ! -L "$VAULT/.git" ] && {
+     [ "$ROLLBACK" != 1 ] || { [ ! -e "$JOURNAL" ] && [ ! -e "$MANIFEST" ]; }; }; }; then
+  [ "$NOSYNC" != 1 ] || { err "cache-only mode requires an external local sidecar"; exit 2; }
+  _cache_args=(--sidecar "$SIDECAR")
+  [ "$DRYRUN" != 1 ] || _cache_args+=(--dry-run)
+  [ "$ROLLBACK" != 1 ] || _cache_args+=(--rollback)
+  [ "$QUIET" != 1 ] || _cache_args+=(--quiet)
+  exec "$PYBIN" -B "$(dirname "$0")/relocate-tagged-caches.py" "$VAULT" "${_cache_args[@]}"
+fi
 
 
 _tsv="$(mktemp)"
