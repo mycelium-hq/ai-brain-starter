@@ -141,20 +141,23 @@ for probe, want in (
 root = projects_root()
 all_dirs = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
 real_dirs = [d for d in all_dirs if classify_project_dir(d) == "key"]
-siblings = [d for d in all_dirs if classify_project_dir(d) == "sibling"]
+# A sibling counts only next to its own project directory, never on its own.
+siblings = [d for d in all_dirs if classify_project_dir(d) == "sibling"
+            and _SIBLING_RE.fullmatch(d).group(1) in real_dirs]
+
+# Runs whenever ANY directory exists, so a root holding only unexpected shapes
+# fails here instead of reading as an empty sandbox below. Claude Code's own
+# output must be a project key or a known sibling; anything else means the
+# upstream rule changed and this module is now the stale one.
+offenders = [d for d in all_dirs if d not in real_dirs and d not in siblings]
+check(f"all {len(all_dirs)} real dirs are project keys or known "
+      f"<key>.<hex> siblings of one (else upstream changed the rule)",
+      offenders[:3], [])
 
 if not real_dirs:
     print(f"  POSITIVE CONTROL SKIPPED — no project dirs at {root} "
           f"(expected in a sandbox; NOT evidence the resolver works)")
 else:
-    # Claude Code's own output must already satisfy the closed alphabet, apart
-    # from the known sibling namespace. If this trips, the upstream rule
-    # changed and this module is now the stale one.
-    offenders = [d for d in all_dirs if classify_project_dir(d) == "unknown"]
-    check(f"all {len(all_dirs)} real dirs are project keys or known "
-          f"<key>.<hex> siblings (else upstream changed the rule)",
-          offenders[:3], [])
-
     # Round-trip: home's own key must be a directory-name shape we'd produce,
     # and the deepest real dir we can invert must resolve back to itself.
     home_key = claude_project_key(Path.home())
