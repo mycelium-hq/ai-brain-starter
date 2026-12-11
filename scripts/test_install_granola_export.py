@@ -34,7 +34,12 @@ class Launchctl:
         self.calls.append(argv[1:])
         action = argv[1]
         if action == "print-disabled":
-            text = 'disabled services = {\n"com.granola-export" => %s\n}\n' % str(self.disabled).lower()
+            # Current macOS format, with unrelated rows like a real Mac has.
+            text = (
+                'disabled services = {\n\t\t"com.example.other" => enabled\n'
+                '\t\t"com.granola-export" => %s\n\t\t"com.example.off" => disabled\n\t}\n'
+                % ("disabled" if self.disabled else "enabled")
+            )
             return subprocess.CompletedProcess(argv, 0, self.disabled_text if self.disabled_text is not None else text, "")
         if action == "print":
             label = argv[2].split("/")[-1]
@@ -304,6 +309,10 @@ class InstallGranolaExport(unittest.TestCase):
                 self.assertEqual(self.plist.read_bytes(), before)
                 self.assertEqual(self.launch.jobs["com.granola-export"], old)
                 self.assertFalse(any(c[0] in ["bootstrap", "bootout"] for c in self.launch.calls))
+
+    def test_legacy_true_false_opt_out_format_is_read(self):
+        self.launch.disabled_text = 'disabled services = {\n"com.example.other" => true\n"com.granola-export" => false\n}\n'
+        self.assertEqual(self.invoke("--apply", "--vault-root", str(self.vault))[0], 0)
 
     def test_absent_opt_out_in_a_complete_read_is_enabled(self):
         self.launch.disabled_text = "disabled services = {\n}\n"

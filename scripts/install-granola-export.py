@@ -72,13 +72,14 @@ def disabled(domain: str, label: str) -> bool:
     for line in block.group(1).splitlines():
         if not line.strip():
             continue
-        row = re.fullmatch(r'\s*("(?:[^"\\]|\\.)*")\s*=>\s*(true|false)\s*,?\s*', line)
+        row = re.fullmatch(r'\s*("(?:[^"\\]|\\.)*")\s*=>\s*(true|false|enabled|disabled)\s*,?\s*', line)
         if not row:
             raise ValueError("scheduler opt-out observation is unknown; no changes are safe")
         name = json.loads(row.group(1))
         if name in values:
             raise ValueError("scheduler opt-out observation repeats a label; no changes are safe")
-        values[name] = row.group(2) == "true"
+        # macOS 13+ prints enabled/disabled; older releases print false/true.
+        values[name] = row.group(2) in ("true", "disabled")
     return values.get(label, False)
 
 
