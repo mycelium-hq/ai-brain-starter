@@ -13,7 +13,10 @@ Behavior:
   3. If empty AND ANTHROPIC_API_KEY available, call Haiku with transcript
   4. Write Haiku output to session file under existing headers
   5. Flag fallback-fired so user can review next session
-  6. If no API key: write a "fallback unavailable" notice to the file
+  6. If no API key (or the Haiku call fails): write the raw transcript tail
+     verbatim under Captures instead of just a "review manually" notice.
+     A notice without the conversation content cannot preserve the session;
+     the raw transcript keeps the information available for later review.
 
 Inputs (CLI):
   --session-id <id>          required
@@ -36,6 +39,23 @@ import re
 import sys
 from pathlib import Path
 
+# Shared hooks/_lib secret registry. hooks/ sits beside scripts/ in the repo and
+# the installed skill; a copy deployed to a vault finds it in the installed skill.
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_HOOKS_DIR = next(
+    (d for d in (_SCRIPT_DIR.parent / "hooks",
+                 Path.home() / ".claude" / "skills" / "ai-brain-starter" / "hooks")
+     if (d / "_lib" / "secret_patterns.py").is_file()),
+    _SCRIPT_DIR.parent / "hooks",
+)
+sys.path.insert(0, str(_HOOKS_DIR))
+try:  # Fails CLOSED: without the registry, no raw transcript is written.
+    from _lib.secret_patterns import redact as _redact_secrets  # noqa: E402
+except Exception:  # pragma: no cover - _redact_transcript has the closed fallback
+    _redact_secrets = None
+
+MECHANICAL_LABEL = 'session_label: "fallback (mechanical)"'
+
 
 def log(msg: str) -> None:
     if os.environ.get("CLOSING_SIGNAL_DEBUG") == "1":
@@ -49,6 +69,10 @@ def is_session_body_empty(session_file: Path) -> bool:
     try:
         text = session_file.read_text(encoding="utf-8")
     except OSError:
+        return True
+    # A raw-transcript fallback is a placeholder, not a summary: keep it
+    # retryable so recover-last-close.py can still write a real one.
+    if MECHANICAL_LABEL in text:
         return True
     # Strip frontmatter
     body_match = re.split(r"^---\s*$", text, maxsplit=2, flags=re.MULTILINE)
@@ -162,6 +186,59 @@ TRANSCRIPT:
         return None
 
 
+def _redact_transcript(raw: str) -> "str | None":
+    """Redact secrets before raw transcript text reaches a vault file.
+
+    Fails CLOSED: if the registry could not be imported or redaction raises,
+    return None and the caller writes no transcript text at all.
+    """
+    if _redact_secrets is None:
+        return None
+    try:
+        return _redact_secrets(raw)[0]
+    except Exception:
+        return None
+
+
+def _quote(text: str) -> str:
+    """Blockquote every line so transcript text can never become a heading."""
+    return "\n".join("> " + line if line else ">" for line in text.splitlines())
+
+
+def mechanical_fallback_body(transcript_blob: str) -> str:
+    """Build the six-section body with no LLM call: raw transcript tail
+    verbatim, no summarization. Used when Haiku is unavailable (no API key,
+    or the call itself failed) so a real session never lands as a content-free
+    stub that nobody ends up reviewing."""
+    return f"""## What happened
+
+(mechanical fallback — Haiku was unavailable, so no LLM summary was possible.
+Read the raw transcript tail under Captures below to reconstruct what happened.)
+
+## Decisions
+
+(not extracted — check the raw transcript below for anything decision-shaped)
+
+## Captures
+
+RAW TRANSCRIPT TAIL (secrets redacted, otherwise verbatim, most recent last):
+
+{_quote(transcript_blob)}
+
+## To-dos filed
+
+(not extracted — check the raw transcript above)
+
+## Delegations
+
+(not extracted — check the raw transcript above)
+
+## Pending / incomplete
+
+(not extracted — check the raw transcript above)
+"""
+
+
 def write_fallback_into_session_file(session_file: Path, body: str, source: str) -> None:
     """Replace the empty section bodies with the fallback content."""
     if not session_file.is_file():
@@ -265,19 +342,26 @@ def main() -> int:
     if haiku_body:
         write_fallback_into_session_file(session_file, haiku_body, "haiku")
     else:
-        # No API key or Haiku failed — leave a notice + flag for next session
-        notice = (
-            "## Notice\n\nFallback unavailable (no ANTHROPIC_API_KEY or Haiku call failed). "
-            "The session ended with a close signal but the cascade did not run. "
-            "Review the conversation transcript manually and fill in this file, "
-            "or set ANTHROPIC_API_KEY and run "
-            "`scripts/recover-last-close.py` to retry.\n"
-        )
-        write_fallback_into_session_file(session_file, notice, "no-api-key")
-        write_partial_flag(
-            args.session_id, session_file,
-            "session body empty + fallback unavailable",
-        )
+        # Preserve the raw transcript tail when Haiku is unavailable so the
+        # session still contains the information needed for later review.
+        redacted = _redact_transcript(blob)
+        if redacted is None:
+            log("secret redaction unavailable — writing no transcript text")
+            notice = (
+                "## Notice\n\nFallback unavailable (no ANTHROPIC_API_KEY or Haiku call "
+                "failed, and secret redaction was unavailable, so the raw transcript was "
+                "not copied here). Review the conversation transcript manually, or set "
+                "ANTHROPIC_API_KEY and run `scripts/recover-last-close.py` to retry.\n"
+            )
+            write_fallback_into_session_file(session_file, notice, "no-api-key")
+            reason = "session body empty + fallback unavailable"
+        else:
+            log("no API key or Haiku failed — using mechanical (raw transcript) fallback")
+            body = mechanical_fallback_body(redacted)
+            write_fallback_into_session_file(session_file, body, "mechanical")
+            reason = ("session body empty + haiku unavailable, mechanical fallback used "
+                      "(recover-last-close.py can still write a summary)")
+        write_partial_flag(args.session_id, session_file, reason)
 
     return 0
 
