@@ -216,23 +216,33 @@ spec = importlib.util.spec_from_file_location("cache_remedy", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 mod.SCAN_SECONDS = 0.2
+entered = mod.threading.Event()
+original_join = mod.threading.Thread.join
+def after_entry(thread, timeout=None):
+    if timeout == mod.SCAN_SECONDS:
+        if not entered.wait(10):
+            raise AssertionError("injected metadata call was never entered")
+    return original_join(thread, timeout)
+mod.threading.Thread.join = after_entry
 vault = pathlib.Path(sys.argv[2])
 if sys.argv[4] == "scandir":
     original = mod.os.scandir
     def stalled(path):
         if pathlib.Path(path) == vault:
             pathlib.Path(sys.argv[5]).write_bytes(b"entered")
+            entered.set()
             time.sleep(60)
         return original(path)
     mod.os.scandir = stalled
 else:
-    original = mod.os.lstat
+    original = pathlib.Path.lstat
     def stalled(path, *args, **kwargs):
         if pathlib.Path(path).name == "index.bin":
             pathlib.Path(sys.argv[5]).write_bytes(b"entered")
+            entered.set()
             time.sleep(60)
         return original(path, *args, **kwargs)
-    mod.os.lstat = stalled
+    pathlib.Path.lstat = stalled
 raise SystemExit(mod.main([str(vault), "--sidecar", sys.argv[3]]))
 """
         for kind in ("scandir", "lstat"):
@@ -243,7 +253,7 @@ raise SystemExit(mod.main([str(vault), "--sidecar", sys.argv[3]]))
                          str(ROOT / "scripts/relocate-tagged-caches.py"),
                          str(self.vault), str(self.sidecar), kind, str(self.base / kind)],
                         env=self.env, capture_output=True, text=True,
-                        encoding="utf-8", timeout=2,
+                        encoding="utf-8", timeout=15,
                     )
                 except subprocess.TimeoutExpired:
                     self.fail(f"stalled {kind} blocked cache remediation")
@@ -259,21 +269,41 @@ spec = importlib.util.spec_from_file_location("cache_remedy", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 mod.SCAN_SECONDS = 0.2
+entered = mod.threading.Event()
+original_join = mod.threading.Thread.join
+def after_entry(thread, timeout=None):
+    if timeout == mod.SCAN_SECONDS:
+        if not entered.wait(10):
+            raise AssertionError("delayed plan was never entered")
+    return original_join(thread, timeout)
+mod.threading.Thread.join = after_entry
+release = mod.threading.Event()
+finished = mod.threading.Event()
 original = mod.candidates
+original_prepare = mod.prepare
 def delayed(vault):
     pathlib.Path(sys.argv[4]).write_bytes(b"entered")
-    time.sleep(0.4)
+    entered.set()
+    if not release.wait(20):
+        raise AssertionError("foreground never released the delayed plan")
     return original(vault)
+def completed(args):
+    result = original_prepare(args)
+    finished.set()
+    return result
 mod.candidates = delayed
+mod.prepare = completed
 rc = mod.main([sys.argv[2], "--sidecar", sys.argv[3]])
-time.sleep(0.8)
+release.set()
+if not finished.wait(10):
+    raise AssertionError("abandoned read-only plan did not finish")
 raise SystemExit(rc)
 """
         result = subprocess.run(
             [sys.executable, "-B", "-c", code,
              str(ROOT / "scripts/relocate-tagged-caches.py"), str(self.vault),
              str(self.sidecar), str(self.base / "entered")],
-            env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=3,
+            env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=15,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.base / "entered").read_bytes(), b"entered")
