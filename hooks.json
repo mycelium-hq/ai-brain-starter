@@ -188,11 +188,6 @@
           },
           {
             "type": "command",
-            "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/block-populated-public-skill.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/block-populated-public-skill.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/block-populated-public-skill.py; fi",
-            "statusMessage": "Checking template purity (populated data in a public skill)..."
-          },
-          {
-            "type": "command",
             "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/warn-learning-to-tool-private-memory.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/warn-learning-to-tool-private-memory.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/warn-learning-to-tool-private-memory.py; fi",
             "statusMessage": "Checking memory routing (team learning vs tool-private)..."
           },

@@ -223,8 +223,6 @@ ABS_FINGERPRINTS = [
     # documented an enforcement that did nothing on every install
     # (ARTIFACT-WITHOUT-ACTIVATION).
     "ai-brain-starter/hooks/validate-handoff-frontmatter.py",
-    # Write-time template-purity guard (MYC-1765, structural isolation plane):
-    "ai-brain-starter/hooks/block-populated-public-skill.py",
     # Write-time reusable-workflow permission guard. A callee asking for a scope
     # its caller never grants makes GitHub refuse to START the run:
     # startup_failure, zero jobs, no annotation, no check-run. Single-file
@@ -322,7 +320,6 @@ ABS_OWNED_BASENAMES = {
     "block-secret-in-note.py", "block-skip-prefix-in-vault-write.py",
     "context-budget-measure.py",
     "validate-handoff-frontmatter.py",
-    "block-populated-public-skill.py",
     "warn-workflow-call-permission-elevation.py",
     "warn-vault-session-in-worktree.py", "warn-learning-to-tool-private-memory.py",
     "warn-stale-dev-checkout.py", "dev-hub-refresh-on-session-start.py",

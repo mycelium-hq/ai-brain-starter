@@ -180,7 +180,6 @@ UNDECLARED_BASELINE: set[str] = {
     "scripts/check-phase-python.py",
     "scripts/check-renderer-crashes.py",
     "scripts/check-shipped-version-drift.py",
-    "scripts/check-template-purity.py",
     "scripts/check-utf8-stdout.py",
     "scripts/check-vault-backup.py",
     "scripts/check-worktree-on-vault.py",
