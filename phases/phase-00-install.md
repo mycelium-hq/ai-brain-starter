@@ -147,7 +147,7 @@ Surface it later ONLY if the user brings up meetings themselves ("pull my meetin
 
 1. **Check plan access first — Granola's API needs a paid Granola plan.** Have them open Granola → Settings → Connectors. If there is no **API keys** section, their plan has no API access; route them to Google Meet + Gemini, Otter, or manual notes instead.
 2. With API access: "Generate an API key (Settings > Connectors > API keys), save it to `~/.config/granola/api-key` (chmod 600), then `python3 scripts/granola_sync.py --health` to verify and `--dry-run` to preview."
-3. For auto-export every 2 hours, offer the LaunchAgent: set the script + log paths in `scripts/com.granola-export.plist`, copy to `~/Library/LaunchAgents/`, then `launchctl load ~/Library/LaunchAgents/com.granola-export.plist`.
+3. For optional auto-export on macOS, preview `python3 ~/.claude/skills/ai-brain-starter/scripts/install-granola-export.py --vault-root /path/to/vault`, using their chosen vault. Review it, then repeat with `--apply` only if they want local scheduling. For an older job, use the explicit adoption steps in [Granola export](../docs/GRANOLA_EXPORT.md); preserve custom copies and disabled jobs. Do not schedule another export when another service already owns their ingestion.
 4. Store `GRANOLA=api` so the meeting workflow rule Globs for `*- Transcript.md` files.
 
 ---

@@ -967,7 +967,9 @@ DRIVEFS_ROOTS_DB = (
 )
 
 
-def drive_mirror_root_paths(db_path: str | Path | None = None) -> list[str]:
+def drive_mirror_root_paths(
+    db_path: str | Path | None = None, *, strict: bool = False
+) -> list[str]:
     """Native-path Google Drive "Mirror" roots (sync_type=1) from the DriveFS DB.
 
     Mirror roots live at an arbitrary local path and never appear under
@@ -977,9 +979,13 @@ def drive_mirror_root_paths(db_path: str | Path | None = None) -> list[str]:
     audit (MYC-1130) so they can never drift. Read FAIL-OPEN: a missing / locked
     / malformed DB returns [] and never raises. Read-only mode includes committed
     WAL updates from a running Drive client; immutable mode ignores its WAL.
+    ``strict=True`` exposes unavailable configuration to mutating callers rather
+    than reporting the same empty list as a valid configuration with no mirrors.
     """
     db = Path(db_path) if db_path is not None else DRIVEFS_ROOTS_DB
     if not db.exists():
+        if strict:
+            raise FileNotFoundError(db)
         return []
     roots: list[str] = []
     try:
@@ -991,11 +997,15 @@ def drive_mirror_root_paths(db_path: str | Path | None = None) -> list[str]:
             )
             for last_seen, root_path in cur.fetchall():
                 cand = (last_seen or "").strip() or (root_path or "").strip()
+                if strict and (not cand or not Path(cand).is_absolute()):
+                    raise ValueError("mirror root has no absolute local path")
                 if cand:
                     roots.append(cand)
         finally:
             con.close()
     except Exception:
+        if strict:
+            raise
         return []  # fail-open: a DB hiccup must never break the advisory guard
     return roots
 

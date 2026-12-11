@@ -8,11 +8,16 @@
   Granola Public API into your vault. (Granola no longer exposes a local cache
   file to watch, so this polls on an interval instead of a WatchPaths trigger.)
 
-  Install:
+  Prefer the supported opt-in installer (preview first, then --apply):
+    python3 ~/.claude/skills/ai-brain-starter/scripts/install-granola-export.py --vault-root /path/to/vault
+  It verifies the registered command and preserves custom jobs unless explicitly adopted.
+  This raw template remains available for manual scheduling; see docs/GRANOLA_EXPORT.md.
+
+  Manual install:
     1. Put your Granola API key at ~/.config/granola/api-key (chmod 600), or set
        GRANOLA_API_KEY in this plist's EnvironmentVariables (commented below).
        Generate the key in Granola: Settings > Connectors > API keys.
-    2. Edit ProgramArguments below — set the absolute path to granola_sync.py.
+    2. Edit ProgramArguments below — use the maintained checkout and an explicit vault root.
     3. Edit StandardOutPath / StandardErrorPath to point to your vault's log directory.
     4. Copy this file to ~/Library/LaunchAgents/
     5. Run: launchctl load ~/Library/LaunchAgents/com.granola-export.plist
@@ -24,7 +29,9 @@
     <array>
         <string>/usr/bin/python3</string>
         <!-- Replace with the absolute path to granola_sync.py -->
-        <string>/path/to/your/vault/scripts/granola_sync.py</string>
+        <string>/path/to/.claude/skills/ai-brain-starter/scripts/granola_sync.py</string>
+        <string>--vault-root</string>
+        <string>/path/to/vault</string>
     </array>
     <!-- Optional: provide the API key here instead of ~/.config/granola/api-key.
          If you do, keep this plist OUT of any cloud-synced or shared folder.
