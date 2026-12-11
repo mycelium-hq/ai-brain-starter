@@ -153,10 +153,33 @@ def api_get(path: str, key: str, retries: int = 4, user_agent: str = DEFAULT_USE
     sys.exit(f"FATAL: Granola API request failed after {retries} attempts: {path}\n  {last_err}")
 
 
+class GranolaPageError(ValueError):
+    """A list response cannot establish complete reach; do not advance sync state."""
+
+
+def note_page(data: dict) -> tuple[list[dict], bool, str | None]:
+    """Validate GET /notes fields, not the separate Search endpoint's envelope.
+
+    https://docs.granola.ai/api-reference/list-notes: notes, hasMore and nullable
+    cursor are required. An empty page can be terminal OR carry continuation.
+    """
+    if not isinstance(data, dict) or not isinstance(data.get("notes"), list) or type(data.get("hasMore")) is not bool:
+        raise GranolaPageError("invalid Granola notes page (notes/hasMore)")
+    if "cursor" not in data or (data["cursor"] is not None and not isinstance(data["cursor"], str)):
+        raise GranolaPageError("invalid Granola notes page (cursor)")
+    if any(not isinstance(note, dict) or not isinstance(note.get("id"), str) or not note["id"].strip()
+           for note in data["notes"]):
+        raise GranolaPageError("invalid Granola notes page (note identity)")
+    if data["hasMore"] and (not data["cursor"] or not data["cursor"].strip()):
+        raise GranolaPageError("incomplete Granola listing: continuation is missing")
+    return data["notes"], data["hasMore"], data["cursor"]
+
+
 def list_notes(key: str, created_after: str | None, user_agent: str = DEFAULT_USER_AGENT) -> list[dict]:
     """Page through /notes (newest first), following the cursor."""
     notes: list[dict] = []
     cursor, pages = None, 0
+    seen: set[str] = set()
     while True:
         q = []
         if created_after:
@@ -164,11 +187,17 @@ def list_notes(key: str, created_after: str | None, user_agent: str = DEFAULT_US
         if cursor:
             q.append("cursor=" + urllib.parse.quote(cursor))
         data = api_get("/notes" + ("?" + "&".join(q) if q else ""), key, user_agent=user_agent)
-        notes.extend(data.get("notes", []))
+        page, more, next_cursor = note_page(data)
+        notes.extend(page)
         pages += 1
-        cursor = data.get("cursor")
-        if not data.get("hasMore") or not cursor or pages >= 50:
+        if not more:
             break
+        if next_cursor in seen:
+            raise GranolaPageError("incomplete Granola listing: continuation repeated")
+        if pages >= 50:
+            raise GranolaPageError("incomplete Granola listing: page cap reached before the end")
+        seen.add(next_cursor)
+        cursor = next_cursor
         time.sleep(0.25)  # stay well under the rate limit
     return notes
 

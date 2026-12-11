@@ -54,6 +54,7 @@ from pathlib import Path
 # keeps working for callers and tests.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from granola_core import (  # noqa: E402
+    GranolaPageError,
     api_get,
     detect_meeting_dir,
     detect_vault_root,
@@ -62,6 +63,7 @@ from granola_core import (  # noqa: E402
     list_notes,
     load_api_key,
     load_state,
+    note_page,
     safe_filename,
     save_state,
     state_path_for,
@@ -72,10 +74,11 @@ from granola_core import (  # noqa: E402
 def run_health(key: str) -> int:
     try:
         data = api_get("/notes", key)
-        n = len(data.get("notes", []))
+        notes, _, _ = note_page(data)
+        n = len(notes)
         print(f"HEALTH OK: API reachable, key valid, {n} note(s) in first page.")
         return 0
-    except SystemExit as e:
+    except (SystemExit, GranolaPageError) as e:
         print(f"HEALTH FAIL: {e}")
         return 1
 
@@ -104,7 +107,10 @@ def main() -> None:
     created_after = incremental_created_after(state, args.since)
 
     print(f"Granola export | created_after={created_after} | dry_run={args.dry_run}")
-    notes = list_notes(key, created_after)
+    try:
+        notes = list_notes(key, created_after)
+    except GranolaPageError as error:
+        sys.exit(f"FATAL: {error}; sync state was not advanced.")
     print(f"API returned {len(notes)} note(s) in window.")
     if not notes:
         print("  0 notes in this window. If meetings should appear, run `--health` to")
