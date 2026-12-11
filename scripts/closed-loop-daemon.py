@@ -53,7 +53,7 @@ class DaemonAlreadyRunning(Exception):
 def acquire_pidfile(pidfile: Path) -> None:
     if pidfile.exists():
         try:
-            existing = int(pidfile.read_text().strip())
+            existing = int(pidfile.read_text(encoding="utf-8").strip())
         except (ValueError, OSError):
             existing = 0
         if existing and pid_alive(existing):
@@ -62,7 +62,7 @@ def acquire_pidfile(pidfile: Path) -> None:
             )
         pidfile.unlink(missing_ok=True)
     pidfile.parent.mkdir(parents=True, exist_ok=True)
-    pidfile.write_text(str(os.getpid()))
+    pidfile.write_text(str(os.getpid()), encoding="utf-8")
 
 
 def release_pidfile(pidfile: Path) -> None:
@@ -73,13 +73,12 @@ def release_pidfile(pidfile: Path) -> None:
 
 
 def pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    # Shared check: os.kill(pid, 0) would KILL the process on Windows.
+    hooks_dir = Path(__file__).resolve().parent.parent / "hooks"
+    if str(hooks_dir) not in sys.path:
+        sys.path.insert(0, str(hooks_dir))
+    from _lib.pid_alive import pid_alive as _alive
+    return _alive(pid)
 
 
 def list_learning_files(learnings_dir: Path) -> set[str]:
@@ -99,7 +98,10 @@ def run_promote(vault_root: Path) -> tuple[int, str]:
         "--quiet",
     ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=300,
+        )
     except subprocess.TimeoutExpired:
         return 124, "promote timed out (>5 min)"
     except Exception as exc:

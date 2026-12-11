@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "about": "Where each vendored or forked skill came from. Checked by scripts/skills_lock.py. In-house skills are not listed.",
+  "skills": {
+    "doubt-driven-development": {
+      "computedHash": "645b7e582d1a7c9f6a7d828e27e78c659a0f1cf716a79e3ec59711a47ce5fe69",
+      "upstreams": [
+        {
+          "source": "addyosmani/agent-skills",
+          "sourceType": "github",
+          "sourcePath": "skills/doubt-driven-development",
+          "commit": "97e12d03e787fb5e68d313c693f080173027ffe3",
+          "commitBasis": "newest upstream commit on or before the day this skill was added here",
+          "license": "MIT",
+          "relation": "adapted"
+        }
+      ]
+    },
+    "interview-me": {
+      "computedHash": "c11b6f06f0eb765aabf6c9eba59ce8153703ca7e1103e488215f02d31b6825eb",
+      "upstreams": [
+        {
+          "source": "addyosmani/agent-skills",
+          "sourceType": "github",
+          "sourcePath": "skills/interview-me",
+          "commit": "c4ad44928cd535fcfee1972988f97309d4cebf9f",
+          "commitBasis": "newest upstream commit on or before the day this skill was added here",
+          "license": "MIT",
+          "relation": "adapted"
+        }
+      ]
+    },
+    "optimize-brain": {
+      "computedHash": "209bda71bc5413030e547457919998ca16e105d2deba7eb8f0ea6e00c7f29dcd",
+      "upstreams": [
+        {
+          "source": "RinDig/icm-architect",
+          "sourceType": "github",
+          "commit": "b20fb45063a564cf607b03526e206f519d174def",
+          "commitBasis": "newest upstream commit on or before the day this skill was added here",
+          "license": "MIT",
+          "relation": "pattern"
+        }
+      ]
+    },
+    "repurpose-talk": {
+      "computedHash": "122440b13e094f9d720ec79d361aa62f1f594c682b362a483d28a45b8e2a2e2c",
+      "upstreams": [
+        {
+          "source": "SamurAIGPT/Generative-Media-Skills",
+          "sourceType": "github",
+          "commit": null,
+          "commitNote": "upstream history starts 2026-09-29, after this skill was adopted (2026-04-13), so the adopted commit no longer exists; record one on the next review",
+          "license": "MIT",
+          "relation": "adapted"
+        }
+      ]
+    },
+    "skillify-meta-loop": {
+      "computedHash": "1c602cda4fc4f1e8b90e557ec727bd0c76289949c0a1022bcd36424901b0a54f",
+      "upstreams": [
+        {
+          "source": "garrytan/gbrain",
+          "sourceType": "github",
+          "commit": "814258dda67945ffec9457a1e73980e947b7e462",
+          "commitBasis": "newest upstream commit on or before the day this skill was added here",
+          "license": "MIT",
+          "relation": "adapted"
+        }
+      ]
+    }
+  }
+}

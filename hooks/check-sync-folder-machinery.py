@@ -162,6 +162,13 @@ def scan_root(root, provider):
                              "reason": "scan-time-budget-exceeded (large/streamed tree)",
                              "severity": "info"})
             break
+        # Standard cache marker: inspect its name only, never hydrate content.
+        if "CACHEDIR.TAG" in filenames:
+            findings.append({"path": dirpath, "provider": provider,
+                             "reason": "cache directory marked by CACHEDIR.TAG inside synced folder",
+                             "severity": "high"})
+            dirnames[:] = []
+            continue
         if dirpath.count("/") - base_depth >= MAX_DEPTH:
             dirnames[:] = []
             continue
@@ -288,6 +295,30 @@ def self_test():
         print(f"[self-test] sidecar SYMLINKS stay silent:      {quiet_sidecar}")
         ok = ok and got_seed and quiet_obsidian and quiet_bare and quiet_sidecar
 
+        # Cache detection follows a directory property, not a cache-name list.
+        cache_root = os.path.join(tmp, "tagged_root")
+        cache = os.path.join(cache_root, "arbitrary_name")
+        os.makedirs(os.path.join(cache, "nested", ".git"))
+        open(os.path.join(cache, "CACHEDIR.TAG"), "w", encoding="utf-8").close()
+        cache_findings = scan_root(cache_root, "TEST")
+        got_cache = any(x["path"] == cache and x["severity"] == "high"
+                        for x in cache_findings)
+        pruned_cache = not any(x["path"].startswith(os.path.join(cache, "nested"))
+                               for x in cache_findings)
+        untagged = os.path.join(tmp, "untagged_root", "arbitrary_name")
+        os.makedirs(untagged)
+        open(os.path.join(untagged, "notes.md"), "w", encoding="utf-8").close()
+        quiet_untagged = not scan_root(os.path.dirname(untagged), "TEST")
+        cache_sidecar = os.path.join(tmp, "cache_sidecar_root")
+        os.makedirs(cache_sidecar)
+        os.symlink(cache, os.path.join(cache_sidecar, "arbitrary_name"))
+        quiet_cache_sidecar = not scan_root(cache_sidecar, "TEST")
+        print(f"[self-test] arbitrary tagged cache detected:    {got_cache}")
+        print(f"[self-test] tagged cache contents pruned:       {pruned_cache}")
+        print(f"[self-test] untagged directory stays silent:    {quiet_untagged}")
+        print(f"[self-test] tagged cache sidecar stays silent:  {quiet_cache_sidecar}")
+        ok = ok and got_cache and pruned_cache and quiet_untagged and quiet_cache_sidecar
+
         # Unreadable-subtree control: coverage must read PARTIAL, never clean.
         locked = os.path.join(tmp, "locked_root")
         os.makedirs(os.path.join(locked, "vault", ".git"))
@@ -317,6 +348,17 @@ def self_test():
                 fifo_safe = True  # platform exposes mkfifo but filesystem rejects it
             print(f"[self-test] FIFO metadata is never content-read: {fifo_safe}")
             ok = ok and fifo_safe
+            fifo_cache = os.path.join(tmp, "fifo_cache")
+            os.makedirs(fifo_cache)
+            try:
+                os.mkfifo(os.path.join(fifo_cache, "CACHEDIR.TAG"))
+                fifo_cache_findings = scan_root(fifo_cache, "TEST")
+                tagged_fifo_safe = any(x["path"] == fifo_cache and x["severity"] == "high"
+                                       for x in fifo_cache_findings)
+            except OSError:
+                tagged_fifo_safe = True
+            print(f"[self-test] FIFO cache marker is metadata-only: {tagged_fifo_safe}")
+            ok = ok and tagged_fifo_safe
         else:
             print("[self-test] FIFO metadata control: unavailable on this platform")
 

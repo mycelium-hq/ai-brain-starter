@@ -9,6 +9,36 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-11: Retired exports no longer look like broken connectors
+
+The local connector check can now distinguish an active exporter from one you retired or moved to another service. Declare its exact source and scope in [the monitoring config](CONNECTOR_MONITORING.md). The report marks those old local streams as skipped, and keeps checking every active local stream. It does not claim the other service is healthy. Invalid configuration is reported visibly instead of silently losing the check.
+
+---
+
+## 2026-12-10: The disk check now cleans a shared Rust build folder too
+
+**Who this affects:** anyone whose `~/.cargo/config.toml` sends every project's Rust builds to one shared folder (`target-dir`).
+
+The 30-minute disk check cleaned each project's own build folder but never that shared one, so it could grow past 200 GB without the check ever noticing. Most of it was old debug files that no program refers to any more. The check now finds the shared folder and deletes its old build copies and, on a Mac, those leftover debug files. It looks without slowing your builds, takes cargo's own lock only for the few seconds the deleting needs (and waits if a build is running), and keeps every file that a program in that folder still uses for its file and line numbers, so error messages keep them. Release builds and the rest of the folder stay as they are. Windows is left out for now: the folder is left alone there, and the report says so.
+
+---
+
+## 2026-12-10: Windows: two more background checks no longer kill the process they look at
+
+**Who this affects:** Windows users.
+
+Two scripts (the worktree cleanup guard and the closed-loop daemon) checked "is that process still running?" in a way that, on Windows, ends the process instead. They now use one safe check that works on Windows, Mac and Linux. A test fails if the unsafe call comes back. Mac and Linux behave as before.
+
+---
+
+## 2026-12-07: Automatic compression now finds files listed in drift reports
+
+**Who this affects:** anyone who uses automatic compression from a generated drift audit.
+
+The compressor now reads the audit's table rows correctly, ignores files below 30 KB, and processes a repeated file only once.
+
+---
+
 ## 2026-12-07: Session recovery keeps the conversation when summaries fail
 
 **Who this affects:** anyone whose session closes without an API key or while the fallback summary service is unavailable.

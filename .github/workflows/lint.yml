@@ -181,6 +181,9 @@ jobs:
       # safety controls for the tool that DELETES whole worktrees. A suite that
       # never runs and a suite that passes report the same green. Naming them
       # here would re-create the bug: the next suite added would be dormant too.
+      - name: vendored skills match skills-lock.json (hash only, no network)
+        run: python3 scripts/skills_lock.py
+
       - name: scripts/test_*.py suites (globbed - a dormant suite is not a passing one)
         run: |
           set -euo pipefail

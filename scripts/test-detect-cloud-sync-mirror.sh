@@ -54,6 +54,35 @@ with tempfile.TemporaryDirectory() as tmp:
     con.commit()
     con.close()
 
+    # A live DriveFS writer can keep newly committed roots in its WAL.
+    wal_db = tmp / "live_drivefs_roots.db"
+    writer = sqlite3.connect(wal_db)
+    writer.execute(SCHEMA)
+    writer.commit()
+    writer.execute("PRAGMA journal_mode=WAL")
+    writer.execute("PRAGMA wal_autocheckpoint=0")
+    writer.execute(INS, ("m", "t", str(mirror_root), "a", 1, 0, 0, 0, 0, 1, "d", str(mirror_root)))
+    writer.commit()
+    try:
+        immutable = sqlite3.connect(wal_db.as_uri() + "?immutable=1", uri=True)
+        try:
+            check("immutable control misses root committed in WAL",
+                  immutable.execute("SELECT * FROM roots").fetchall() == [])
+        finally:
+            immutable.close()
+        check("detect_cloud_sync sees root committed in live WAL",
+              detect_cloud_sync(vault, _drivefs_db=wal_db) == "Google Drive (Mirror)")
+        wal_env = dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(wal_db))
+        wal_result = subprocess.run(
+            [sys.executable, str(repo / "scripts" / "check-cloud-sync.py"),
+             "--porcelain", str(vault)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=wal_env,
+        )
+        check("install guard sees root committed in live WAL",
+              wal_result.returncode == 1 and wal_result.stdout.startswith("CLOUD_SYNC_RISK"))
+    finally:
+        writer.close()
+
     # 1. function: a vault under a sync_type=1 Mirror root -> flagged
     check("detect_cloud_sync flags Mirror vault",
           detect_cloud_sync(vault, _drivefs_db=db) == "Google Drive (Mirror)")

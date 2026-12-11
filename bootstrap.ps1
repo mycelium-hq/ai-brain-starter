@@ -1244,6 +1244,70 @@ if (Have graphify) { Ok "graphify" } else { Err "graphify install failed" }
 # hand-patched archive install, so the tree is staged and diffed against
 # origin/main first; anything that differs is copied aside under the same
 # .bak-<stamp> convention this installer already uses for Node.
+# ai-brain:hermetic-git:start
+# Hermetic git (tickets#92). This installer is the one place we run git on a
+# machine we don't control, and a global or system gitconfig there can alias,
+# hook (core.hooksPath), fsmonitor or url.*.insteadOf its way into running code
+# during our clone. So every git call below goes through hgit / hgit_own:
+#   - the environment is cut down to $GitEnvAllowlist for the call (what git
+#     needs on Windows to reach GitHub: system paths, profile, temp, proxy and CA
+#     settings, ssh agent). Same positive-allowlist shape as bootstrap.sh and
+#     memory-runtime-pro scripts/staging_git_push.py. Restored right after.
+#   - no system or global gitconfig (GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL).
+#     '/dev/null' is right on Windows too: Git for Windows maps it to NUL.
+#     The repository's own .git\config is still read. Needs git 2.32+.
+#   - https only for anything fetched new; hgit_own also allows ssh, because the
+#     user's existing clone may have an ssh origin.
+#   - never prompts for credentials (our repos are public).
+# Trade-off, on purpose: proxy, CA bundle, credential helper and safe.directory
+# settings kept in the global or system config no longer apply to these calls.
+# The proxy and CA env vars (https_proxy, GIT_SSL_CAINFO, SSL_CERT_FILE) still
+# pass through, so a corporate machine can set those instead.
+# HOME / USERPROFILE are NOT repointed, on purpose: git stops reading the global
+# config because of GIT_CONFIG_GLOBAL, and this installer writes under
+# ~\.claude. Don't "fix" that by moving the profile.
+$script:GitEnvAllowlist = @(
+    'PATH', 'PATHEXT', 'SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'OS',
+    'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'HOME',
+    'APPDATA', 'LOCALAPPDATA', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)',
+    'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432',
+    'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
+    'LANG', 'LC_ALL', 'LC_CTYPE',
+    'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
+    'GIT_SSL_CAINFO', 'GIT_SSL_CAPATH', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'SSH_AUTH_SOCK')
+function Invoke-HermeticGit([string]$Protocols, [object[]]$GitArgs) {
+    # Case-sensitive on purpose: on Linux/macOS pwsh, http_proxy and HTTP_PROXY are
+    # two variables and a case-insensitive table would fold them into one.
+    $saved = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+    foreach ($item in @(Get-ChildItem Env:)) { $saved[$item.Name] = $item.Value }
+    try {
+        foreach ($name in @($saved.Keys)) {
+            # Empty variables are left alone here and below: they carry nothing,
+            # and on Windows setting one back to '' deletes it.
+            if (-not [string]::IsNullOrEmpty($saved[$name]) -and $script:GitEnvAllowlist -notcontains $name) {
+                Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+            }
+        }
+        $env:GIT_CONFIG_NOSYSTEM = '1'
+        $env:GIT_CONFIG_GLOBAL = '/dev/null'
+        $env:GIT_ALLOW_PROTOCOL = $Protocols
+        $env:GIT_TERMINAL_PROMPT = '0'
+        & git @GitArgs
+    } finally {
+        foreach ($item in @(Get-ChildItem Env:)) {
+            if (-not $saved.ContainsKey($item.Name)) {
+                Remove-Item -LiteralPath "Env:$($item.Name)" -ErrorAction SilentlyContinue
+            }
+        }
+        foreach ($name in @($saved.Keys)) {
+            if (-not [string]::IsNullOrEmpty($saved[$name])) { Set-Item -LiteralPath "Env:$name" -Value $saved[$name] }
+        }
+    }
+}
+function hgit { Invoke-HermeticGit 'https' $args }
+function hgit_own { Invoke-HermeticGit 'https:ssh' $args }
+# ai-brain:hermetic-git:end
+
 function Adopt-ArchiveInstall {
     param([string]$Dir, [string]$RepoUrl)
     # git writes progress/notices to stderr, which PowerShell 5.1 turns into a
@@ -1254,21 +1318,21 @@ function Adopt-ArchiveInstall {
     Push-Location $Dir
     try {
         Remove-Item -LiteralPath "$Dir\.adopt-backup-path" -Force -ErrorAction SilentlyContinue
-        git init -q 2>$null;                       if ($LASTEXITCODE -ne 0) { return $false }
-        git remote remove origin 2>$null | Out-Null
-        git remote add origin $RepoUrl 2>$null;    if ($LASTEXITCODE -ne 0) { return $false }
-        git fetch --quiet origin main 2>$null;     if ($LASTEXITCODE -ne 0) { return $false }
-        git add -A 2>$null | Out-Null
-        git diff --cached --quiet origin/main 2>$null
+        hgit init -q 2>$null;                       if ($LASTEXITCODE -ne 0) { return $false }
+        hgit remote remove origin 2>$null | Out-Null
+        hgit remote add origin $RepoUrl 2>$null;    if ($LASTEXITCODE -ne 0) { return $false }
+        hgit fetch --quiet origin main 2>$null;     if ($LASTEXITCODE -ne 0) { return $false }
+        hgit add -A 2>$null | Out-Null
+        hgit diff --cached --quiet origin/main 2>$null
         if ($LASTEXITCODE -ne 0) {
             $shelved = "$Dir.bak-$(Get-Date -Format 'yyyy-MM-dd-HHmm')"
             Copy-Item -LiteralPath $Dir -Destination $shelved -Recurse -Force
             if (-not (Test-Path -LiteralPath $shelved)) { return $false }
             Set-Content -LiteralPath "$Dir\.adopt-backup-path" -Value $shelved
         }
-        git reset --hard --quiet origin/main 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
-        git branch -q -M main 2>$null | Out-Null
-        git branch -q --set-upstream-to=origin/main main 2>$null | Out-Null
+        hgit reset --hard --quiet origin/main 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
+        hgit branch -q -M main 2>$null | Out-Null
+        hgit branch -q --set-upstream-to=origin/main main 2>$null | Out-Null
         return $true
     } finally {
         Pop-Location
@@ -1289,10 +1353,10 @@ if (Test-Path "$SkillDir\.git") {
     $ErrorActionPreference = "SilentlyContinue"
 
     if ($DryRun) { Dry "would: git fetch --quiet origin" }
-    else { git fetch --quiet origin 2>$null }
+    else { hgit_own fetch --quiet origin 2>$null }
 
-    $ahead = (git rev-list --count "@{u}..HEAD" 2>$null)
-    $behind = (git rev-list --count "HEAD..@{u}" 2>$null)
+    $ahead = (hgit_own rev-list --count "@{u}..HEAD" 2>$null)
+    $behind = (hgit_own rev-list --count "HEAD..@{u}" 2>$null)
     if (-not $ahead) { $ahead = 0 }
     if (-not $behind) { $behind = 0 }
     $ahead = [int]$ahead
@@ -1311,13 +1375,13 @@ if (Test-Path "$SkillDir\.git") {
         $script:Skipped += "ai-brain-starter clone (local commits, up to date)"
     }
     elseif ($behind -gt 0) {
-        git diff --quiet --ignore-submodules HEAD 2>$null
+        hgit_own diff --quiet --ignore-submodules HEAD 2>$null
         if ($LASTEXITCODE -ne 0) {
             $stashMsg = "bootstrap auto-stash $(Get-Date -Format 'yyyy-MM-dd-HHmm')"
             Log "Detected local uncommitted changes - stashing as: $stashMsg"
             Log "Recover later with: cd $SkillDir; git stash list; git stash pop"
             if (-not $DryRun) {
-                git stash push -u -m $stashMsg 2>$null | Out-Null
+                hgit_own stash push -u -m $stashMsg 2>$null | Out-Null
                 if ($LASTEXITCODE -eq 0) {
                     # The checkout is now pristine upstream with the user's patches
                     # removed. sync-vault-scripts.ps1 refuses to run while this is
@@ -1333,7 +1397,7 @@ if (Test-Path "$SkillDir\.git") {
             }
         }
         if ($DryRun) { Dry "would: git pull --quiet (fast-forward $behind commit(s))" }
-        else { git pull --quiet 2>$null }
+        else { hgit_own pull --quiet --ff-only --no-recurse-submodules 2>$null }
         $script:Updated += "ai-brain-starter clone (pulled $behind commit(s))"
     }
     else {
@@ -1373,7 +1437,7 @@ if (Test-Path "$SkillDir\.git") {
     }
 } else {
     if ($DryRun) { Dry "would: git clone $RepoUrl -> $SkillDir" }
-    elseif (-not (Run-Native { git clone --quiet $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+    elseif (-not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
     $script:Installed += "ai-brain-starter clone"
 }
 if ((Test-Path "$SkillDir\SKILL.md") -or $DryRun) { Ok "ai-brain-starter at $SkillDir" } else { Err "ai-brain-starter clone failed" }
@@ -1530,7 +1594,7 @@ if (-not (Test-Path -LiteralPath $commandsSrc)) {
         $eapSaved = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            $out = & git @GitArgs 2>$null
+            $out = Invoke-HermeticGit 'https:ssh' $GitArgs 2>$null
             if ($LASTEXITCODE -ne 0) { return $null }
             return ((@($out) -join "`n").Trim())
         } catch { return $null } finally { $ErrorActionPreference = $eapSaved }
@@ -1586,7 +1650,7 @@ if (-not (Test-Path $humDir) -and $DryRun) {
     Dry "would: git clone humanizer -> $humDir"
 } elseif (-not (Test-Path $humDir)) {
     Hdr "Installing humanizer"
-    [void](Run-Native { git clone --quiet https://github.com/adelaidasofia/humanizer.git $humDir })
+    [void](Run-Native { hgit clone --quiet --no-recurse-submodules https://github.com/adelaidasofia/humanizer.git $humDir })
 }
 if (Test-Path $humDir) { Ok "humanizer skill installed" } else { Err "humanizer clone failed" }
 
@@ -1911,7 +1975,7 @@ if ($env:CLAUDE_CODE_ENTRYPOINT) {
 # Emitted LAST so it is the final thing a security reviewer sees. Prints under
 # -DryRun too (so `-Profile corporate -DryRun` is a no-change review).
 if ($CorporateProfile) {
-    try { $absRev = (git -C $SkillDir rev-parse --short HEAD 2>$null) } catch { $absRev = $null }
+    try { $absRev = (hgit_own -C $SkillDir rev-parse --short HEAD 2>$null) } catch { $absRev = $null }
     if (-not $absRev) { $absRev = "unknown" }
     try { $ccVer = ((claude --version 2>$null) -split ' ')[0] } catch { $ccVer = $null }
     if (-not $ccVer) { $ccVer = "not-detected" }
