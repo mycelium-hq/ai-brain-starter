@@ -77,8 +77,11 @@ class PlainFolderCache(unittest.TestCase):
         self.assertTrue(self.cache.is_symlink())
         self.assertTrue(self.sidecar in self.cache.resolve().parents)
         self.assertEqual((self.cache / "index.bin").read_bytes(), b"derived index\x00")
-        backups = list(self.sidecar.rglob("index.bin"))
-        self.assertGreaterEqual(len(backups), 2, "verified backup and moved cache must both exist")
+        records = list(self.sidecar.glob("cache-only/*/relocation.json"))
+        self.assertEqual(len(records), 1)
+        record = json.loads(records[0].read_text(encoding="utf-8"))
+        backup = Path(record["moves"][0]["backup"])
+        self.assertEqual((backup / "index.bin").read_bytes(), b"derived index\x00")
         self.assert_records()
 
     def test_actual_sessionstart_recommendation_is_safe_and_executable(self):
@@ -177,7 +180,7 @@ class PlainFolderCache(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         target = self.cache.resolve()
         target.rename(target.with_name(target.name + "-held"))
-        records = list(self.sidecar.rglob("relocation.json"))
+        records = list(self.sidecar.glob("cache-only/*/relocation.json"))
         self.assertEqual(len(records), 1)
         result = self.run_cli("--cache-only", "--rollback")
         self.assertNotEqual(result.returncode, 0)
@@ -278,7 +281,10 @@ raise SystemExit(rc)
         self.assert_records()
 
     def test_complete_cache_plan_has_one_total_byte_budget(self):
-        shutil.copytree(self.cache, self.vault / "second-tagged-cache")
+        second = self.vault / "second-tagged-cache"
+        second.mkdir()
+        (second / "CACHEDIR.TAG").write_bytes(TAG)
+        (second / "index.bin").write_bytes(b"derived index\x00")
         code = r"""
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("cache_remedy", sys.argv[1])
