@@ -9,6 +9,12 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-11: Cache repairs keep plain-folder notes without Git
+
+The cloud-sync recommendation now follows the folder’s actual contract. A folder without Git gets a cache-only repair that verifies a local backup, moves only explicitly tagged rebuildable caches, and keeps human records in place. Unknown provider state refuses the move. Existing Git-vault relocation keeps its behavior.
+
+---
+
 ## 2026-12-11: Granola exports keep their place when a read cannot finish
 
 The shared REST exporter now validates list pages and stops on unusable or

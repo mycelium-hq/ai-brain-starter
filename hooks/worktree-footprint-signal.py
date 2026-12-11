@@ -532,6 +532,7 @@ def _offer_os() -> str:
 
 
 def _offer_block(vault: Path, service: str, dest: Path) -> str:
+    plain_folder = not (vault / ".git").exists()
     if _offer_os() == "windows":
         # Windows PowerShell 5.1 is always present; -ExecutionPolicy Bypass lets
         # an unsigned local script run. The .ps1 leaves a junction (no admin /
@@ -544,6 +545,8 @@ def _offer_block(vault: Path, service: str, dest: Path) -> str:
             f'powershell -ExecutionPolicy Bypass -File '
             f'"{SKILL_SCRIPTS}/relocate-machinery-sidecar.ps1" "{vault}"'
         )
+        if plain_folder:
+            sidecar_cmd += " -CacheOnly"
         rb = "-Rollback"
         # The .ps1 does not yet stand up a backup itself (MYC-2383 tracks Windows
         # parity for --ensure-backup), so keep asking the assistant to stand one up
@@ -560,11 +563,30 @@ def _offer_block(vault: Path, service: str, dest: Path) -> str:
         # mechanism instead of relying on the assistant to remember).
         move_cmd = f'bash {SKILL_SCRIPTS}/relocate-vault.sh --ensure-backup "{vault}" "{dest}"'
         sidecar_cmd = f'bash {SKILL_SCRIPTS}/relocate-machinery-sidecar.sh "{vault}"'
+        if plain_folder:
+            sidecar_cmd += " --cache-only"
         rb = "--rollback"
         move_note = (
             "move the whole vault to a local disk. This ONE command stands up + "
             "verifies an off-machine backup FIRST, then moves (leaves a link so "
             "nothing breaks), and refuses to move if the backup can't be verified"
+        )
+    if plain_folder:
+        return (
+            f"🟡 [cloud-sync] The user's notes `{vault}` sync through **{service}**. "
+            f"Notes may sync; rebuildable caches belong on local storage. "
+            f"Do NOT make them choose between options. Keep this plain folder without Git "
+            f"and keep human records in place.\n"
+            f"  DEFAULT FIX — inspect for caches explicitly marked by CACHEDIR.TAG; "
+            f"back up and verify each eligible cache before relocating it:\n"
+            f"      {sidecar_cmd}\n"
+            f"  This path runs no Git commands and never classifies sessions, snapshots or "
+            f"logs as caches from their names. It reports when nothing eligible exists; "
+            f"it does not establish that all untagged machinery is absent. "
+            f"Pause the cache-producing tool first. Reversible with `{rb}` and the same "
+            f"cache-only option. Provider-managed storage and flags stay untouched.\n"
+            f"  Fallback — ONLY if they explicitly want to stop syncing their notes: "
+            f"{move_note}:\n      {move_cmd}"
         )
     return (
         f"🟡 [cloud-sync] The user's brain `{vault}` is inside **{service}** — the "

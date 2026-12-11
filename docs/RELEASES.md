@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-11: Repair synced caches without adding Git
+
+Plain-folder notes stay without Git when you repair cloud-synced caches. Only explicitly marked caches move, after a verified backup. Sessions, snapshots, logs, and other untagged records stay where they are.
+
+---
+
 ## 2026-12-11: Granola exports distinguish an empty result from an unfinished read
 
 An incomplete or malformed page no longer looks like a successful sync or moves
