@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Preview, install/update, or explicitly adopt a maintained Granola launchd job.
 
-Opt-in only: no bootstrap/auto-update hook calls this installer. It never reads a
-Granola key, runs an export, enables a disabled job, or edits a custom script.
+Opt-in only: no bootstrap/auto-update hook calls this installer. It reads and
+preserves the selected job's configuration, which may contain an inline key.
+It does not open a separate provider key file or call Granola directly, run an
+export itself, enable a disabled job, or edit a custom script. Preserved scheduler
+settings can start an existing job when registered.
 """
 # exit-contract: NOT-A-CHECKER -- opt-in scheduler installer, no provider call
 from __future__ import annotations

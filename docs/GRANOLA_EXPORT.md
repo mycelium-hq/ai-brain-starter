@@ -28,10 +28,11 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/install-granola-export.py --va
 
 Repeat that command with `--apply` to install it. New jobs run every two hours,
 without a run at load. The installer reads back the registered executable and
-arguments before reporting success. It never reads a provider key or runs an
-export itself. A scheduler may start an existing job according to its preserved
-run-at-load setting. `--key-file /path/to/key` keeps a nondefault key-file choice;
-do not put a key value in the command.
+arguments before reporting success. It reads and preserves the selected job's
+configuration, which may contain an inline key. It does not open a separate
+provider key file or invoke an export itself. A scheduler may start an existing
+job according to its preserved run-at-load setting. `--key-file /path/to/key` keeps
+a nondefault key-file choice; do not put a key value in the command.
 
 The default job file is `~/Library/LaunchAgents/com.granola-export.plist`. To
 change an existing managed job, rerun the installer with `--apply`. It preserves
