@@ -106,18 +106,54 @@ check("claude_project_dir composes",
 # legitimately have none. A skip is REPORTED, never silent, so a permanently
 # skipped control cannot masquerade as a passing one.
 
+# Claude Code also writes a SIBLING namespace next to a project's directory:
+# `<project-key>.<16 hex>/connector-downloads/` (seen 2026-12, tickets#8249).
+# It is not a project key and the resolver must never return it, but it is a
+# known upstream shape, not evidence the key rule changed. Classify every real
+# directory into exactly one of three buckets; only the third fails.
+_KEY_RE = re.compile(r"[A-Za-z0-9-]+")
+_SIBLING_RE = re.compile(r"([A-Za-z0-9-]+)\.[0-9a-f]{16}")
+
+
+def classify_project_dir(name: str) -> str:
+    """'key' (a project directory), 'sibling' (<key>.<16 hex>), or 'unknown'."""
+    if _KEY_RE.fullmatch(name):
+        return "key"
+    if _SIBLING_RE.fullmatch(name):
+        return "sibling"
+    return "unknown"
+
+
+# Failure control for the classifier itself: it must still reject shapes that
+# would mean the upstream rule changed, so the alphabet check below keeps teeth.
+for probe, want in (
+    ("-Users-me-app", "key"),
+    ("-Users-me-app.b6d5a7c5c9ee8c5d", "sibling"),
+    ("-Users-me-app.B6D5A7C5C9EE8C5D", "unknown"),   # uppercase hex
+    ("-Users-me-app.b6d5a7c5", "unknown"),           # short suffix
+    ("-Users-me-app.notahexsuffix123", "unknown"),
+    ("-Users-me.app", "unknown"),                    # an undashed dot
+    ("-Users-me my app", "unknown"),
+    ("-Users-me-caf\u00e9", "unknown"),
+):
+    check(f"classify_project_dir({probe!r})", classify_project_dir(probe), want)
+
 root = projects_root()
-real_dirs = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+all_dirs = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+real_dirs = [d for d in all_dirs if classify_project_dir(d) == "key"]
+siblings = [d for d in all_dirs if classify_project_dir(d) == "sibling"]
 
 if not real_dirs:
     print(f"  POSITIVE CONTROL SKIPPED — no project dirs at {root} "
           f"(expected in a sandbox; NOT evidence the resolver works)")
 else:
-    # Claude Code's own output must already satisfy the closed alphabet. If this
-    # trips, the upstream rule changed and this module is now the stale one.
-    offenders = [d for d in real_dirs if re.sub(r"[a-zA-Z0-9-]", "", d)]
-    check(f"all {len(real_dirs)} real dirs use the closed alphabet "
-          f"(else upstream changed the rule)", offenders[:3], [])
+    # Claude Code's own output must already satisfy the closed alphabet, apart
+    # from the known sibling namespace. If this trips, the upstream rule
+    # changed and this module is now the stale one.
+    offenders = [d for d in all_dirs if classify_project_dir(d) == "unknown"]
+    check(f"all {len(all_dirs)} real dirs are project keys or known "
+          f"<key>.<hex> siblings (else upstream changed the rule)",
+          offenders[:3], [])
 
     # Round-trip: home's own key must be a directory-name shape we'd produce,
     # and the deepest real dir we can invert must resolve back to itself.
@@ -128,7 +164,8 @@ else:
           len(matches) > 0, True)
 
     print(f"  positive control: {len(real_dirs)} real dirs, "
-          f"{len(matches)} reachable from the resolver")
+          f"{len(matches)} reachable from the resolver, "
+          f"{len(siblings)} <key>.<hex> sibling dirs set aside")
 
 
 # ── 3. CLASS-LEVEL GUARD — nobody hand-rolls this key again ───────────────────
