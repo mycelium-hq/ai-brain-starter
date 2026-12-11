@@ -975,15 +975,15 @@ def drive_mirror_root_paths(db_path: str | Path | None = None) -> list[str]:
     SINGLE source of that signal, shared by detect_cloud_sync (the install guard
     + the SessionStart footprint signal) and the check-sync-folder-machinery
     audit (MYC-1130) so they can never drift. Read FAIL-OPEN: a missing / locked
-    / malformed DB returns [] and never raises. `immutable=1` so a LIVE Drive
-    holding a write lock still reads (a plain `mode=ro` can return empty).
+    / malformed DB returns [] and never raises. Read-only mode includes committed
+    WAL updates from a running Drive client; immutable mode ignores its WAL.
     """
     db = Path(db_path) if db_path is not None else DRIVEFS_ROOTS_DB
     if not db.exists():
         return []
     roots: list[str] = []
     try:
-        con = sqlite3.connect(db.as_uri() + "?immutable=1", uri=True, timeout=2.0)
+        con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2.0)
         try:
             cur = con.execute(
                 "SELECT last_seen_absolute_path, root_path FROM roots "
