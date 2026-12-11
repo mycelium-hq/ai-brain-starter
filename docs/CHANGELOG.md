@@ -9,6 +9,12 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-11: Cache repairs keep plain-folder notes without Git
+
+The cloud-sync recommendation now follows the folder’s actual contract. A folder without Git gets a cache-only repair that verifies a local backup, moves only explicitly tagged rebuildable caches, and keeps human records in place. Unknown provider state refuses the move. Existing Git-vault relocation keeps its behavior.
+
+---
+
 ## 2026-12-11: Retired exports no longer look like broken connectors
 
 The local connector check can now distinguish an active exporter from one you retired or moved to another service. Declare its exact source and scope in [the monitoring config](CONNECTOR_MONITORING.md). The report marks those old local streams as skipped, and keeps checking every active local stream. It does not claim the other service is healthy. Invalid configuration is reported visibly instead of silently losing the check.

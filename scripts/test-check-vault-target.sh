@@ -182,11 +182,26 @@ echo "--- F. the repair path actually repairs ---"
 # sidecar. Strictly worse than the pointer file they started with.
 FRESH="$TMP/freshvault"
 mkdir -p "$FRESH"; printf 'note\n' > "$FRESH/note.md"   # vault evidence, no .git
-run_sandboxed "$FAKEHOME" bash "$SIDECAR_SH" "$FRESH" --sidecar "$TMP/side_f" >/dev/null 2>&1
+# Construct the historical state directly: current repairs must never create it.
+run_sandboxed "$FAKEHOME" python3 - "$FRESH" "$TMP/side_f" <<'PYEOF'
+import hashlib, json, os, subprocess, sys
+from pathlib import Path
+vault, side = (Path(p).resolve() for p in sys.argv[1:])
+slug = "freshvault-" + hashlib.sha1(os.fsencode(vault)).hexdigest()[:8]
+gitdir = side / "git" / slug
+gitdir.parent.mkdir(parents=True)
+subprocess.run(["git", "-C", str(vault), "init", "--separate-git-dir", str(gitdir), "-q"], check=True)
+manifest = side / "manifests" / (slug + ".json")
+manifest.parent.mkdir(parents=True)
+manifest.write_text(json.dumps({
+    "schema": "machinery-sidecar/1", "vault": str(vault), "sidecar": str(side), "slug": slug,
+    "moves": [{"type": "git", "vault_rel": ".git", "target": str(gitdir), "mode": "fresh-init"}],
+}), encoding="utf-8")
+PYEOF
 if [ -f "$FRESH/.git" ] && [ ! -d "$FRESH/.git" ]; then
-  pass "F1 fresh-init produced a .git pointer"
+  pass "F1 historical fresh-init fixture has a .git pointer"
 else
-  fail "F1 fresh-init did not produce a .git pointer — fixture is wrong, F2/F3 prove nothing"
+  fail "F1 historical fresh-init fixture has no .git pointer — fixture is wrong, F2/F3 prove nothing"
 fi
 if grep -q '"mode": "fresh-init"' "$TMP"/side_f/manifests/*.json 2>/dev/null; then
   pass "F2 the record says fresh-init"

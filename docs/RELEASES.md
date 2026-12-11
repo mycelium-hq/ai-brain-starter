@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-11: Repair synced caches without adding Git
+
+Plain-folder notes stay without Git when you repair cloud-synced caches. Only explicitly marked caches move, after a verified backup. Sessions, snapshots, logs, and other untagged records stay where they are.
+
+---
+
 ## 2026-12-11: Tell the local monitor when an exporter is retired
 
 If you stop an exporter or move it to another service, its old files no longer need to trigger a broken-connector warning. [Declare its lifecycle or owner](CONNECTOR_MONITORING.md) in the existing cadence config. Active local sources keep their checks; skipped sources are never reported as fresh.

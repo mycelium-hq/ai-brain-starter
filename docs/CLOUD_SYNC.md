@@ -126,6 +126,31 @@ itself — the repoint is yours.
 
 ### Shape B — vault synced, machinery in a local sidecar (notes on every device)
 
+**Plain-folder vaults stay without Git.** The helper automatically uses cache-only
+mode when `.git` is absent. SessionStart recommends it explicitly:
+
+```bash
+bash scripts/relocate-machinery-sidecar.sh "/path/to/notes" --cache-only --dry-run
+bash scripts/relocate-machinery-sidecar.sh "/path/to/notes" --cache-only
+bash scripts/relocate-machinery-sidecar.sh "/path/to/notes" --cache-only --rollback
+```
+
+PowerShell uses `-CacheOnly`, `-DryRun`, and `-Rollback`. Both CLIs use the same
+Python implementation. It runs zero Git commands and moves only directories
+carrying the standard `CACHEDIR.TAG` signature, regardless of their names. Human
+sessions, snapshots, logs, and untagged paths stay in place. No eligible tagged
+caches means no changes, not a claim that every untagged machinery type is absent.
+
+Stop the cache-producing tool first. Each cache gets a verified local backup
+before an atomic move and link. Discovery and reads are bounded; incomplete
+scans, unreadable provider settings, redirected destinations, links inside a
+cache, protected paths, and cross-filesystem moves are refused. The rollback
+record is written before moving; backups remain after rollback. Provider-owned
+storage and its permissions/flags are outside this remedy. Creating the return
+link requires symlink support; if unavailable, the original directory is restored.
+
+The Git-vault behavior below applies only when `.git` already exists.
+
 This is the mode that lets you **keep your notes in iCloud and edit them on your
 iPhone**, two-way, without the storm. It relocates every churning machinery dir
 OUT of the synced tree into a local sidecar and leaves only tiny static pointers
