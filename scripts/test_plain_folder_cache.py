@@ -206,6 +206,96 @@ class PlainFolderCache(unittest.TestCase):
         self.assertFalse(self.sidecar.exists())
         self.assert_records()
 
+    def test_stalled_metadata_refuses_before_mutation(self):
+        code = r"""
+import importlib.util, pathlib, sys, time
+spec = importlib.util.spec_from_file_location("cache_remedy", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.SCAN_SECONDS = 0.2
+vault = pathlib.Path(sys.argv[2])
+if sys.argv[4] == "scandir":
+    original = mod.os.scandir
+    def stalled(path):
+        if pathlib.Path(path) == vault:
+            pathlib.Path(sys.argv[5]).write_bytes(b"entered")
+            time.sleep(60)
+        return original(path)
+    mod.os.scandir = stalled
+else:
+    original = mod.os.lstat
+    def stalled(path, *args, **kwargs):
+        if pathlib.Path(path).name == "index.bin":
+            pathlib.Path(sys.argv[5]).write_bytes(b"entered")
+            time.sleep(60)
+        return original(path, *args, **kwargs)
+    mod.os.lstat = stalled
+raise SystemExit(mod.main([str(vault), "--sidecar", sys.argv[3]]))
+"""
+        for kind in ("scandir", "lstat"):
+            with self.subTest(kind=kind):
+                try:
+                    result = subprocess.run(
+                        [sys.executable, "-B", "-c", code,
+                         str(ROOT / "scripts/relocate-tagged-caches.py"),
+                         str(self.vault), str(self.sidecar), kind, str(self.base / kind)],
+                        env=self.env, capture_output=True, text=True,
+                        encoding="utf-8", timeout=2,
+                    )
+                except subprocess.TimeoutExpired:
+                    self.fail(f"stalled {kind} blocked cache remediation")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual((self.base / kind).read_bytes(), b"entered")
+                self.assertFalse(self.sidecar.exists())
+                self.assert_records()
+
+    def test_timed_out_read_only_plan_cannot_mutate_later(self):
+        code = r"""
+import importlib.util, pathlib, sys, time
+spec = importlib.util.spec_from_file_location("cache_remedy", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.SCAN_SECONDS = 0.2
+original = mod.candidates
+def delayed(vault):
+    pathlib.Path(sys.argv[4]).write_bytes(b"entered")
+    time.sleep(0.4)
+    return original(vault)
+mod.candidates = delayed
+rc = mod.main([sys.argv[2], "--sidecar", sys.argv[3]])
+time.sleep(0.8)
+raise SystemExit(rc)
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", code,
+             str(ROOT / "scripts/relocate-tagged-caches.py"), str(self.vault),
+             str(self.sidecar), str(self.base / "entered")],
+            env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=3,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.base / "entered").read_bytes(), b"entered")
+        self.assertFalse(self.sidecar.exists())
+        self.assert_records()
+
+    def test_complete_cache_plan_has_one_total_byte_budget(self):
+        shutil.copytree(self.cache, self.vault / "second-tagged-cache")
+        code = r"""
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("cache_remedy", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.MAX_TOTAL_BYTES = 128
+raise SystemExit(mod.main([sys.argv[2], "--sidecar", sys.argv[3]]))
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", code,
+             str(ROOT / "scripts/relocate-tagged-caches.py"), str(self.vault), str(self.sidecar)],
+            env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=3,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.sidecar.exists())
+        self.assert_records()
+
     def test_live_mirror_root_rejects_destination(self):
         writer = sqlite3.connect(self.db)
         self.addCleanup(writer.close)

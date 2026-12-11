@@ -38,6 +38,25 @@ MAX_TOTAL_BYTES = 128 * 1024 * 1024
 SCAN_SECONDS = 15.0
 
 
+def readonly_call(action):
+    """Only read-only work belongs here: a timed-out daemon may finish later."""
+    result = queue.Queue()
+    def run():
+        try:
+            result.put((True, action()))
+        except Exception as exc:
+            result.put((False, exc))
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(SCAN_SECONDS)
+    if worker.is_alive():
+        raise ValueError("metadata planning incomplete: time budget reached; no clean verdict")
+    ok, value = result.get_nowait()
+    if not ok:
+        raise value
+    return value
+
+
 def within(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
@@ -154,7 +173,7 @@ def write_backup(destination: Path, tree: dict) -> None:
     for rel, (mode, data) in sorted(tree.items(), key=lambda item: len(Path(item[0]).parts), reverse=True):
         if data is None:
             (destination / rel).chmod(mode)
-    if snapshot(destination) != tree:
+    if readonly_call(lambda: snapshot(destination)) != tree:
         raise ValueError("cache backup verification failed; original left in place")
 
 
@@ -181,13 +200,14 @@ def safe_output(path: Path, sidecar: Path) -> None:
     local_destination(path)
 
 
-def rollback(vault: Path, sidecar: Path, record_path: Path, dry_run: bool) -> None:
+def rollback_plan(vault: Path, sidecar: Path, record_path: Path) -> list:
     content = safe_read_text(record_path, timeout=2.0, max_bytes=1_000_000)
     if not content.ok:
         raise ValueError("no readable cache-only relocation record")
     record = json.loads(content.text)
     if record.get("schema") != "cache-sidecar/1" or record.get("vault") != str(vault):
         raise ValueError("cache-only record does not belong to this vault")
+    actions = []
     for row in reversed(record["moves"]):
         source = vault / row["relative"]
         target = Path(row["target"])
@@ -196,24 +216,72 @@ def rollback(vault: Path, sidecar: Path, record_path: Path, dry_run: bool) -> No
         safe_output(target, sidecar)
         if source.parent.resolve() != source.parent:
             raise ValueError("cache source parent was redirected")
-        if source.is_symlink():
+        linked = source.is_symlink()
+        if linked:
             if source.resolve() != target:
                 raise ValueError("cache link no longer points to its recorded target")
             if not target.is_dir():
                 raise ValueError("recorded cache target is missing; link and record retained")
-            if not dry_run:
-                source.unlink()
         elif source.exists():
             if target.exists():
                 raise ValueError("both cache source and target exist; refusing overwrite")
-            continue  # journaled before move, or already restored
-        if not source.exists() and not target.exists():
+            continue
+        elif not target.is_dir():
             raise ValueError("cache source and target are missing; relocation record retained")
-        if target.exists() and not dry_run:
-            target.rename(source)
-    if not dry_run:
-        record_path.unlink()
-    print("Cache-only rollback complete; verified backups retained.")
+        actions.append((source, target, linked))
+    return actions
+
+
+def prepare(args):
+    """Read-only whole-plan preflight, including metadata calls that may stall."""
+    vault, sidecar = args.vault.resolve(), args.sidecar.expanduser().resolve()
+    if within(sidecar, vault) or within(vault, sidecar):
+        raise ValueError("vault and sidecar must be separate trees")
+    if within(vault, DRIVEFS_ROOTS_DB.parent.resolve()):
+        raise ValueError("provider-managed storage is outside cache-only remediation")
+    if os.path.lexists(vault / ".git"):
+        raise ValueError("cache-only mode requires a plain folder without .git")
+    guard = subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).with_name("check-vault-target.py")),
+         "--porcelain", "--for-init", str(vault)],
+        capture_output=True, text=True, encoding="utf-8", timeout=10,
+    )
+    if guard.returncode:
+        raise ValueError(f"vault target refused: {guard.stdout.strip()}")
+    local_destination(sidecar)
+    slug = hashlib.sha256(os.fsencode(vault)).hexdigest()[:16]
+    state = sidecar / "cache-only" / slug
+    record_path = state / "relocation.json"
+    safe_output(state, sidecar)
+    if args.rollback:
+        return record_path, {}, [], rollback_plan(vault, sidecar, record_path)
+    record = {"schema": "cache-sidecar/1", "vault": str(vault), "moves": []}
+    if record_path.exists():
+        content = safe_read_text(record_path, timeout=2.0, max_bytes=1_000_000)
+        if not content.ok:
+            raise ValueError("existing relocation record unreadable")
+        record = json.loads(content.text)
+        if record.get("schema") != "cache-sidecar/1" or record.get("vault") != str(vault):
+            raise ValueError("existing cache relocation record does not match")
+    plan = []
+    total_bytes = 0
+    for source in candidates(vault):
+        writable_source(source, vault)
+        if source.resolve() != source:
+            raise ValueError("cache source was redirected")
+        tree = snapshot(source)
+        total_bytes += sum(len(data) for _, data in tree.values() if data is not None)
+        if total_bytes > MAX_TOTAL_BYTES:
+            raise ValueError("complete cache plan exceeds the bounded byte budget")
+        key = hashlib.sha256(os.fsencode(source.relative_to(vault))).hexdigest()[:16]
+        target, backup = state / "caches" / key, state / "backups" / key
+        safe_output(target, sidecar)
+        safe_output(backup, sidecar)
+        if target.exists() or backup.exists():
+            raise ValueError(f"prior cache target/backup exists; inspect or roll back first: {source}")
+        row = {"relative": str(source.relative_to(vault)), "target": str(target), "backup": str(backup)}
+        plan.append((source, target, backup, tree, row))
+    return record_path, record, plan, []
 
 
 def main(argv: list[str]) -> int:
@@ -224,64 +292,32 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--rollback", action="store_true")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
-    vault, sidecar = args.vault.resolve(), args.sidecar.expanduser().resolve()
     try:
-        if within(sidecar, vault) or within(vault, sidecar):
-            raise ValueError("vault and sidecar must be separate trees")
-        # Never reach into the provider's own databases, buffers, or temp storage.
-        if within(vault, DRIVEFS_ROOTS_DB.parent.resolve()):
-            raise ValueError("provider-managed storage is outside cache-only remediation")
-        if os.path.lexists(vault / ".git"):
-            raise ValueError("cache-only mode requires a plain folder without .git")
-        guard = subprocess.run(
-            [sys.executable, "-B", str(Path(__file__).with_name("check-vault-target.py")),
-             "--porcelain", "--for-init", str(vault)],
-            capture_output=True, text=True, encoding="utf-8", timeout=10,
-        )
-        if guard.returncode:
-            raise ValueError(f"vault target refused: {guard.stdout.strip()}")
-        local_destination(sidecar)
-        slug = hashlib.sha256(os.fsencode(vault)).hexdigest()[:16]
-        state = sidecar / "cache-only" / slug
-        record_path = state / "relocation.json"
-        safe_output(state, sidecar)
+        record_path, record, plan, undo = readonly_call(lambda: prepare(args))
         if args.rollback:
-            rollback(vault, sidecar, record_path, args.dry_run)
+            if not args.dry_run:
+                for source, target, linked in undo:
+                    if linked:
+                        source.unlink()
+                    target.rename(source)
+                record_path.unlink()
+            print("Cache-only rollback complete; verified backups retained.")
             return 0
-        selected = candidates(vault)
-        if not selected:
+        if not plan:
             print("No eligible CACHEDIR.TAG-marked caches found; no changes made. Untagged paths were not classified.")
             return 0
-        record = {"schema": "cache-sidecar/1", "vault": str(vault), "moves": []}
-        if record_path.exists():
-            content = safe_read_text(record_path, timeout=2.0, max_bytes=1_000_000)
-            if not content.ok:
-                raise ValueError("existing relocation record unreadable")
-            record = json.loads(content.text)
-            if record.get("schema") != "cache-sidecar/1" or record.get("vault") != str(vault):
-                raise ValueError("existing cache relocation record does not match")
-        for source in selected:
-            writable_source(source, vault)
-            if source.resolve() != source:
-                raise ValueError("cache source was redirected")
-            tree = snapshot(source)
-            key = hashlib.sha256(os.fsencode(source.relative_to(vault))).hexdigest()[:16]
-            target, backup = state / "caches" / key, state / "backups" / key
-            safe_output(target, sidecar)
-            safe_output(backup, sidecar)
-            if target.exists() or backup.exists():
-                raise ValueError(f"prior cache target/backup exists; inspect or roll back first: {source}")
+        for source, target, backup, tree, row in plan:
             if args.dry_run:
                 print(f"DRY cache-only: verified backup, then {source} -> {target}")
                 continue
+            # No worker that may outlive its deadline performs a mutation.
             write_backup(backup, tree)
-            if snapshot(source) != tree:
+            if readonly_call(lambda: snapshot(source)) != tree:
                 raise ValueError("cache changed during backup; stop its writer and retry")
             target.parent.mkdir(parents=True, exist_ok=True)
-            row = {"relative": str(source.relative_to(vault)), "target": str(target), "backup": str(backup)}
             record["moves"].append(row)
-            save_record(record_path, record)  # durable map BEFORE the move
-            source.rename(target)  # atomic, same-filesystem only; never a blind recursive copy
+            save_record(record_path, record)
+            source.rename(target)
             try:
                 source.symlink_to(target, target_is_directory=True)
             except OSError:
@@ -289,7 +325,7 @@ def main(argv: list[str]) -> int:
                 raise
             if not args.quiet:
                 print(f"Cache relocated with verified backup: {source} -> {target}")
-        print(f"Cache-only {'dry run' if args.dry_run else 'relocation'} complete: {len(selected)} tagged cache(s). Human records stay in place; no Git commands run.")
+        print(f"Cache-only {'dry run' if args.dry_run else 'relocation'} complete: {len(plan)} tagged cache(s). Human records stay in place; no Git commands run.")
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(f"ERROR cache-only remediation refused: {exc}", file=sys.stderr)
