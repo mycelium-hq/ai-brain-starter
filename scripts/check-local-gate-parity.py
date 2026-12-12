@@ -53,7 +53,7 @@ def workflow_invocations(paths) -> set[str]:
     while being named for the whole local gate — a check whose SCOPE is narrower
     than its NAME reports clean over the gap and is worse than no check, because
     the name is what the next person reads instead of the body. It missed
-    check-template-purity.py, a required check living in its own workflow that
+    a required check that lived in its own workflow, one
     the local gate did not run. Same class as the gap this file exists to close,
     one layer up.
     """
@@ -118,7 +118,7 @@ def _self_test() -> int:
     if _mentions(lint_comment):
         problems.append("counted a YAML comment as an invocation")
     # A second workflow's checks must be picked up too: scanning only lint.yml
-    # is the blind spot that let check-template-purity.py go unrun locally.
+    # is the blind spot that once let a check in its own workflow go unrun locally.
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         a = Path(td) / "lint.yml"; a.write_text(inline, encoding="utf-8")
