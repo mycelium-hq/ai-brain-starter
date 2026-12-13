@@ -115,7 +115,15 @@ def case_relocate_roundtrip():
         new = os.path.join(t, "NewVault")
         os.makedirs(os.path.join(old, "sub"))
         Path(old, "sub", "a.md").write_text("x")
-        r = _run(["bash", str(VAULT_SH), old, new, "--force", "--config-dir", cfg])
+        # The move checks a backup even under --force (tickets#8371): give it a verified one.
+        dest = os.path.join(t, "backups")
+        os.makedirs(dest)
+        Path(dest, "vault-backup-now.tar.gz").write_text("")
+        conf = os.path.join(t, "backup-conf.json")
+        Path(conf).write_text(json.dumps(
+            {"vaults": {os.path.realpath(old): {"dest": dest, "archive_stem": "vault-backup"}}}))
+        env = dict(os.environ, VAULT_BACKUP_CONF=conf, VAULT_BACKUP_SKIP_TIMEMACHINE="1")
+        r = _run(["bash", str(VAULT_SH), old, new, "--force", "--config-dir", cfg], env=env)
         manifest = os.path.join(cfg, "relocations.json")
         if r.returncode != 0 or not os.path.isfile(manifest):
             bad("relocate-vault writes manifest", f"rc={r.returncode} {r.stdout} {r.stderr}")

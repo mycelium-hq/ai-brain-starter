@@ -55,8 +55,12 @@ bash scripts/relocate-vault.sh --ensure-backup ~/Desktop/MyVault ~/MyVault --dry
 # can't be verified it refuses and leaves the vault untouched.
 bash scripts/relocate-vault.sh --ensure-backup ~/Desktop/MyVault ~/MyVault
 # already have a verified backup? the plain form moves once it confirms one exists
-# (it still REFUSES a backup-less vault unless you pass --force):
+# (it REFUSES a vault with no backup; --force never skips that check):
 bash scripts/relocate-vault.sh ~/Desktop/MyVault ~/MyVault
+# changed your mind? put the vault back where it was. It needs a verified backup too,
+# and it works only while the old path is still the link the move left, so nothing
+# there can be overwritten:
+bash scripts/relocate-vault.sh --rollback ~/Desktop/MyVault
 ```
 
 `--ensure-backup` writes the archive to `<parent-of-your-vault>/ai-brain-backups` by

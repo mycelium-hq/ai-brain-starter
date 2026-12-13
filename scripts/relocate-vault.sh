@@ -33,13 +33,19 @@
 #   relocate-vault.sh --drop-symlink <old-path> [<new-path>]
 #     (retire the old-path symlink, but ONLY when the sweep finds zero executed
 #      references; otherwise it refuses and lists what still points at the old path)
+#   relocate-vault.sh --rollback <old-path>
+#     (undo a move: put the vault back at <old-path>, ONLY when <old-path> is still
+#      the link the move left, so nothing can be overwritten. Same backup check as
+#      the move; Claude Code history comes back; the record of the move is removed)
 #
 # Options:
 #   --dry-run            print intended actions, change nothing
 #   --no-symlink         do NOT leave a symlink at the old path (default leaves one)
-#   --force              skip the soft gates (Obsidian-running, active-session,
-#                        backup-first). target-exists and source-already-a-symlink
-#                        stay FATAL.
+#   --force              skip the Obsidian-running and active-session checks, and
+#                        move a source with credential material at its top level.
+#                        It NEVER skips the backup check (tickets#8371): with no
+#                        backup that survives the move, add --ensure-backup.
+#                        target-exists and source-already-a-symlink stay FATAL.
 #   --ensure-backup      if there is no surviving off-machine backup, STAND ONE UP
 #                        (vault-backup.sh setup + verify) BEFORE moving, then proceed
 #                        — so a non-technical user reaches a backed-up, relocated
@@ -61,7 +67,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OLD="" ; NEW="" ; DRYRUN=0 ; FORCE=0 ; NOSYMLINK=0 ; MIGRATE_ONLY=0 ; SWEEP=0 ; DROP=0
+OLD="" ; NEW="" ; DRYRUN=0 ; FORCE=0 ; NOSYMLINK=0 ; MIGRATE_ONLY=0 ; SWEEP=0 ; DROP=0 ; ROLLBACK=0
 ENSURE_BACKUP=0 ; BACKUP_DEST="" ; BACKUP_SCHEDULE="daily"
 SWEEP_EXTRA=()
 CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -78,6 +84,7 @@ while [ $# -gt 0 ]; do
     --migrate-claude-state) MIGRATE_ONLY=1; shift;;
     --sweep) SWEEP=1; shift;;
     --drop-symlink) DROP=1; shift;;
+    --rollback) ROLLBACK=1; shift;;
     --) shift; SWEEP_EXTRA=("$@"); break;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '/^set -euo/d; s/^# \{0,1\}//'; exit 0;;
     -*) echo "unknown option: $1" >&2; exit 2;;
@@ -158,6 +165,29 @@ projkey() { python3 -c 'import os,re,sys
 p = os.path.abspath(os.path.expanduser(sys.argv[1]))
 resolved = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
 print(re.sub(r"[^a-zA-Z0-9]", "-", resolved))' "$1"; }
+# linkpath: the same path without the key transform — ancestry resolved, leaf kept
+# literal — so a rollback names the old path the way the move recorded it, even now
+# that the leaf is the link the move left.
+linkpath() { python3 -c 'import os,sys
+p = os.path.abspath(os.path.expanduser(sys.argv[1]))
+print(os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p)))' "$1"; }
+
+# The two checks that a vault is not in use: Obsidian open on it, or a Claude
+# session writing under it. --force skips them (and only them) for a move or a
+# rollback; the backup check is never skipped.
+live_use_gates() {  # $1 = where the vault is now
+  local obs_rc=0 wt_rc=0
+  obsidian_running || obs_rc=$?
+  case "$obs_rc" in
+    0) die "Obsidian is running — quit it first (moving an open vault is unsafe), or pass --force" ;;
+    2) die "cannot tell whether Obsidian is running (the process-list probe could not run — \`pgrep\` missing or failing). A probe that errors and an idle machine look identical, so this refuses rather than guess. Quit Obsidian and pass --force, or install pgrep." ;;
+  esac
+  worktree_activity "$1/.claude/worktrees" || wt_rc=$?
+  case "$wt_rc" in
+    0) die "an active Claude session is writing under .claude/worktrees (touched <10 min) — close it, or pass --force" ;;
+    2) die "cannot tell whether a Claude session is writing under .claude/worktrees (the scan could not complete). This refuses rather than guess — close any live sessions and pass --force." ;;
+  esac
+}
 
 # ---- migrate Claude Code path-keyed state (sessions + agent memory) -----------
 # Copies <config>/projects/<oldkey>* -> <newkey>* (prefix swap preserves every
@@ -277,6 +307,53 @@ PY
   fi
 }
 
+# Where the recorded move from $1 put the vault, printed; exit 1 when no move from
+# $1 is recorded. Paths compare with the ancestry resolved and the leaf literal, so
+# a move recorded as given or as its physical path is found either way.
+recorded_move() {  # $1=old path
+  python3 - "$CONFIG_DIR/relocations.json" "$1" <<'PY'
+import json, os, sys
+def link(p):
+    p = os.path.abspath(os.path.expanduser(p))
+    return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    sys.exit(1)
+old = link(sys.argv[2])
+for e in data if isinstance(data, list) else []:
+    if isinstance(e, dict) and isinstance(e.get("old"), str) and isinstance(e.get("new"), str) and link(e["old"]) == old:
+        print(e["new"])
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# Remove the record of the move from $1, once the vault is back: the watchdog
+# would otherwise flag every reference to the old path as drift.
+forget_relocation() {  # $1=old path
+  local manifest="$CONFIG_DIR/relocations.json"
+  if python3 - "$manifest" "$1" <<'PY'
+import json, os, sys, tempfile
+manifest = sys.argv[1]
+def link(p):
+    p = os.path.abspath(os.path.expanduser(p))
+    return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+data = json.load(open(manifest))
+old = link(sys.argv[2])
+data = [e for e in data if not (isinstance(e, dict) and isinstance(e.get("old"), str) and link(e["old"]) == old)]
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(manifest) or ".", prefix=".relocations.")
+with os.fdopen(fd, "w") as f:
+    json.dump(data, f, indent=2)
+os.replace(tmp, manifest)
+PY
+  then
+    say "  · removed the move from $manifest"
+  else
+    warn "could not remove the move from $manifest — the watchdog may report the old path as drift until it is removed"
+  fi
+}
+
 # ---- stand up a verified off-machine backup, THEN let the move proceed (MYC-2404) ---
 # The MYC-2382 gate REFUSES a backup-less move but only PRINTS the fix — a non-
 # technical user on a melting cloud-sync setup doesn't know --force and won't run
@@ -292,7 +369,7 @@ ensure_backup_standup() {  # uses $OLD_ABS $BACKUP_DEST $BACKUP_SCHEDULE $DRYRUN
   backup_cmd="${VAULT_BACKUP_CMD:-$SCRIPT_DIR/vault-backup.sh}"
   dest="${BACKUP_DEST:-$(dirname "$OLD_ABS")/ai-brain-backups}"
   if [ ! -f "$backup_cmd" ]; then
-    die "--ensure-backup cannot stand up a backup — the vault-backup tool is missing ($backup_cmd). Restore it, or re-run with --force to move without a backup."
+    die "--ensure-backup cannot stand up a backup — the vault-backup tool is missing ($backup_cmd). Re-run the installer to restore it, then re-run this move."
   fi
   if [ "$DRYRUN" = 1 ]; then
     say "DRY  would: stand up + verify an off-machine backup BEFORE the move —"
@@ -304,11 +381,11 @@ ensure_backup_standup() {  # uses $OLD_ABS $BACKUP_DEST $BACKUP_SCHEDULE $DRYRUN
   say "  · backup destination: $dest"
   if ! bash "$backup_cmd" setup --vault "$OLD_ABS" --dest "$dest" --schedule "$BACKUP_SCHEDULE"; then
     die "backup stand-up FAILED at 'setup' — NOT moving the vault (fail-closed; your vault is untouched).
-  Check the backup destination (disk reachable? space? permissions?), then re-run; or re-run with --force to move without a backup." 1
+  Check the backup destination (disk reachable? space? permissions?), then re-run." 1
   fi
   if ! bash "$backup_cmd" verify --vault "$OLD_ABS"; then
     die "backup stand-up FAILED at 'verify' — the snapshot did not restore, so it is not a trustworthy backup. NOT moving the vault (fail-closed; your vault is untouched).
-  Re-run once the backup verifies, or re-run with --force to move without a verified backup." 1
+  Re-run once the backup verifies." 1
   fi
   # The auto stand-up produces an UNENCRYPTED archive (setup ran without --encrypt,
   # which needs an interactive passphrase and would break the one-step flow). Say so
@@ -386,6 +463,68 @@ if [ "$DROP" = 1 ]; then
 fi
 
 # =============================================================================
+# rollback mode: put a moved vault back at its old path (tickets#8371)
+# =============================================================================
+# A repair of a member's folder checks a backup first and can be rolled back. This
+# reverses a move this script recorded in relocations.json, and only when the old
+# path is still the link that move left: then the only thing at the old path is our
+# link, and nothing can be overwritten. It runs the same checks as the move: the
+# in-use checks (skipped by --force) and the backup check (never skipped).
+if [ "$ROLLBACK" = 1 ]; then
+  if [ -z "$OLD" ] || [ -n "$NEW" ]; then
+    echo "usage: $(basename "$0") --rollback <old-vault-path> [--dry-run] [--force]" >&2
+    exit 2
+  fi
+  OLD_ABS="$(linkpath "$OLD")"
+  NEW_ABS="$(recorded_move "$OLD_ABS")" \
+    || die "no move from '$OLD_ABS' is recorded in $CONFIG_DIR/relocations.json, so there is nothing to roll back. This undoes only a move this script made. Nothing was changed."
+  if [ ! -L "$OLD_ABS" ] || [ "$(readlink "$OLD_ABS")" != "$NEW_ABS" ]; then
+    die "'$OLD_ABS' is no longer the link the move left (pointing at '$NEW_ABS'), so putting the vault back could overwrite something. Nothing was changed."
+  fi
+  if [ -L "$NEW_ABS" ] || [ ! -d "$NEW_ABS" ]; then
+    die "the vault is no longer a folder at '$NEW_ABS', so there is nothing to put back. Nothing was changed."
+  fi
+  [ "$FORCE" = 1 ] || live_use_gates "$NEW_ABS"
+  backup_guard="$SCRIPT_DIR/check-vault-backup.py"
+  [ -f "$backup_guard" ] || die "cannot verify a backup — the guard is missing ($backup_guard). Re-run the installer to restore it, then re-run the rollback."
+  # Asked about the old path, the check finds a backup recorded under either path.
+  set +e
+  BACKUP_TOKEN="$(python3 "$backup_guard" --porcelain --ignore-cloud "$OLD_ABS" 2>/dev/null)"
+  brc=$?
+  set -e
+  if [ "$brc" != 0 ]; then
+    die "no verified off-machine backup of the vault at '$NEW_ABS' (${BACKUP_TOKEN:-backup check failed}). Putting it back moves it again, so it needs one first:
+    bash \"$SCRIPT_DIR/vault-backup.sh\" setup --vault \"$NEW_ABS\" && bash \"$SCRIPT_DIR/vault-backup.sh\" verify --vault \"$NEW_ABS\"
+  Then re-run the rollback. --force does not skip this check. Nothing was changed."
+  fi
+  say "relocate-vault: verified off-machine backup present (${BACKUP_TOKEN}) — putting the vault back."
+  if [ "$DRYRUN" = 1 ]; then
+    say "DRY  would: rm '$OLD_ABS' (the link the move left)"
+    say "DRY  would: mv '$NEW_ABS' -> '$OLD_ABS'"
+    migrate_claude_state "$NEW_ABS" "$OLD_ABS"
+    say "DRY  would: remove the move from $CONFIG_DIR/relocations.json"
+    say "DRY-RUN complete — no changes made."
+    exit 0
+  fi
+  rm "$OLD_ABS"
+  if ! mv "$NEW_ABS" "$OLD_ABS"; then
+    if [ ! -e "$OLD_ABS" ] && [ ! -L "$OLD_ABS" ]; then ln -s "$NEW_ABS" "$OLD_ABS" || true; fi
+    die "could not move the vault back from '$NEW_ABS' to '$OLD_ABS'. Check both paths before running anything else." 4
+  fi
+  if [ -L "$OLD_ABS" ] || [ ! -d "$OLD_ABS" ] || [ -e "$NEW_ABS" ]; then
+    die "POST: the vault is not a folder at '$OLD_ABS' after the move back — check both paths." 4
+  fi
+  say "relocate-vault: putting Claude Code session history back under the old path ..."
+  migrate_claude_state "$NEW_ABS" "$OLD_ABS"
+  forget_relocation "$OLD_ABS"
+  say ""
+  say "relocate-vault: ROLLED BACK. The vault is at '$OLD_ABS' again."
+  say "  - Sessions run since the move were copied back; the copies under the moved path stay as a backup."
+  say "  - Reopen Obsidian and Claude Code in '$OLD_ABS'."
+  exit 0
+fi
+
+# =============================================================================
 # full relocate
 # =============================================================================
 if [ -z "$OLD" ] || [ -z "$NEW" ]; then
@@ -432,81 +571,70 @@ case "$_cvt_out" in
   A check that cannot answer is not a pass. Fix the install, then re-run." ;;
 esac
 
-# Soft gates — skippable with --force.
+# The in-use checks — the only ones --force skips.
+[ "$FORCE" = 1 ] || live_use_gates "$OLD_ABS"
+
 BACKUP_TOKEN=""
-if [ "$FORCE" != 1 ]; then
-  obs_rc=0; obsidian_running || obs_rc=$?
-  case "$obs_rc" in
-    0) die "Obsidian is running — quit it first (moving an open vault is unsafe), or pass --force" ;;
-    2) die "cannot tell whether Obsidian is running (the process-list probe could not run — \`pgrep\` missing or failing). A probe that errors and an idle machine look identical, so this refuses rather than guess. Quit Obsidian and pass --force, or install pgrep." ;;
-  esac
-  wt_rc=0; worktree_activity "$OLD_ABS/.claude/worktrees" || wt_rc=$?
-  case "$wt_rc" in
-    0) die "an active Claude session is writing under .claude/worktrees (touched <10 min) — close it, or pass --force" ;;
-    2) die "cannot tell whether a Claude session is writing under .claude/worktrees (the scan could not complete). This refuses rather than guess — close any live sessions and pass --force." ;;
-  esac
-  # Backup-first ENFORCEMENT (MYC-2382). A vault is often the one irreplaceable
-  # asset; moving it with no off-machine backup is the one move you cannot undo
-  # if the disk dies mid-flight. Route through the SINGLE source of truth
-  # (check-vault-backup.py) and REFUSE on NO_BACKUP. The whole block is skipped
-  # under --force, so --force IS the documented escape hatch — by construction.
-  #
-  # --ignore-cloud (MYC-2401): this move REMOVES the source's cloud-sync copy —
-  # we mv the vault OUT and leave a symlink, so the sync daemon then follows a
-  # few-byte symlink, not the tree. A cloud copy therefore does NOT survive the
-  # move and must NOT satisfy the gate (else we'd green-light the move citing the
-  # very backup the move destroys, leaving the user with nothing). Only backups
-  # that survive — a vault-backup archive, Time Machine, a pushed git remote —
-  # count here.
-  backup_guard="$SCRIPT_DIR/check-vault-backup.py"
-  if [ ! -f "$backup_guard" ]; then
-    die "cannot verify a backup — the guard is missing ($backup_guard). Restore it, or re-run with --force to move without the check."
-  fi
-  set +e
-  BACKUP_TOKEN="$(python3 "$backup_guard" --porcelain --ignore-cloud "$OLD_ABS" 2>/dev/null)"
-  brc=$?
-  set -e
-  if [ "$brc" != 0 ]; then
-    if [ "$ENSURE_BACKUP" = 1 ]; then
-      # No surviving backup, but the caller asked us to STAND ONE UP. Do it, then
-      # RE-CHECK through the same single source of truth — never trust the stand-up's
-      # own exit code alone. A stand-up that "succeeds" but lands no archive must
-      # still refuse the move (fail-closed; no silent no-op). Dry-run only previews.
-      ensure_backup_standup
-      if [ "$DRYRUN" != 1 ]; then
-        set +e
-        BACKUP_TOKEN="$(python3 "$backup_guard" --porcelain --ignore-cloud "$OLD_ABS" 2>/dev/null)"
-        brc=$?
-        set -e
-        if [ "$brc" != 0 ]; then
-          die "backup stand-up reported success but no surviving backup is detectable (${BACKUP_TOKEN:-none}) — NOT moving the vault (fail-closed; your vault is untouched).
-  Check the backup destination, then re-run; or re-run with --force to move without the check." 1
-        fi
+# Backup-first ENFORCEMENT (MYC-2382). A vault is often the one irreplaceable
+# asset; moving it with no off-machine backup is the one move you cannot undo
+# if the disk dies mid-flight. Route through the SINGLE source of truth
+# (check-vault-backup.py) and REFUSE on NO_BACKUP. Nothing skips it, --force
+# included (tickets#8371): a repair checks a backup first. A member with no
+# backup gets one stood up with --ensure-backup.
+#
+# --ignore-cloud (MYC-2401): this move REMOVES the source's cloud-sync copy —
+# we mv the vault OUT and leave a symlink, so the sync daemon then follows a
+# few-byte symlink, not the tree. A cloud copy therefore does NOT survive the
+# move and must NOT satisfy the gate (else we'd green-light the move citing the
+# very backup the move destroys, leaving the user with nothing). Only backups
+# that survive — a vault-backup archive, Time Machine, a pushed git remote —
+# count here.
+backup_guard="$SCRIPT_DIR/check-vault-backup.py"
+if [ ! -f "$backup_guard" ]; then
+  die "cannot verify a backup — the guard is missing ($backup_guard). Re-run the installer to restore it, then re-run this move."
+fi
+set +e
+BACKUP_TOKEN="$(python3 "$backup_guard" --porcelain --ignore-cloud "$OLD_ABS" 2>/dev/null)"
+brc=$?
+set -e
+if [ "$brc" != 0 ]; then
+  if [ "$ENSURE_BACKUP" = 1 ]; then
+    # No surviving backup, but the caller asked us to STAND ONE UP. Do it, then
+    # RE-CHECK through the same single source of truth — never trust the stand-up's
+    # own exit code alone. A stand-up that "succeeds" but lands no archive must
+    # still refuse the move (fail-closed; no silent no-op). Dry-run only previews.
+    ensure_backup_standup
+    if [ "$DRYRUN" != 1 ]; then
+      set +e
+      BACKUP_TOKEN="$(python3 "$backup_guard" --porcelain --ignore-cloud "$OLD_ABS" 2>/dev/null)"
+      brc=$?
+      set -e
+      if [ "$brc" != 0 ]; then
+        die "backup stand-up reported success but no surviving backup is detectable (${BACKUP_TOKEN:-none}) — NOT moving the vault (fail-closed; your vault is untouched).
+  Check the backup destination, then re-run." 1
       fi
-    else
-      die "no verified off-machine backup of '$OLD_ABS' that survives this move (${BACKUP_TOKEN:-backup check failed}).
+    fi
+  else
+    die "no verified off-machine backup of '$OLD_ABS' that survives this move (${BACKUP_TOKEN:-backup check failed}).
   Moving a vault with no backup is the one move you cannot undo if the disk dies mid-flight.
   A cloud-sync copy does NOT count here — this move takes the vault OUT of the sync folder, so that copy goes away too.
   Hands-off fix — stand up a verified backup AND move, in ONE step:
     bash \"$0\" --ensure-backup \"$OLD_ABS\" \"$NEW_ABS\"
   Or stand it up yourself first, then re-run this move:
     bash \"$SCRIPT_DIR/vault-backup.sh\" setup && bash \"$SCRIPT_DIR/vault-backup.sh\" verify
-  Or move anyway, accepting the risk: re-run with --force."
-    fi
+  --force does not skip this check."
   fi
 fi
 
 say ""
-if [ "$FORCE" = 1 ]; then
-  warn "relocate-vault: --force — skipping the backup check. A vault is often your one"
-  warn "  irreplaceable asset; stand up + verify an off-machine backup as soon as the move lands:"
-  warn "    bash \"$SCRIPT_DIR/vault-backup.sh\" setup && bash \"$SCRIPT_DIR/vault-backup.sh\" verify"
-  warn "  (or drop --force and add --ensure-backup to stand one up automatically BEFORE the move.)"
-elif [ "$brc" = 0 ]; then
+if [ "$brc" = 0 ]; then
   say "relocate-vault: verified off-machine backup present (${BACKUP_TOKEN}) — proceeding."
 else
   # Reachable only under --dry-run --ensure-backup: no real backup yet, just previewing.
   say "relocate-vault: (dry-run) a verified backup would be stood up before the move."
+fi
+if [ "$FORCE" = 1 ]; then
+  warn "relocate-vault: --force — skipped the Obsidian and live-session checks; nothing should be writing to the vault."
 fi
 say ""
 
@@ -544,6 +672,7 @@ say ""
 say "relocate-vault: DONE."
 say "  - Vault now lives at:  $NEW_ABS   (outside the sync folder)"
 [ "$NOSYMLINK" = 1 ] || say "  - Old path is a symlink: $OLD_ABS -> $NEW_ABS   (scripts/hooks/CLAUDE.md keep working)"
+[ "$NOSYMLINK" = 1 ] || say "  - To put the vault back where it was:  bash \"$0\" --rollback \"$OLD_ABS\""
 say "  - Reopen Obsidian; if it lost the vault, open $NEW_ABS"
 say "  - Reopen Claude Code in the vault — prior sessions appear in the picker"
 say "    (history was re-homed to the new path key; the old keys are kept as a backup)"
