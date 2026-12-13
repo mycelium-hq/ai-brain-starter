@@ -363,6 +363,15 @@ echo "$mout" | grep -q 'refusing: the sidecar destination is inside OneDrive' \
 [ -d "$VM/.git" ] && pass "K vault untouched by the refusal" || fail "K vault modified despite the refusal"
 mout="$(bash "$HELPER" "$VM" --sidecar "$VM/.sidecar" 2>&1)"; rc=$?
 [ "$rc" = 1 ] && pass "K refuses a sidecar INSIDE the vault (exit 1)" || fail "K sidecar-inside-vault exit=$rc"
+# Drive's settings can't be read, so the destination's sync can't be checked: nothing moves (tickets#8355).
+printf 'not a database' > "$ROOT/damaged-drivefs.db"
+mout="$(WORKTREE_SAFETY_DRIVEFS_DB="$ROOT/damaged-drivefs.db" bash "$HELPER" "$VM" --sidecar "$ROOT/M-unsure" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && pass "K refuses a sidecar whose sync can't be checked (exit 1)" \
+              || fail "K unverifiable destination expected exit 1, got $rc"
+echo "$mout" | grep -q "refusing: can't tell whether the sidecar destination syncs" \
+  && pass "K says why it can't tell" || fail "K did not explain the unverifiable destination"
+[ -d "$VM/.git" ] && [ ! -e "$ROOT/M-unsure" ] && pass "K nothing moved for an unverifiable destination" \
+                  || fail "K moved machinery to a destination whose sync it couldn't check"
 bash "$HELPER" "$VM" --sidecar "$ROOT/M-side" --quiet >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && pass "K neg-control: a local sidecar is accepted (exit 0)" || fail "K neg-control exit=$rc"
 
