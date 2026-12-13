@@ -303,7 +303,8 @@ PY
   then
     say "  · recorded the move in $manifest (scripts/relocate-sweep.py --watch reads this)"
   else
-    warn "could not record the move in $manifest (the watchdog will not see it until recorded)"
+    warn "could not record the move in $manifest (the watchdog will not see it, and --rollback can't undo it, until recorded)"
+    return 1
   fi
 }
 
@@ -414,7 +415,7 @@ if [ "$MIGRATE_ONLY" = 1 ]; then
   say "relocate-vault: migrating Claude Code state only ($OLD_ABS -> $NEW_ABS)"
   migrate_claude_state "$OLD_ABS" "$NEW_ABS"
   SYM=0; if [ -L "$OLD_ABS" ]; then SYM=1; fi
-  record_relocation "$OLD_ABS" "$NEW_ABS" "$SYM"
+  record_relocation "$OLD_ABS" "$NEW_ABS" "$SYM" || true
   exit 0
 fi
 
@@ -457,10 +458,43 @@ if [ "$DROP" = 1 ]; then
     exit 0
   fi
   rm "$OLD"
-  record_relocation "$OLD" "$NEW" 0
+  record_relocation "$OLD" "$NEW" 0 || true
   say "relocate-vault: retired the symlink '$OLD' — sweep returned GO (zero executed references)."
   exit 0
 fi
+
+# HARD gate, above the soft ones: WHAT a run moves. This script `mv`s a folder and
+# leaves a symlink behind. Aimed at $HOME that relocates the user's entire home
+# directory — every dotfile, key and credential — and replaces it with a link. The
+# only validation used to be "exists, is a directory, is not a symlink" (MYC-4028,
+# the sibling defect in relocate-machinery-sidecar.sh). A rollback moves the folder a
+# record names, and a record can name any folder (tickets#8371), so it runs this too.
+# FAIL-CLOSED: a check that cannot answer is not a pass.
+vet_folder_to_move() {  # $1=the folder this run moves  $2=what to call it in a refusal
+  local folder="$1" what="$2" cvt="$SCRIPT_DIR/check-vault-target.py" out rc=0
+  [ -f "$cvt" ] || die "cannot validate the $what path — $cvt is missing. Re-run the installer to restore it."
+  out="$(python3 "$cvt" --porcelain "$folder" 2>/dev/null)" || rc=$?
+  case "$out" in
+    OK_VAULT) : ;;
+    REFUSE_HOME:*)
+      die "$what '$folder' is ${out#REFUSE_HOME:}.
+  This script MOVES that path and leaves a symlink in its place. Doing it here
+  relocates your entire home directory — dotfiles, SSH keys, credentials.
+  Point it at your vault instead, e.g.  ~/Brain  or  ~/vaults/<name>.
+  There is NO --force for this one, by design." ;;
+    REFUSE_CREDENTIALS:*)
+      if [ "$FORCE" = 1 ]; then
+        printf 'relocate-vault: WARN — %s holds credential material (%s) — proceeding under --force\n' \
+          "$what" "${out#REFUSE_CREDENTIALS:}" >&2
+      else
+        die "$what '$folder' holds credential material at its top level (${out#REFUSE_CREDENTIALS:}).
+  That looks like a home directory, not a vault. Pass --force if you are certain."
+      fi ;;
+    *)
+      die "could not validate the $what path (check-vault-target.py exited $rc and said: ${out:-<nothing>}).
+  A check that cannot answer is not a pass. Fix the install, then re-run." ;;
+  esac
+}
 
 # =============================================================================
 # rollback mode: put a moved vault back at its old path (tickets#8371)
@@ -484,6 +518,7 @@ if [ "$ROLLBACK" = 1 ]; then
   if [ -L "$NEW_ABS" ] || [ ! -d "$NEW_ABS" ]; then
     die "the vault is no longer a folder at '$NEW_ABS', so there is nothing to put back. Nothing was changed."
   fi
+  vet_folder_to_move "$NEW_ABS" "the folder to put back"
   [ "$FORCE" = 1 ] || live_use_gates "$NEW_ABS"
   backup_guard="$SCRIPT_DIR/check-vault-backup.py"
   [ -f "$backup_guard" ] || die "cannot verify a backup — the guard is missing ($backup_guard). Re-run the installer to restore it, then re-run the rollback."
@@ -519,7 +554,8 @@ if [ "$ROLLBACK" = 1 ]; then
   forget_relocation "$OLD_ABS"
   say ""
   say "relocate-vault: ROLLED BACK. The vault is at '$OLD_ABS' again."
-  say "  - Sessions run since the move were copied back; the copies under the moved path stay as a backup."
+  say "  - Sessions started since the move were copied back. A session continued after the move comes back as it was"
+  say "    before the move; its newer copy stays under the moved path, with the rest kept as a backup."
   say "  - Reopen Obsidian and Claude Code in '$OLD_ABS'."
   exit 0
 fi
@@ -540,36 +576,8 @@ NEW_ABS="$(abspath "$NEW")"
 [ "$OLD_ABS" != "$NEW_ABS" ] || die "source and target are the same path"
 if [ -e "$NEW_ABS" ]; then die "target '$NEW_ABS' already exists (will not overwrite)"; fi
 
-# HARD gate, above the soft ones: WHAT is being moved. This script `mv`s the
-# source and leaves a symlink behind. Aimed at $HOME that relocates the user's
-# entire home directory — every dotfile, key and credential — and replaces it
-# with a link. The only validation used to be "exists, is a directory, is not a
-# symlink" (MYC-4028, the sibling defect in relocate-machinery-sidecar.sh).
-# FAIL-CLOSED: a check that cannot answer is not a pass.
-_cvt="$SCRIPT_DIR/check-vault-target.py"
-[ -f "$_cvt" ] || die "cannot validate the source path — $_cvt is missing. Re-run the installer to restore it."
-_cvt_rc=0
-_cvt_out="$(python3 "$_cvt" --porcelain "$OLD_ABS" 2>/dev/null)" || _cvt_rc=$?
-case "$_cvt_out" in
-  OK_VAULT) : ;;
-  REFUSE_HOME:*)
-    die "source '$OLD_ABS' is ${_cvt_out#REFUSE_HOME:}.
-  This script MOVES that path and leaves a symlink in its place. Doing it here
-  relocates your entire home directory — dotfiles, SSH keys, credentials.
-  Point it at your vault instead, e.g.  ~/Brain  or  ~/vaults/<name>.
-  There is NO --force for this one, by design." ;;
-  REFUSE_CREDENTIALS:*)
-    if [ "$FORCE" = 1 ]; then
-      printf 'relocate-vault: WARN — source holds credential material (%s) — proceeding under --force\n' \
-        "${_cvt_out#REFUSE_CREDENTIALS:}" >&2
-    else
-      die "source '$OLD_ABS' holds credential material at its top level (${_cvt_out#REFUSE_CREDENTIALS:}).
-  That looks like a home directory, not a vault. Pass --force if you are certain."
-    fi ;;
-  *)
-    die "could not validate the source path (check-vault-target.py exited $_cvt_rc and said: ${_cvt_out:-<nothing>}).
-  A check that cannot answer is not a pass. Fix the install, then re-run." ;;
-esac
+# HARD gate, above the soft ones: WHAT is being moved (vet_folder_to_move, above).
+vet_folder_to_move "$OLD_ABS" "source"
 
 # The in-use checks — the only ones --force skips.
 [ "$FORCE" = 1 ] || live_use_gates "$OLD_ABS"
@@ -666,13 +674,19 @@ say "relocate-vault: migrating Claude Code session history + agent memory ..."
 migrate_claude_state "$OLD_ABS" "$NEW_ABS"
 
 SYM=1; if [ "$NOSYMLINK" = 1 ]; then SYM=0; fi
-record_relocation "$OLD_ABS" "$NEW_ABS" "$SYM"
+RECORDED=1; record_relocation "$OLD_ABS" "$NEW_ABS" "$SYM" || RECORDED=0
 
 say ""
 say "relocate-vault: DONE."
 say "  - Vault now lives at:  $NEW_ABS   (outside the sync folder)"
 [ "$NOSYMLINK" = 1 ] || say "  - Old path is a symlink: $OLD_ABS -> $NEW_ABS   (scripts/hooks/CLAUDE.md keep working)"
-[ "$NOSYMLINK" = 1 ] || say "  - To put the vault back where it was:  bash \"$0\" --rollback \"$OLD_ABS\""
+if [ "$NOSYMLINK" != 1 ]; then
+  if [ "$RECORDED" = 1 ]; then
+    say "  - To put the vault back where it was:  bash \"$0\" --rollback \"$OLD_ABS\""
+  else
+    warn "  - The move wasn't recorded, so --rollback can't undo it. To put it back by hand: rm \"$OLD_ABS\" && mv \"$NEW_ABS\" \"$OLD_ABS\""
+  fi
+fi
 say "  - Reopen Obsidian; if it lost the vault, open $NEW_ABS"
 say "  - Reopen Claude Code in the vault — prior sessions appear in the picker"
 say "    (history was re-homed to the new path key; the old keys are kept as a backup)"

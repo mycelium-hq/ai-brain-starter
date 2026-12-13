@@ -31,7 +31,9 @@
 #   - ROLLBACK (tickets#8371): --rollback puts a moved vault back with every file
 #     byte-identical, brings back sessions run since the move, and drops the move's
 #     record; it refuses (changing nothing) with no backup, when the old path is no
-#     longer the move's link, while Obsidian runs, and when no move is recorded.
+#     longer the move's link, while Obsidian runs, when no move is recorded, and when
+#     the folder it would move is the home folder. A move it can't record offers the
+#     undo by hand instead.
 # Hermetic: a temp HOME-like sandbox + an isolated --config-dir; the real
 # ~/.claude is never touched.
 # Run: bash scripts/test-relocate-vault.sh
@@ -610,6 +612,33 @@ VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" >/dev/null 2>&1 ; rc=$?
 { [ "$rc" = 1 ] && [ -d "$rb_old" ] && [ ! -L "$rb_old" ] && [ "$(tree_sums "$rb_old")" = "$rb_sums" ]; } \
   && pass "rollback: a second rollback has nothing recorded to undo (rc=1), nothing changed" \
   || fail "rollback: a second rollback gave rc=$rc, or changed something"
+
+# 12g a rollback never moves a home folder, --force or not. A record can name any
+# folder: here one --migrate-claude-state wrote for a link to the home folder.
+TMPP="$(cd "$TMP" && pwd -P)"
+hb_home="$TMPP/rb-home" ; hb_link="$TMPP/rb-home-link"
+mkdir -p "$hb_home/.ssh" ; printf 'key\n' > "$hb_home/.ssh/id_test" ; ln -s "$hb_home" "$hb_link"
+HB_CONF="$(backup_conf_for "$hb_home")"
+HOME="$hb_home" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" --migrate-claude-state "$hb_link" "$hb_home" >/dev/null 2>&1
+out="$(HOME="$hb_home" VAULT_BACKUP_CONF="$HB_CONF" rollback "$hb_link" --force 2>&1)" ; rc=$?
+{ [ "$rc" = 1 ] && [ -L "$hb_link" ] && [ "$(readlink "$hb_link")" = "$hb_home" ] && [ -f "$hb_home/.ssh/id_test" ]; } \
+  && pass "rollback: never moves the home folder, even under --force (rc=1), nothing changed" \
+  || fail "rollback: a recorded move of the home folder was not refused (rc=$rc): $out"
+echo "$out" | grep -q 'home directory' \
+  && pass "rollback: the refusal says it is the home folder" \
+  || fail "rollback: the home-folder refusal did not say so: $out"
+
+# 12h a move whose record can't be written doesn't offer --rollback, which would
+# refuse: it says how to undo the move by hand.
+nr_old="$TMPP/norec/Vault" ; nr_new="$TMPP/norec-local/Vault" ; NR_CFG="$TMPP/norec-cfg"
+mkdir -p "$nr_old" "$NR_CFG/relocations.json" ; printf 'n\n' > "$nr_old/n.md"
+NR_CONF="$(backup_conf_for "$nr_old")"
+out="$(CLAUDE_CONFIG_DIR="$NR_CFG" VAULT_BACKUP_CONF="$NR_CONF" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
+  bash "$SCRIPT" "$nr_old" "$nr_new" 2>&1)" ; rc=$?
+{ [ "$rc" = 0 ] && [ -L "$nr_old" ] && ! echo "$out" | grep -q 'To put the vault back where it was' \
+  && echo "$out" | grep -q 'by hand'; } \
+  && pass "move: with its record unwritten, it gives the undo by hand instead of --rollback" \
+  || fail "move: an unrecorded move still offered --rollback, or failed (rc=$rc): $out"
 
 echo
 if [ "$fails" -gt 0 ]; then echo "FAILED: $fails"; exit 1; fi
