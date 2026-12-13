@@ -64,7 +64,7 @@ else:
         sys.path.insert(0, str(_dep))
 
 try:
-    from _lib.worktree_safety import detect_cloud_sync, drive_mirror_root_paths
+    from _lib.worktree_safety import DRIVEFS_ROOTS_DB, detect_cloud_sync, drive_mirror_root_paths
 except Exception as e:  # pragma: no cover - import-path failure is itself a finding
     print(f"CHECK_UNAVAILABLE: could not import detect_cloud_sync ({e})", file=sys.stderr)
     # A checker that can't run can't call anything local disk (tickets#8355: «If a
@@ -79,13 +79,18 @@ def _unreadable_sync_settings() -> str | None:
 
     detect_cloud_sync reads them leniently, so a settings file that is locked, damaged
     or in a layout Google has changed reads as "no mirrored folders", and every
-    mirrored folder would read as local disk. Read them strictly here: no settings
-    file means Google Drive isn't set up on this computer; anything else can't tell.
+    mirrored folder would read as local disk. Read them strictly here: no Google Drive
+    folder means Google Drive isn't set up on this computer; a Drive folder without its
+    settings file, or one that can't be read, can't tell (as relocate-tagged-caches.py
+    reads the same state).
     """
-    try:
-        drive_mirror_root_paths(os.environ.get("WORKTREE_SAFETY_DRIVEFS_DB"), strict=True)
-    except FileNotFoundError:
+    db = Path(os.environ.get("WORKTREE_SAFETY_DRIVEFS_DB") or DRIVEFS_ROOTS_DB)
+    if not db.parent.exists():
         return None
+    try:
+        drive_mirror_root_paths(db, strict=True)
+    except FileNotFoundError:
+        return "Google Drive's settings file is missing"
     except Exception as e:  # sqlite errors, a changed layout, a mirror with no local path
         return f"Google Drive's settings couldn't be read ({type(e).__name__})"
     return None

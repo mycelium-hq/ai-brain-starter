@@ -120,12 +120,21 @@ with tempfile.TemporaryDirectory() as tmp:
                            env=dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(settings)))
         check(f"install guard can't tell with {label} Drive settings (got {r.returncode} {r.stdout.strip()!r})",
               r.returncode == 3 and r.stdout.startswith("UNVERIFIED:"))
-    # 6. Google Drive isn't set up here (no settings file at all): local disk is the truth.
+    # 6. Google Drive isn't set up here (no Drive folder at all): local disk is the truth.
     r = subprocess.run([sys.executable, str(guard), "--porcelain", str(stream_vault)],
                        capture_output=True, text=True,
-                       env=dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(tmp / "nope.db")))
-    check(f"install guard OK with no Drive settings file (got {r.returncode} {r.stdout.strip()!r})",
+                       env=dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(tmp / "no-drive" / "DriveFS" / "root_preference_sqlite.db")))
+    check(f"install guard OK with no Drive folder (got {r.returncode} {r.stdout.strip()!r})",
           r.returncode == 0 and r.stdout.startswith("OK_LOCAL"))
+    # 7. Drive's folder is there but its settings file isn't (signed out, or moved by an
+    #    update): the cache helper already calls this unverifiable, so the guard must too.
+    signed_out = tmp / "signed-out" / "DriveFS"
+    signed_out.mkdir(parents=True)
+    r = subprocess.run([sys.executable, str(guard), "--porcelain", str(stream_vault)],
+                       capture_output=True, text=True,
+                       env=dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(signed_out / "root_preference_sqlite.db")))
+    check(f"install guard can't tell with Drive's folder but no settings file (got {r.returncode} {r.stdout.strip()!r})",
+          r.returncode == 3 and r.stdout.startswith("UNVERIFIED:"))
 
 print("[mirror-test] PASS" if fails == 0 else f"[mirror-test] FAIL ({fails})")
 sys.exit(0 if fails == 0 else 1)
