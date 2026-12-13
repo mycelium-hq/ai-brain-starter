@@ -62,7 +62,7 @@ def _write_manifest(cfg, old, new, symlink=False):
 
 def _cache(cfg):
     try:
-        return json.loads(Path(cfg, "relocate-watch-state.json").read_text())
+        return json.loads(Path(cfg, "relocate-watch-state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -114,11 +114,11 @@ def case_relocate_roundtrip():
         old = os.path.join(t, "Old Vault")
         new = os.path.join(t, "NewVault")
         os.makedirs(os.path.join(old, "sub"))
-        Path(old, "sub", "a.md").write_text("x")
+        Path(old, "sub", "a.md").write_text("x", encoding="utf-8")
         # The move checks a backup even under --force (tickets#8371): give it a verified one.
         dest = os.path.join(t, "backups")
         os.makedirs(dest)
-        Path(dest, "vault-backup-now.tar.gz").write_text("")
+        Path(dest, "vault-backup-now.tar.gz").write_text("", encoding="utf-8")
         conf = os.path.join(t, "backup-conf.json")
         Path(conf).write_text(json.dumps(
             {"vaults": {os.path.realpath(old): {"dest": dest, "archive_stem": "vault-backup"}}}))
@@ -128,7 +128,7 @@ def case_relocate_roundtrip():
         if r.returncode != 0 or not os.path.isfile(manifest):
             bad("relocate-vault writes manifest", f"rc={r.returncode} {r.stdout} {r.stderr}")
             return
-        data = json.loads(Path(manifest).read_text())
+        data = json.loads(Path(manifest).read_text(encoding="utf-8"))
         if not (data and data[0]["new"] == os.path.abspath(new) and data[0]["symlink"] is True):
             bad("manifest content", json.dumps(data))
             return
@@ -180,7 +180,7 @@ def case_executed_residual_alarms():
         os.makedirs(scan)
         os.makedirs(new)
         # old absent (symlink dropped); a shell command still hardcodes it = recreator-in-waiting
-        Path(scan, "recreator.sh").write_text('#!/bin/bash\nmkdir -p "%s/sub"\n' % old)
+        Path(scan, "recreator.sh").write_text('#!/bin/bash\nmkdir -p "%s/sub"\n' % old, encoding="utf-8")
         _write_manifest(cfg, old, new)
         w = _watch(cfg, "--no-auto-discover", "--root", scan)
         c = _cache(cfg)
@@ -205,8 +205,8 @@ def case_env_parity_alarms():
         os.makedirs(cfg)
         os.makedirs(scan)
         os.makedirs(new)
-        Path(scan, "app.env").write_text('VAULT_ROOT="%s"\n' % old)   # .env in scope now
-        Path(scan, ".envrc").write_text('export VAULT="%s"\n' % old)  # .envrc too
+        Path(scan, "app.env").write_text('VAULT_ROOT="%s"\n' % old, encoding="utf-8")   # .env in scope now
+        Path(scan, ".envrc").write_text('export VAULT="%s"\n' % old, encoding="utf-8")  # .envrc too
         _write_manifest(cfg, old, new)
         w = _watch(cfg, "--no-auto-discover", "--root", scan)
         c = _cache(cfg)
@@ -326,7 +326,7 @@ def case_single_instance_lock():
         os.makedirs(cfg)
         os.makedirs(new)
         _write_manifest(cfg, old, new)
-        lock = open(os.path.join(cfg, ".relocate-watch.lock"), "w")
+        lock = open(os.path.join(cfg, ".relocate-watch.lock"), "w", encoding="utf-8")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # hold it
         r = _watch(cfg, "--no-auto-discover")
         if r.returncode == 0 and "skipping" in r.stdout:
