@@ -272,6 +272,8 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/check-cloud-sync.py --porcelai
 
   - **Fallback — ONLY if the user explicitly says they don't want the vault in `<service>` at all:** move it fully local instead. *"No problem — paste a local path like `~/Brain` and I'll re-check."* Re-run the check until it returns `OK_LOCAL`, then continue. (Large vault already there → `docs/CLOUD_SYNC.md` for how to move it out safely.)
 
+- Output starts with `UNVERIFIED:` → the check couldn't read this computer's sync settings, so it can't tell whether the folder syncs. Run it once more (the sync app may have been busy). If it still says `UNVERIFIED`, treat the folder as synced and do the `CLOUD_SYNC_RISK` step above. If that step refuses because it can't check where it would move things either, don't force it: tell them in one line (*"I can't read your sync app's settings right now, so I'm leaving everything where it is."*) and continue. `diagnose.sh` checks again later.
+
 ### Step 8.6 — Establish an off-machine backup (or explicitly defer, with a warning) — BEFORE declaring setup complete
 
 The vault is the one irreplaceable thing here. Local-disk-only is the silent killer: it works perfectly right up until the drive dies, and then everything is gone — every note, every journal entry. The hourly git auto-snapshot is **local-only** (it refuses to run with a remote), so it is rollback history, not a backup. A real person hit exactly this: ~1,100 notes, no iCloud, no Time Machine, no remote, one disk. One failure from total loss.

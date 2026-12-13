@@ -28,16 +28,19 @@ Usage:
   check-cloud-sync.py --porcelain <path>    # one machine-readable line
 
 Exit codes:
-  0  OK    — path is on a local disk
-  1  RISK  — path resolves inside a consumer cloud-sync root (the freeze class)
-  2  USAGE — bad arguments
+  0  OK         — path is on a local disk
+  1  RISK       — path resolves inside a consumer cloud-sync root (the freeze class)
+  2  USAGE      — bad arguments
+  3  UNVERIFIED — this computer's sync settings (or this checker) couldn't be read,
+                  so it can't tell. Callers treat the path as synced (tickets#8355).
 
-Porcelain first token: OK_LOCAL | CLOUD_SYNC_RISK:<service>
+Porcelain first token: OK_LOCAL | CLOUD_SYNC_RISK:<service> | UNVERIFIED:<reason>
 """
 # exit-contract: ENFORCING
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -61,13 +64,31 @@ else:
         sys.path.insert(0, str(_dep))
 
 try:
-    from _lib.worktree_safety import detect_cloud_sync
+    from _lib.worktree_safety import detect_cloud_sync, drive_mirror_root_paths
 except Exception as e:  # pragma: no cover - import-path failure is itself a finding
     print(f"CHECK_UNAVAILABLE: could not import detect_cloud_sync ({e})", file=sys.stderr)
-    # Fail OPEN on import error (don't block an install over a path glitch), but
-    # say so loudly so it isn't a silent no-op.
-    print("OK_LOCAL")
-    sys.exit(0)
+    # A checker that can't run can't call anything local disk (tickets#8355: «If a
+    # location can't be verified, use a verified local alternative or stop that write
+    # and explain why»). Callers treat UNVERIFIED as synced; an install goes on.
+    print("UNVERIFIED:the sync checker couldn't load")
+    sys.exit(3)
+
+
+def _unreadable_sync_settings() -> str | None:
+    """Why Google Drive's settings on this computer can't be read, else None.
+
+    detect_cloud_sync reads them leniently, so a settings file that is locked, damaged
+    or in a layout Google has changed reads as "no mirrored folders", and every
+    mirrored folder would read as local disk. Read them strictly here: no settings
+    file means Google Drive isn't set up on this computer; anything else can't tell.
+    """
+    try:
+        drive_mirror_root_paths(os.environ.get("WORKTREE_SAFETY_DRIVEFS_DB"), strict=True)
+    except FileNotFoundError:
+        return None
+    except Exception as e:  # sqlite errors, a changed layout, a mirror with no local path
+        return f"Google Drive's settings couldn't be read ({type(e).__name__})"
+    return None
 
 
 def _file_count(p: Path) -> int:
@@ -111,6 +132,16 @@ def main(argv: list[str]) -> int:
         print(f"      Move it to a real local path, e.g. ~/Brain or ~/vaults/<name>.")
         print(f"      Already installed there? See docs/CLOUD_SYNC.md to move it out safely.")
         return 1
+
+    unreadable = _unreadable_sync_settings()
+    if unreadable:
+        if porcelain:
+            print(f"UNVERIFIED:{unreadable}")
+            return 3
+        print(f"UNSURE  {unreadable}, so this can't tell whether {path} syncs.")
+        print("        Treat it as synced: keep code projects, Git folders and caches out of it.")
+        print("        Run this again in a minute: the sync app may have been busy.")
+        return 3
 
     if porcelain:
         print("OK_LOCAL")

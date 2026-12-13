@@ -103,6 +103,30 @@ with tempfile.TemporaryDirectory() as tmp:
                           capture_output=True, text=True, env=env).stdout.strip()
     check(f"install guard OK for stream root (got {out2!r})", out2.startswith("OK_LOCAL"))
 
+    # 5. Drive's settings exist but can't be read (damaged, or a layout Google changed):
+    #    the lenient reader still says "no mirrors", so the install guard must say it
+    #    can't tell instead of calling a possibly mirrored folder local (tickets#8355).
+    damaged = tmp / "damaged.db"
+    damaged.write_bytes(b"not a database, just bytes " * 64)
+    changed = tmp / "changed.db"
+    con = sqlite3.connect(changed)
+    con.execute("CREATE TABLE mirror_folders (path TEXT)")
+    con.commit(); con.close()
+    for label, settings in (("damaged", damaged), ("changed layout", changed)):
+        check(f"lenient detect_cloud_sync still reads a {label} file as no mirrors",
+              detect_cloud_sync(vault, _drivefs_db=settings) is None)
+        r = subprocess.run([sys.executable, str(guard), "--porcelain", str(stream_vault)],
+                           capture_output=True, text=True,
+                           env=dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(settings)))
+        check(f"install guard can't tell with {label} Drive settings (got {r.returncode} {r.stdout.strip()!r})",
+              r.returncode == 3 and r.stdout.startswith("UNVERIFIED:"))
+    # 6. Google Drive isn't set up here (no settings file at all): local disk is the truth.
+    r = subprocess.run([sys.executable, str(guard), "--porcelain", str(stream_vault)],
+                       capture_output=True, text=True,
+                       env=dict(os.environ, WORKTREE_SAFETY_DRIVEFS_DB=str(tmp / "nope.db")))
+    check(f"install guard OK with no Drive settings file (got {r.returncode} {r.stdout.strip()!r})",
+          r.returncode == 0 and r.stdout.startswith("OK_LOCAL"))
+
 print("[mirror-test] PASS" if fails == 0 else f"[mirror-test] FAIL ({fails})")
 sys.exit(0 if fails == 0 else 1)
 PY
