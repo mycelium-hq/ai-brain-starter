@@ -518,7 +518,7 @@ if [ "$ROLLBACK" = 1 ]; then
   if [ -L "$NEW_ABS" ] || [ ! -d "$NEW_ABS" ]; then
     die "the vault is no longer a folder at '$NEW_ABS', so there is nothing to put back. Nothing was changed."
   fi
-  vet_folder_to_move "$NEW_ABS" "the folder to put back"
+  vet_folder_to_move "$NEW_ABS" "moved vault"
   [ "$FORCE" = 1 ] || live_use_gates "$NEW_ABS"
   backup_guard="$SCRIPT_DIR/check-vault-backup.py"
   [ -f "$backup_guard" ] || die "cannot verify a backup — the guard is missing ($backup_guard). Re-run the installer to restore it, then re-run the rollback."
