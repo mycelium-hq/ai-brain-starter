@@ -9,6 +9,19 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-14: Moving your vault always checks a backup first, and can be undone
+
+`relocate-vault.sh --force` used to skip the backup check along with the Obsidian
+and live-session checks. Now it skips only those two: a vault never moves without a
+verified backup that survives the move, and a vault with none gets one stood up with
+`--ensure-backup`. A new `--rollback <old-path>` puts a moved vault back, with every
+file unchanged and the Claude Code history of sessions started since the move. It runs
+only while the old path is still the link the move left, so nothing gets overwritten,
+and like the move it never moves a home folder. This is the Mac and Linux script for
+now: the Windows one (`relocate-vault.ps1`) doesn't have the backup check or the undo yet.
+
+---
+
 ## 2026-12-11: Cache repairs keep plain-folder notes without Git
 
 The cloud-sync recommendation now follows the folder’s actual contract. A folder without Git gets a cache-only repair that verifies a local backup, moves only explicitly tagged rebuildable caches, and keeps human records in place. Unknown provider state refuses the move. Existing Git-vault relocation keeps its behavior.

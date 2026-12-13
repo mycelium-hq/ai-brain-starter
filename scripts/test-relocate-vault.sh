@@ -15,7 +15,8 @@
 #     history; --no-symlink omits the symlink.
 #   - BACKUP GATE (MYC-2382): a backup-less full relocate REFUSES (vault not
 #     moved, remedy named); a verified off-machine backup lets it PROCEED;
-#     --force overrides the gate on the same no-backup condition.
+#     --force does NOT skip it (tickets#8371): the same no-backup condition still
+#     refuses and points to --ensure-backup.
 #   - CLOUD MOVE-OUT (MYC-2401): a vault whose only off-machine copy is the
 #     cloud-sync it's being moved OUT of REFUSES (that copy doesn't survive the
 #     move); a cloud vault with a surviving backup (archive/TM/git-remote) still
@@ -27,6 +28,12 @@
 #     stand-up that reports success but lands NO archive, BOTH refuse the move and
 #     preserve the vault. A real vault-backup.sh stand-up proceeds; a pre-existing
 #     surviving backup skips the stand-up (idempotent).
+#   - ROLLBACK (tickets#8371): --rollback puts a moved vault back with every file
+#     byte-identical, brings back sessions run since the move, and drops the move's
+#     record; it refuses (changing nothing) with no backup, when the old path is no
+#     longer the move's link, while Obsidian runs, when no move is recorded, and when
+#     the folder it would move is the home folder. A move it can't record offers the
+#     undo by hand instead.
 # Hermetic: a temp HOME-like sandbox + an isolated --config-dir; the real
 # ~/.claude is never touched.
 # Run: bash scripts/test-relocate-vault.sh
@@ -60,6 +67,16 @@ print(re.sub(r"[^a-zA-Z0-9]", "-", resolved))' "$1"; }
 CFG="$TMP/.claude"
 PROJ="$CFG/projects"
 jsonl_count() { find "$1" -maxdepth 1 -name '*.jsonl' 2>/dev/null | wc -l | tr -d ' '; }
+# A verified vault-backup archive for one vault, as check-vault-backup.py reads it:
+# prints the path of a backup conf that names $1 (which must exist, not moved yet).
+backup_conf_for() {
+  local res dest
+  res="$(cd "$1" && pwd -P)"
+  dest="$TMP/backups/$(printf '%s' "$res" | shasum | cut -c1-12)"
+  mkdir -p "$dest" && touch "$dest/vault-backup-now.tar.gz"
+  printf '{"vaults": {"%s": {"dest": "%s", "archive_stem": "vault-backup"}}}\n' "$res" "$dest" > "$dest.json"
+  printf '%s\n' "$dest.json"
+}
 
 # --- 1. POSITIVE + NO-OP DETECTOR: --migrate-claude-state copies old -> new ----
 # The old path has a SPACE -> exercises the non-alphanumeric key transform that
@@ -113,7 +130,8 @@ hv="$TMP/Desktop/Happy Vault" ; nv="$TMP/local-brain"
 mkdir -p "$hv/⚙️ Meta/Agent Memory" ; echo "note" > "$hv/note.md"
 HK="$(pathkey "$hv")" ; NK="$(pathkey "$nv")"
 mkdir -p "$PROJ/$HK" ; echo '{"s":1}' > "$PROJ/$HK/h.jsonl"
-CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" "$hv" "$nv" --force >/dev/null 2>&1
+CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$(backup_conf_for "$hv")" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
+  bash "$SCRIPT" "$hv" "$nv" --force >/dev/null 2>&1
 rc=$?
 [ "$rc" = 0 ] && pass "happy path exits 0" || fail "happy path rc=$rc"
 { [ -d "$nv" ] && [ -f "$nv/note.md" ]; } && pass "vault moved to new local path" || fail "vault not at new path"
@@ -123,13 +141,14 @@ hh="$(jsonl_count "$PROJ/$NK")"
 
 # --- 6. --no-symlink omits the symlink ----------------------------------------
 nsv="$TMP/Desktop/NoSym Vault" ; nsn="$TMP/nosym-brain" ; mkdir -p "$nsv"
-CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" "$nsv" "$nsn" --force --no-symlink >/dev/null 2>&1
+CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$(backup_conf_for "$nsv")" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
+  bash "$SCRIPT" "$nsv" "$nsn" --force --no-symlink >/dev/null 2>&1
 { [ -d "$nsn" ] && [ ! -e "$nsv" ]; } && pass "--no-symlink leaves nothing at the old path" || fail "--no-symlink left something at old path"
 
 # --- 7. BACKUP-FIRST GATE (MYC-2382): refuse a backup-less full relocate -------
 # Moving a vault — often the one irreplaceable asset — with no off-machine backup
 # is the nightmare failure. The full-relocate path must REFUSE unless a backup is
-# verified (check-vault-backup.py) OR --force is passed. The no-backup signal is
+# verified (check-vault-backup.py), with or without --force. The no-backup signal is
 # made hermetic with an empty backup-conf + the Time Machine probe skipped, so
 # "no backup" is deterministic even on a dev Mac that has Time Machine set up.
 NOBK_CONF="$TMP/no-backup-conf.json" ; echo '{}' > "$NOBK_CONF"
@@ -158,14 +177,20 @@ CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$OK_CONF" VAULT_BACKUP_SKIP_TIMEMACH
 { [ -d "$ok_dst" ] && [ -L "$ok_src" ]; } && pass "backup gate: verified backup -> moved + symlink left" \
              || fail "backup gate: verified backup did not relocate the vault"
 
-# 7c FORCE OVERRIDE: no backup but --force -> moves (same no-backup condition as 7a).
+# 7c --force does NOT skip it (tickets#8371): a repair checks a backup first. The
+# same no-backup condition as 7a still refuses, the vault stays put, and the remedy
+# is --ensure-backup.
 fb_src="$TMP/gate-force-src" ; fb_dst="$TMP/gate-force-dst" ; mkdir -p "$fb_src" ; echo n > "$fb_src/n.md"
-CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$NOBK_CONF" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
-  bash "$SCRIPT" "$fb_src" "$fb_dst" --force >/dev/null 2>&1 ; rc=$?
-[ "$rc" = 0 ] && pass "backup gate: --force overrides the gate (rc=0)" \
-             || fail "backup gate: --force did not override the gate (rc=$rc)"
-[ -d "$fb_dst" ] && pass "backup gate: --force -> vault moved despite no backup" \
-             || fail "backup gate: --force did not move the vault"
+out="$(CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$NOBK_CONF" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
+       bash "$SCRIPT" "$fb_src" "$fb_dst" --force 2>&1)" ; rc=$?
+[ "$rc" = 1 ] && pass "backup gate: --force does not skip it (rc=1)" \
+             || fail "backup gate: --force moved past a missing backup (rc=$rc)"
+{ [ -d "$fb_src" ] && [ ! -L "$fb_src" ] && [ ! -e "$fb_dst" ]; } \
+  && pass "backup gate: --force -> vault NOT moved without a backup" \
+  || fail "backup gate: --force moved the vault without a backup"
+echo "$out" | grep -q -- '--ensure-backup' \
+  && pass "backup gate: the --force refusal points to --ensure-backup" \
+  || fail "backup gate: the --force refusal did not name --ensure-backup: $out"
 
 # --- 8. BACKUP GATE x CLOUD (MYC-2401): a cloud copy doesn't count for a move-OUT
 # relocate moves the vault OUT of the cloud root and leaves a symlink, so the cloud
@@ -336,8 +361,9 @@ echo "$out" | grep -qi -- '--force' \
 
 # 10b ESCAPE HATCH: Obsidian "running" + --force -> gate skipped, move proceeds
 # (the refusal's own promise; also proves the seam does not leak past --force).
-CLAUDE_CONFIG_DIR="$CFG" RELOCATE_VAULT_OBSIDIAN=running \
-  bash "$SCRIPT" "$ob_src" "$ob_dst" --force >/dev/null 2>&1 ; rc=$?
+# The backup check still runs under --force, so the vault has a verified backup.
+CLAUDE_CONFIG_DIR="$CFG" RELOCATE_VAULT_OBSIDIAN=running VAULT_BACKUP_CONF="$(backup_conf_for "$ob_src")" \
+  VAULT_BACKUP_SKIP_TIMEMACHINE=1 bash "$SCRIPT" "$ob_src" "$ob_dst" --force >/dev/null 2>&1 ; rc=$?
 [ "$rc" = 0 ] && pass "obsidian gate: --force overrides it even while Obsidian runs (rc=0)" \
              || fail "obsidian gate: --force did not override the Obsidian gate (rc=$rc)"
 { [ -d "$ob_dst" ] && [ -L "$ob_src" ]; } \
@@ -502,6 +528,117 @@ out="$(CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$LW_CONF" VAULT_BACKUP_SKIP_T
 echo "$out" | grep -qi 'worktrees' \
   && pass "worktree probe: the refusal names .claude/worktrees" \
   || fail "worktree probe: refusal did not name worktrees: $out"
+
+# --- 12. ROLLBACK (tickets#8371): a move can be undone, byte for byte ------------
+# A repair of a member's folder must be reversible. --rollback reverses a recorded
+# move only while the old path is still the link the move left, and only with a
+# verified backup, like the move itself. Each refusal changes nothing.
+tree_sums() {  # $1 = folder: every file's relative path and sha256, in a fixed order
+  (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256)
+}
+rb_old="$TMP/Cloud Drive/Round Trip ⚙️ Vault" ; rb_new="$TMP/local/Round Trip Vault"
+mkdir -p "$rb_old/⚙️ Meta/Agent Memory" "$rb_old/notes/deep/er" "$rb_old/.obsidian"
+printf 'one\n' > "$rb_old/note one.md"
+printf 'deep\r\nwindows line\n' > "$rb_old/notes/deep/er/n.md"
+printf '{"theme":"dark"}' > "$rb_old/.obsidian/app.json"
+head -c 4096 /dev/urandom > "$rb_old/notes/blob.bin"
+printf 'memory\n' > "$rb_old/⚙️ Meta/Agent Memory/m.md"
+rb_sums="$(tree_sums "$rb_old")"
+RB_CONF="$(backup_conf_for "$rb_old")"
+RBK_OLD="$(pathkey "$rb_old")" ; RBK_NEW="$(pathkey "$rb_new")"
+mkdir -p "$PROJ/$RBK_OLD" ; echo '{"s":"before"}' > "$PROJ/$RBK_OLD/before.jsonl"
+CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_CONF="$RB_CONF" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
+  bash "$SCRIPT" "$rb_old" "$rb_new" >/dev/null 2>&1 ; rc=$?
+{ [ "$rc" = 0 ] && [ -L "$rb_old" ] && [ -d "$rb_new" ]; } \
+  && pass "rollback: the move it undoes went through" || fail "rollback: the move to undo failed (rc=$rc)"
+mkdir -p "$PROJ/$RBK_NEW" ; echo '{"s":"after"}' > "$PROJ/$RBK_NEW/after.jsonl"   # a session since the move
+rb_untouched() { [ -L "$rb_old" ] && [ "$(readlink "$rb_old")" = "$rb_new" ] && [ "$(tree_sums "$rb_new")" = "$rb_sums" ]; }
+rollback() {  # env for the backup check, then the arguments
+  CLAUDE_CONFIG_DIR="$CFG" VAULT_BACKUP_SKIP_TIMEMACHINE=1 bash "$SCRIPT" --rollback "$@"
+}
+
+# 12a no verified backup -> refused, even under --force; the remedy is named.
+out="$(VAULT_BACKUP_CONF="$NOBK_CONF" rollback "$rb_old" --force 2>&1)" ; rc=$?
+{ [ "$rc" = 1 ] && rb_untouched; } \
+  && pass "rollback: refuses with no verified backup, even under --force (rc=1), nothing changed" \
+  || fail "rollback: no-backup rollback rc=$rc, or something changed"
+echo "$out" | grep -q 'vault-backup.sh' \
+  && pass "rollback: the no-backup refusal says how to set one up" \
+  || fail "rollback: the no-backup refusal named no remedy: $out"
+
+# 12b the old path is no longer the move's link (here, a link elsewhere) -> refused.
+mv "$rb_old" "$rb_old.keep" ; ln -s "$TMP" "$rb_old"
+VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" >/dev/null 2>&1 ; rc=$?
+{ [ "$rc" = 1 ] && [ "$(readlink "$rb_old")" = "$TMP" ] && [ "$(tree_sums "$rb_new")" = "$rb_sums" ]; } \
+  && pass "rollback: refuses when the old path is not the move's link (rc=1), nothing changed" \
+  || fail "rollback: a different link at the old path was not refused (rc=$rc)"
+rm "$rb_old" ; mv "$rb_old.keep" "$rb_old"
+
+# 12c in use -> refused without --force, like the move.
+RELOCATE_VAULT_OBSIDIAN=running VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" >/dev/null 2>&1 ; rc=$?
+{ [ "$rc" = 1 ] && rb_untouched; } \
+  && pass "rollback: refuses while Obsidian runs (rc=1), nothing changed" \
+  || fail "rollback: Obsidian running did not refuse (rc=$rc)"
+
+# 12d --dry-run changes nothing; a second path is a usage error.
+VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" --dry-run >/dev/null 2>&1 ; rc=$?
+{ [ "$rc" = 0 ] && rb_untouched; } && pass "rollback: --dry-run changes nothing" \
+  || fail "rollback: --dry-run rc=$rc, or something changed"
+VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" "$rb_new" >/dev/null 2>&1 ; rc=$?
+{ [ "$rc" = 2 ] && rb_untouched; } && pass "rollback: two paths is a usage error (rc=2)" \
+  || fail "rollback: two paths gave rc=$rc"
+
+# 12e the round trip: every file byte-identical at the old path, sessions run since
+# the move back under its key, and the move's record gone.
+VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" >/dev/null 2>&1 ; rc=$?
+[ "$rc" = 0 ] && pass "rollback: exits 0" || fail "rollback: rc=$rc"
+{ [ -d "$rb_old" ] && [ ! -L "$rb_old" ] && [ ! -e "$rb_new" ] && [ ! -L "$rb_new" ]; } \
+  && pass "rollback: the vault is a folder at the old path again, nothing left at the new one" \
+  || fail "rollback: the vault is not back as a folder at the old path"
+[ "$(tree_sums "$rb_old")" = "$rb_sums" ] \
+  && pass "rollback: every file is byte-identical at the old path" \
+  || fail "rollback: files differ after the round trip"
+{ [ -f "$PROJ/$RBK_OLD/after.jsonl" ] && [ -f "$PROJ/$RBK_OLD/before.jsonl" ]; } \
+  && pass "rollback: a session run since the move is back under the old path" \
+  || fail "rollback: the session run since the move is not under the old path"
+python3 - "$CFG/relocations.json" "$rb_old" <<'PY' && pass "rollback: the move's record is gone" || fail "rollback: relocations.json still lists the move"
+import json, os, sys
+old = os.path.realpath(sys.argv[2])
+sys.exit(1 if any(os.path.realpath(e.get("old", "")) == old for e in json.load(open(sys.argv[1]))) else 0)
+PY
+
+# 12f nothing left to undo -> refused, nothing changed.
+VAULT_BACKUP_CONF="$RB_CONF" rollback "$rb_old" >/dev/null 2>&1 ; rc=$?
+{ [ "$rc" = 1 ] && [ -d "$rb_old" ] && [ ! -L "$rb_old" ] && [ "$(tree_sums "$rb_old")" = "$rb_sums" ]; } \
+  && pass "rollback: a second rollback has nothing recorded to undo (rc=1), nothing changed" \
+  || fail "rollback: a second rollback gave rc=$rc, or changed something"
+
+# 12g a rollback never moves a home folder, --force or not. A record can name any
+# folder: here one --migrate-claude-state wrote for a link to the home folder.
+TMPP="$(cd "$TMP" && pwd -P)"
+hb_home="$TMPP/rb-home" ; hb_link="$TMPP/rb-home-link"
+mkdir -p "$hb_home/.ssh" ; printf 'key\n' > "$hb_home/.ssh/id_test" ; ln -s "$hb_home" "$hb_link"
+HB_CONF="$(backup_conf_for "$hb_home")"
+HOME="$hb_home" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" --migrate-claude-state "$hb_link" "$hb_home" >/dev/null 2>&1
+out="$(HOME="$hb_home" VAULT_BACKUP_CONF="$HB_CONF" rollback "$hb_link" --force 2>&1)" ; rc=$?
+{ [ "$rc" = 1 ] && [ -L "$hb_link" ] && [ "$(readlink "$hb_link")" = "$hb_home" ] && [ -f "$hb_home/.ssh/id_test" ]; } \
+  && pass "rollback: never moves the home folder, even under --force (rc=1), nothing changed" \
+  || fail "rollback: a recorded move of the home folder was not refused (rc=$rc): $out"
+echo "$out" | grep -q 'home directory' \
+  && pass "rollback: the refusal says it is the home folder" \
+  || fail "rollback: the home-folder refusal did not say so: $out"
+
+# 12h a move whose record can't be written doesn't offer --rollback, which would
+# refuse: it says how to undo the move by hand.
+nr_old="$TMPP/norec/Vault" ; nr_new="$TMPP/norec-local/Vault" ; NR_CFG="$TMPP/norec-cfg"
+mkdir -p "$nr_old" "$NR_CFG/relocations.json" ; printf 'n\n' > "$nr_old/n.md"
+NR_CONF="$(backup_conf_for "$nr_old")"
+out="$(CLAUDE_CONFIG_DIR="$NR_CFG" VAULT_BACKUP_CONF="$NR_CONF" VAULT_BACKUP_SKIP_TIMEMACHINE=1 \
+  bash "$SCRIPT" "$nr_old" "$nr_new" 2>&1)" ; rc=$?
+{ [ "$rc" = 0 ] && [ -L "$nr_old" ] && ! echo "$out" | grep -q 'To put the vault back where it was' \
+  && echo "$out" | grep -q 'by hand'; } \
+  && pass "move: with its record unwritten, it gives the undo by hand instead of --rollback" \
+  || fail "move: an unrecorded move still offered --rollback, or failed (rc=$rc): $out"
 
 echo
 if [ "$fails" -gt 0 ]; then echo "FAILED: $fails"; exit 1; fi
