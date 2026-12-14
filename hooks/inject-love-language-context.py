@@ -9,10 +9,12 @@ Pattern: vault-context.py. UserPromptSubmit → check prompt → optionally
 inject additionalContext → exit 0 always (never block).
 
 Vault root auto-detection (in order):
-  1. VAULT_ROOT env var
-  2. Walk up from cwd looking for any `CRM/` or `👤 CRM/` folder
-  3. Walk up from cwd looking for `⚙️ Meta/Current Priorities.md`
-  4. Silent exit if not found
+  1. Walk up from cwd looking for any `CRM/` or `👤 CRM/` folder, or for
+     `⚙️ Meta/Current Priorities.md` (a `.claude/worktrees/<slug>` checkout
+     starts the walk at its vault)
+  2. The shared resolver (`_lib/vault_root.py`): the vault cwd sits in, and
+     the VAULT_ROOT env var only as its last fallback
+  3. Silent exit if not found
 
 CRM folder name auto-detection:
   - `👤 CRM/` (emoji prefix, vault default)
@@ -44,6 +46,23 @@ import time
 import unicodedata
 from typing import Optional, List, Dict
 
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from _lib.session_echo import should_emit  # noqa: E402
+except Exception:  # fail-open: without it every prompt naming someone gets their section, as before
+    def should_emit(key, payload, session_id):  # type: ignore
+        return True
+try:
+    from _lib.vault_root import collapse_worktree, vault_root_for  # noqa: E402
+except Exception:  # fail-open: a context-injector must never break a prompt
+    def collapse_worktree(path):  # type: ignore
+        return path
+
+    def vault_root_for(target):  # type: ignore
+        return None
+
 INDEX_PATH = os.path.expanduser("~/.claude/.love-language-index.json")
 INDEX_MAX_AGE_SEC = 60 * 60 * 24  # 1 day
 MAX_INJECTED_PEOPLE = 5  # cap to avoid context bloat
@@ -62,13 +81,15 @@ def normalize(s: str) -> str:
 
 
 def find_vault_root() -> Optional[str]:
-    """Return the vault root path, or None if not found."""
-    env_root = os.environ.get("VAULT_ROOT")
-    if env_root and os.path.isdir(env_root):
-        return env_root
+    """Return the vault root path, or None if not found.
 
-    # Walk up from cwd looking for any CRM folder or the canonical meta file
-    cur = os.getcwd()
+    Found from the session's own folder first; $VAULT_ROOT only as the fallback, through the shared resolver
+    (`_lib/vault_root.py`), so a VAULT_ROOT set for one vault never answers with its people for a session working in
+    another (MYC-3529).
+    """
+    # Walk up from cwd looking for any CRM folder or the canonical meta file. A session in a worktree checkout of the
+    # vault starts at the vault itself: the checkout carries its own copy of the CRM, which may be behind.
+    cur = str(collapse_worktree(Path(os.getcwd())))
     for _ in range(8):
         for name in CRM_DIR_CANDIDATES:
             if os.path.isdir(os.path.join(cur, name)):
@@ -79,7 +100,8 @@ def find_vault_root() -> Optional[str]:
         if parent == cur:
             break
         cur = parent
-    return None
+    root = vault_root_for(Path(os.getcwd()))
+    return str(root) if root is not None and os.path.isdir(root) else None
 
 
 def find_crm_dir(vault_root: str) -> Optional[str]:
@@ -290,8 +312,16 @@ def main() -> None:
         sys.exit(0)
 
     index = load_or_rebuild_index(crm_dir)
-    matches = find_matches(prompt, index)
-    if not matches:
+    # tickets#8403 — a person whose section was added earlier in this session, unchanged since, is still in the
+    # conversation: added once, again when the card changes or after a compaction (pre-compact-context.py).
+    session_id = payload.get("session_id")
+    named = find_matches(prompt, index)
+    matches = [
+        canonical for canonical in named
+        if should_emit(f"love-language:{crm_dir}/{canonical}", index["people"][canonical]["section"], session_id)
+    ]
+    unchanged = [canonical for canonical in named if canonical not in matches]
+    if not matches and not unchanged:
         sys.exit(0)
 
     parts = [
@@ -300,12 +330,19 @@ def main() -> None:
         "designing any relational interaction with them — match the channel of care they",
         "actually receive love through, not the one you would default to.",
         "",
-    ]
+    ] if matches else ["[love-language-context]"]
     for canonical in matches:
         info = index["people"][canonical]
         parts.append(f"=== {canonical} ===")
         parts.append(info["section"])
         parts.append("")
+    if unchanged:
+        # Each with its card, for a conversation rewound to before it was added.
+        cards = [f"{name} ({os.path.relpath(os.path.join(crm_dir, name + '.md'), vault_root)})" for name in unchanged]
+        parts.append(
+            "Already in this conversation, unchanged since they were added (read the card if it is not above): "
+            + ", ".join(cards) + "."
+        )
 
     out = {
         "hookSpecificOutput": {
@@ -318,4 +355,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # Windows cp1252-console safety (ai-brain-starter#313): the people's sections are printed as they are in the
+    # notes, accents and emoji included. Idempotent; a no-op on an already-UTF-8 console.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")  # Python 3.7+
+        except (AttributeError, ValueError):
+            pass
     main()
