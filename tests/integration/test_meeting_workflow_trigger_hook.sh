@@ -125,6 +125,7 @@ EN_POSITIVE=(
     # command's typed arguments, still count
     '<observation source="loop:member_name">Sam</observation> I just had a call with the team'
     '<command-name>/journal</command-name><command-args>I just had a meeting with Sam</command-args>'
+    '<command-args>I just had a call with Dana <pasted_content id="2">her deck</pasted_content></command-args>'
 )
 for p in "${EN_POSITIVE[@]}"; do
     out=$(run_hook "$p")
@@ -259,6 +260,7 @@ NEGATIVE=(
     '<agent-message from="reviewer">pull the transcript first</agent-message> thanks'
     '<system-reminder>the meeting just ended</system-reminder> what is next?'
     '<pasted_content id="1">I just wrapped up the standup</pasted_content> summarize this'
+    '<system-reminder>quoted: <command-args>I just had a meeting</command-args></system-reminder> what is next?'
 )
 for p in "${NEGATIVE[@]}"; do
     out=$(run_hook "$p" 2>/dev/null || true)

@@ -250,19 +250,34 @@ def normalize(s: str) -> str:
 # whole cascade with no meeting ("process note" in a reviewer's report,
 # "file before recording", tickets#2950). The one block that holds the
 # member's own typing is a slash command's arguments.
-MARKUP_BLOCK = re.compile(r"<([A-Za-z][\w:\-]*)\b[^>]*>(.*?)</\1\s*>", re.S)
+MARKUP_TAG = re.compile(r"<(/?)([A-Za-z][\w:\-]*)\b[^<>]*>")
 OWN_WORDS_TAGS = {"command-args"}
 
 
 def members_words(prompt: str) -> str:
-    """The prompt without the text inside markup blocks, a slash command's arguments kept."""
-    def keep(block: "re.Match[str]") -> str:
-        return f" {block.group(2)} " if block.group(1).lower() in OWN_WORDS_TAGS else " "
+    """The prompt without the text inside markup blocks, a slash command's arguments kept.
 
-    previous = None
-    while previous != prompt:  # nested blocks: each pass removes the outermost ones
-        previous, prompt = prompt, MARKUP_BLOCK.sub(keep, prompt)
-    return prompt
+    One pass over the tags, each closing tag paired with the latest open one of its name, so a long paste full of
+    tags that never close (HTML, code) adds no wait before the member's message goes out."""
+    opened: dict = {}
+    cut = []  # spans left out: whole blocks, or only the tags around a slash command's arguments
+    for tag in MARKUP_TAG.finditer(prompt):
+        closing, name = tag.group(1), tag.group(2)
+        if not closing:
+            opened.setdefault(name, []).append(tag.span())
+        elif opened.get(name):
+            start, body = opened[name].pop()
+            if name.lower() in OWN_WORDS_TAGS:
+                cut += [(start, body), tag.span()]
+            else:
+                cut.append((start, tag.end()))
+    words, at = [], 0
+    for start, end in sorted(cut):
+        if start > at:
+            words.append(prompt[at:start])
+        at = max(at, end)
+    words.append(prompt[at:])
+    return " ".join(words)
 
 
 # A status question ("check if the meeting is finished", "whether the call
