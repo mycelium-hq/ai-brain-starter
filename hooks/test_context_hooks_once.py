@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """The prompt hooks add each block once per session (tickets#8403).
 
-THE DEFECT. vault-context.py and inject-love-language-context.py added their block
-again on every prompt that matched, though the same block was already in the
-conversation. Measured on 12 real sessions (sizes and hashes only): the same
-3,246-character priorities block landed up to 15 times in one session.
+THE DEFECT. The four prompt-context hooks (vault-context.py,
+inject-love-language-context.py, inject-meeting-workflow-on-trigger.py and
+inject-best-of-best-on-consulting.py) added their block again on every prompt
+that matched, though the same block was already in the conversation. Measured on
+12 real sessions (sizes and hashes only): the same 3,246-character priorities
+block landed up to 15 times in one session; the meeting rule is up to 16,000
+characters each time.
 
 THE CONTRACT. Each block lands the first time a prompt needs it; a later matching
 prompt in the same session gets only a one-line pointer to it; it lands again when
@@ -28,6 +31,8 @@ HOOKS = Path(__file__).resolve().parent
 VAULT_CONTEXT = HOOKS / "vault-context.py"
 LOVE_LANGUAGE = HOOKS / "inject-love-language-context.py"
 PRE_COMPACT = HOOKS / "pre-compact-context.py"
+MEETING = HOOKS / "inject-meeting-workflow-on-trigger.py"
+CONSULTING = HOOKS / "inject-best-of-best-on-consulting.py"
 
 failures = []
 
@@ -43,7 +48,8 @@ def check(label: str, cond: bool, detail: str = "") -> None:
 def run(hook: Path, payload: dict, home: Path, cwd: Path) -> str:
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                VAULT_CONTEXT_SIGNALS_FILE=str(home / "none.json"))
-    for name in ("VAULT_ROOT", "SESSION_ECHO_BYPASS", "LOVE_LANGUAGE_HOOK_DISABLE", "CRM_DIR_NAME"):
+    for name in ("VAULT_ROOT", "SESSION_ECHO_BYPASS", "LOVE_LANGUAGE_HOOK_DISABLE", "CRM_DIR_NAME",
+                 "MEETING_WORKFLOW_BYPASS"):
         env.pop(name, None)
     done = subprocess.run(
         [sys.executable, str(hook)], input=json.dumps(payload), capture_output=True, text=True,
@@ -141,6 +147,49 @@ with tempfile.TemporaryDirectory() as tmp:
                               home, checkout))
     check("love-language: a worktree session gets the vault's card",
           "MADE-UP GIFTS" in in_checkout and "MADE-UP STALE COPY" not in in_checkout, in_checkout[:300])
+
+    rule = meta / "rules" / "meeting-workflow.md"
+    rule.parent.mkdir()
+    rule.write_text("# Meeting workflow\n\n1. MADE-UP MEETING STEP\n", encoding="utf-8")
+
+    def mw(session: str | None) -> str:
+        payload = {"prompt": "I just had a meeting with the design team", "cwd": str(vault)}
+        if session:
+            payload["session_id"] = session
+        return context(run(MEETING, payload, home, vault))
+
+    first = mw("m-1")
+    check("meeting-workflow: the first trigger gets the rule", "MADE-UP MEETING STEP" in first, first[:300])
+    again = mw("m-1")
+    check("meeting-workflow: the same session's next trigger still says to run the cascade, without the rule",
+          "MADE-UP MEETING STEP" not in again and "Run the FULL cascade" in again, again[:300])
+    check("meeting-workflow: the pointer names the rule's file", str(rule) in again, again[:300])
+    check("meeting-workflow: another session gets the rule", "MADE-UP MEETING STEP" in mw("m-2"))
+    rule.write_text("# Meeting workflow\n\n1. MADE-UP CHANGED STEP\n", encoding="utf-8")
+    check("meeting-workflow: a changed rule lands again", "MADE-UP CHANGED STEP" in mw("m-1"))
+    run(PRE_COMPACT, {"session_id": "m-1"}, home, vault)
+    check("meeting-workflow: after a compaction it lands once more", "MADE-UP CHANGED STEP" in mw("m-1"))
+    check("meeting-workflow: with no session id it lands every time, as before",
+          "MADE-UP CHANGED STEP" in mw(None) and "MADE-UP CHANGED STEP" in mw(None))
+
+    def bob(session: str | None) -> str:
+        payload = {"prompt": "help me set the pricing for this consulting offer"}
+        if session:
+            payload["session_id"] = session
+        return context(run(CONSULTING, payload, home, vault))
+
+    first = bob("c-1")
+    check("best-of-best: the first consulting prompt gets the rule", "Banned closes" in first, first[:200])
+    again = bob("c-1")
+    check("best-of-best: the same session's next one gets a one-line reminder",
+          "Banned closes" not in again and "Still in force" in again, again[:200])
+    check("best-of-best: another session gets the rule", "Banned closes" in bob("c-2"))
+    run(PRE_COMPACT, {"session_id": "c-1"}, home, vault)
+    check("best-of-best: after a compaction it lands once more", "Banned closes" in bob("c-1"))
+    check("best-of-best: with no session id it lands every time, as before",
+          "Banned closes" in bob(None) and "Banned closes" in bob(None))
+    quiet = context(run(CONSULTING, {"prompt": "fix the date parser", "session_id": "c-3"}, home, vault))
+    check("best-of-best: a prompt that does not match stays quiet", quiet == "", quiet[:200])
 
 if failures:
     print(f"\n{len(failures)} failure(s)")

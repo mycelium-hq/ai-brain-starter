@@ -9,6 +9,18 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-14: The meeting and consulting rules are added once per session too
+
+When you said a meeting had just ended, Claude got your whole meeting-workflow rule (up
+to 16,000 characters) on that message, and again on every later message that sounded
+the same. The best-of-best consulting rule came back on any message with words like
+offer, rate or scope. Now each rule is added the first time. Later matching messages
+get one line saying it is already in the conversation (the meeting line still tells
+Claude to run the meeting steps, and names the rule's file). A rule is added again when
+it changes, in a new session, and once after Claude compacts the conversation.
+
+---
+
 ## 2026-12-14: Your priorities and people's love languages are added once per session
 
 When you asked Claude about your plans or priorities, it added your Current Priorities

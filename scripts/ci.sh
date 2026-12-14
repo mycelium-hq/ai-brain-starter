@@ -1671,10 +1671,11 @@ PY_DIRECT=(
   # fire, ordinary prompts must stay quiet, and no shipped pack may carry
   # personal vocabulary again.
   hooks/test_vault_context_signals.py
-  # vault-context and love-language added the same block on every matching
-  # prompt (3,246 characters up to 15 times in one measured session). Runs the
-  # real hooks: once per session, again when the file changes or after a
-  # compaction (tickets#8403). 5 of its 14 checks fail on the old hooks.
+  # The four prompt-context hooks (vault-context, love-language, meeting-workflow,
+  # best-of-best) added the same block on every matching prompt (3,246 characters
+  # up to 15 times in one measured session). Runs the real hooks: once per
+  # session, again when the file changes or after a compaction (tickets#8403).
+  # 9 of its 29 checks fail on the old hooks.
   hooks/test_context_hooks_once.py
   hooks/test_close_catchall_not_silent.py
   # Two sessions on one checkout closing in the same minute were both handed
