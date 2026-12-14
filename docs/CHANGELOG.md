@@ -17,7 +17,10 @@ the same. The best-of-best consulting rule came back on any message with words l
 offer, rate or scope. Now each rule is added the first time. Later matching messages
 get one line saying it is already in the conversation (the meeting line still tells
 Claude to run the meeting steps, and names the rule's file). A rule is added again when
-it changes, in a new session, and once after Claude compacts the conversation.
+it changes, in a new session, and once after Claude compacts the conversation. A long
+rule or note, which Claude sees cut short, counts as changed when any part of its file
+changes. And these hooks no longer lose track of what they added when they run at the
+same moment, which made some blocks arrive twice.
 
 ---
 

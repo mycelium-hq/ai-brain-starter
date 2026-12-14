@@ -273,26 +273,29 @@ def find_rule_file(vault_root: Optional[str]) -> Optional[str]:
     return None
 
 
-def read_rule(path: str) -> tuple[str, bool]:
-    """Read the rule file. Returns (content, truncated).
+def read_rule(path: str) -> tuple[str, bool, str]:
+    """Read the rule file. Returns (content, truncated, whole).
 
     truncated=True means we cut the tail at MAX_RULE_CHARS; the caller
     must prepend a prominent flag so the model reads the file BEFORE
     starting the cascade. Without that flag, the model sees only the
     first N chars and runs an incomplete cascade silently.
+
+    whole is the file as read: a change anywhere in it, past the cut too, makes
+    the rule land again (tickets#8403).
     """
     try:
         with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
+            whole = f.read()
     except Exception:
-        return "", False
-    if len(content) > MAX_RULE_CHARS:
+        return "", False, ""
+    if len(whole) > MAX_RULE_CHARS:
         content = (
-            content[:MAX_RULE_CHARS]
+            whole[:MAX_RULE_CHARS]
             + f"\n\n...[remainder of rule omitted from injection — full file at {path}]"
         )
-        return content, True
-    return content, False
+        return content, True, whole
+    return whole, False, whole
 
 
 FALLBACK_SUMMARY = """[meeting-workflow fallback — vault rule file not found]
@@ -376,7 +379,7 @@ def main() -> int:
 
     vault_root = find_vault_root()
     rule_path = find_rule_file(vault_root)
-    rule_body, truncated = read_rule(rule_path) if rule_path else ("", False)
+    rule_body, truncated, rule_whole = read_rule(rule_path) if rule_path else ("", False, "")
     if rule_path:
         if rule_body:
             if truncated:
@@ -419,7 +422,8 @@ def main() -> int:
     # characters on every matching prompt). The rule lands again when its file changes, and once after a compaction
     # (pre-compact-context.py).
     source = rule_path if rule_body else "the built-in meeting-workflow summary"
-    if not should_emit(f"meeting-workflow:{source}", rule_body or FALLBACK_SUMMARY, payload.get("session_id")):
+    if not should_emit(f"meeting-workflow:{source}", rule_whole if rule_body else FALLBACK_SUMMARY,
+                       payload.get("session_id")):
         body = (
             "[meeting-workflow auto-injected — trigger matched: "
             f"{match!r}]\n"

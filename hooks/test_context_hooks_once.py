@@ -102,6 +102,15 @@ with tempfile.TemporaryDirectory() as tmp:
           "MADE-UP PRIORITY TWO" in after and "MADE-UP LOOP" in after, after[:300])
     check("vault-context: and then not again", "MADE-UP LOOP" not in vc("s-1"))
 
+    # A file longer than the 4,000-character cut: an edit past the cut is a change too.
+    long_head = "- MADE-UP LONG PRIORITY\n" + "x" * 4100 + "\n"
+    priorities.write_text(long_head + "- MADE-UP TAIL ONE\n", encoding="utf-8")
+    check("vault-context: a file past the cut lands cut short", "MADE-UP LONG PRIORITY" in vc("s-4"))
+    check("vault-context: and is named, not added, while unchanged", "MADE-UP LONG PRIORITY" not in vc("s-4"))
+    priorities.write_text(long_head + "- MADE-UP TAIL TWO\n", encoding="utf-8")
+    past_cut = vc("s-4")
+    check("vault-context: an edit past the cut lands it again", "MADE-UP LONG PRIORITY" in past_cut, past_cut[:300])
+
     quiet = context(run(VAULT_CONTEXT, {"cwd": str(vault), "prompt": "fix the date parser", "session_id": "s-3"},
                         home, vault))
     check("vault-context: a prompt that does not match stays quiet", quiet == "", quiet[:200])
@@ -171,6 +180,30 @@ with tempfile.TemporaryDirectory() as tmp:
     check("meeting-workflow: after a compaction it lands once more", "MADE-UP CHANGED STEP" in mw("m-1"))
     check("meeting-workflow: with no session id it lands every time, as before",
           "MADE-UP CHANGED STEP" in mw(None) and "MADE-UP CHANGED STEP" in mw(None))
+
+    # A rule longer than the 16,000-character cut: the pointer says to read it whole, and an edit past the cut is a
+    # change too.
+    long_rule = "# Meeting workflow\n\n1. MADE-UP LONG STEP\n" + "- filler line\n" * 1300
+    rule.write_text(long_rule + "99. MADE-UP LAST STEP ONE\n", encoding="utf-8")
+    cut = mw("m-3")
+    check("meeting-workflow: a rule past the cut lands cut short, saying so",
+          "MADE-UP LONG STEP" in cut and "TRUNCATED" in cut, cut[:300])
+    cut_again = mw("m-3")
+    check("meeting-workflow: its pointer says to read the whole file before the cascade",
+          "MADE-UP LONG STEP" not in cut_again and "read the full file" in cut_again, cut_again[:300])
+    rule.write_text(long_rule + "99. MADE-UP LAST STEP TWO\n", encoding="utf-8")
+    past_cut = mw("m-3")
+    check("meeting-workflow: an edit past the cut lands it again", "MADE-UP LONG STEP" in past_cut, past_cut[:300])
+
+    # No rule file anywhere: the built-in summary lands once, then a pointer to it.
+    rule.unlink()
+    fallback = mw("m-4")
+    check("meeting-workflow: with no rule file the built-in summary lands",
+          "meeting-workflow fallback" in fallback, fallback[:300])
+    fallback_again = mw("m-4")
+    check("meeting-workflow: then a pointer to the summary that still says to run the cascade",
+          "meeting-workflow fallback" not in fallback_again and "built-in meeting-workflow summary" in fallback_again
+          and "Run the FULL cascade" in fallback_again, fallback_again[:300])
 
     def bob(session: str | None) -> str:
         payload = {"prompt": "help me set the pricing for this consulting offer"}

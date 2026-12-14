@@ -167,16 +167,18 @@ def load_signals(langs: list[str], user_file: str = USER_SIGNALS_FILE):
     return valid, topic_map
 
 
-def read_file(vault: Path, rel_path: str) -> str | None:
+def read_file(vault: Path, rel_path: str) -> tuple[str, str] | None:
+    """The file's text as shown (cut at MAX_CHARS) and whole. A change anywhere in the file, past the cut too, makes it
+    land again (tickets#8403)."""
     full = os.path.join(str(vault), rel_path)
     try:
         with open(full, "r", encoding="utf-8") as f:
-            content = f.read()
-        if len(content) > MAX_CHARS:
-            content = content[:MAX_CHARS] + "\n...[truncated — read full file if needed]"
-        return content
+            whole = f.read()
     except Exception:
         return None
+    if len(whole) > MAX_CHARS:
+        return whole[:MAX_CHARS] + "\n...[truncated — read full file if needed]", whole
+    return whole, whole
 
 
 def main():
@@ -223,11 +225,12 @@ def main():
     contents = [(rel_path, read_file(vault, rel_path)) for rel_path in unique_files]
     parts = [f"[vault-context] Vault files auto-loaded for this query (vault: {vault}):\n"]
     unchanged = []
-    for rel_path, content in contents:
-        if not content:
+    for rel_path, read in contents:
+        if not read or not read[1]:
             continue
-        if should_emit(f"vault-context:{vault}/{rel_path}", content, session_id):
-            parts.append(f"\n=== {rel_path} ===\n{content}")
+        shown, whole = read
+        if should_emit(f"vault-context:{vault}/{rel_path}", whole, session_id):
+            parts.append(f"\n=== {rel_path} ===\n{shown}")
         else:
             unchanged.append(rel_path)
 

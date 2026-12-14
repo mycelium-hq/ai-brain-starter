@@ -23,8 +23,7 @@
 #
 # <sha256-of-normalized-content> <tag> <repo-relative-path>
 
-# ---- SEV-A-write  (22 file(s)) ----
-b87ac14c241be51fb2427ac9a86ab8de4a5b161549f2ee0d445b6e9ca4f65550 SEV-A-write hooks/_lib/session_echo.test.py
+# ---- SEV-A-write  (21 file(s)) ----
 a04ec6c84be6756813f4cde517ff379338b57ec9bf4c9c4172172951e62f91c3 SEV-A-write hooks/imessage-mcp-auto-export.py
 d293427274a02ef33d15ec50b17860aa305405adc9f372fde46a46454267becd SEV-A-write hooks/relocate-watch-surface.py
 34080a9b9cb9df80eafcde6e16e182a41680ec612e11bf3586f165d533ae6bcd SEV-A-write hooks/scan-prior-sessions-for-secrets.py
