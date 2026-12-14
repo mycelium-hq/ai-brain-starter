@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""The prompt hooks add each block once per session (tickets#8403).
+
+THE DEFECT. vault-context.py and inject-love-language-context.py added their block
+again on every prompt that matched, though the same block was already in the
+conversation. Measured on 12 real sessions (sizes and hashes only): the same
+3,246-character priorities block landed up to 15 times in one session.
+
+THE CONTRACT. Each block lands the first time a prompt needs it; a later matching
+prompt in the same session gets only a one-line pointer to it; it lands again when
+the file behind it changes, in another session, and once after a compaction
+(pre-compact-context.py forgets what the session was given).
+
+Runs the real hooks as Claude Code does, with a made-up vault in a sandbox HOME.
+Run: python3 hooks/test_context_hooks_once.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+HOOKS = Path(__file__).resolve().parent
+VAULT_CONTEXT = HOOKS / "vault-context.py"
+LOVE_LANGUAGE = HOOKS / "inject-love-language-context.py"
+PRE_COMPACT = HOOKS / "pre-compact-context.py"
+
+failures = []
+
+
+def check(label: str, cond: bool, detail: str = "") -> None:
+    if cond:
+        print(f"PASS  {label}")
+    else:
+        print(f"FAIL  {label}{(' — ' + detail) if detail else ''}")
+        failures.append(label)
+
+
+def run(hook: Path, payload: dict, home: Path, cwd: Path) -> str:
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
+               VAULT_CONTEXT_SIGNALS_FILE=str(home / "none.json"))
+    for name in ("VAULT_ROOT", "SESSION_ECHO_BYPASS", "LOVE_LANGUAGE_HOOK_DISABLE", "CRM_DIR_NAME"):
+        env.pop(name, None)
+    done = subprocess.run(
+        [sys.executable, str(hook)], input=json.dumps(payload), capture_output=True, text=True,
+        env=env, cwd=str(cwd), encoding="utf-8", errors="replace", timeout=60,
+    )
+    return done.stdout
+
+
+def context(stdout: str) -> str:
+    if not stdout.strip():
+        return ""
+    try:
+        return json.loads(stdout)["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp) / "home"
+    vault = Path(tmp) / "Brain"
+    meta = vault / "⚙️ Meta"
+    meta.mkdir(parents=True)
+    home.mkdir()
+    priorities = meta / "Current Priorities.md"
+    priorities.write_text("- MADE-UP PRIORITY ONE\n", encoding="utf-8")
+    (meta / "Open Loops.md").write_text("- MADE-UP LOOP\n", encoding="utf-8")
+    ask = "what should i prioritize this week"
+
+    def vc(session: str) -> str:
+        return context(run(VAULT_CONTEXT, {"cwd": str(vault), "prompt": ask, "session_id": session}, home, vault))
+
+    first = vc("s-1")
+    check("vault-context: the first matching prompt gets both files",
+          "MADE-UP PRIORITY ONE" in first and "MADE-UP LOOP" in first, first[:300])
+    again = vc("s-1")
+    check("vault-context: the same session's next matching prompt does not get them again",
+          "MADE-UP PRIORITY ONE" not in again and "MADE-UP LOOP" not in again, again[:300])
+    check("vault-context: it is told they are already in the conversation",
+          "Already in this conversation" in again and "Current Priorities.md" in again, again[:300])
+    check("vault-context: another session gets them", "MADE-UP PRIORITY ONE" in vc("s-2"))
+
+    priorities.write_text("- MADE-UP PRIORITY TWO\n", encoding="utf-8")
+    changed = vc("s-1")
+    check("vault-context: a changed file lands again, alone",
+          "MADE-UP PRIORITY TWO" in changed and "MADE-UP LOOP" not in changed, changed[:300])
+
+    run(PRE_COMPACT, {"session_id": "s-1", "hook_event_name": "PreCompact", "trigger": "auto"}, home, vault)
+    after = vc("s-1")
+    check("vault-context: after a compaction both files land once more",
+          "MADE-UP PRIORITY TWO" in after and "MADE-UP LOOP" in after, after[:300])
+    check("vault-context: and then not again", "MADE-UP LOOP" not in vc("s-1"))
+
+    quiet = context(run(VAULT_CONTEXT, {"cwd": str(vault), "prompt": "fix the date parser", "session_id": "s-3"},
+                        home, vault))
+    check("vault-context: a prompt that does not match stays quiet", quiet == "", quiet[:200])
+    no_session = context(run(VAULT_CONTEXT, {"cwd": str(vault), "prompt": ask}, home, vault))
+    no_session_again = context(run(VAULT_CONTEXT, {"cwd": str(vault), "prompt": ask}, home, vault))
+    check("vault-context: with no session id it adds the files every time, as before",
+          "MADE-UP LOOP" in no_session and "MADE-UP LOOP" in no_session_again)
+
+    compact_out = run(PRE_COMPACT, {"session_id": "s-1"}, home, vault)
+    check("pre-compact: still prints its message", "BEFORE COMPACTING" in compact_out, compact_out[:200])
+
+    crm = vault / "👤 CRM"
+    crm.mkdir()
+    card = crm / "Zorbelle Quintavane.md"
+    card.write_text("# Zorbelle Quintavane\n\n## [[5 Love Languages]]\n- MADE-UP QUALITY TIME\n\n## Notes\n- x\n",
+                    encoding="utf-8")
+
+    def ll(session: str) -> str:
+        return context(run(LOVE_LANGUAGE, {"prompt": "draft a note to Zorbelle Quintavane", "session_id": session},
+                           home, vault))
+
+    first = ll("p-1")
+    check("love-language: the first prompt naming someone gets their section", "MADE-UP QUALITY TIME" in first,
+          first[:300])
+    again = ll("p-1")
+    check("love-language: the same session's next prompt does not get it again",
+          "MADE-UP QUALITY TIME" not in again and "Already in this conversation" in again, again[:300])
+    card.write_text("# Zorbelle Quintavane\n\n## [[5 Love Languages]]\n- MADE-UP GIFTS\n", encoding="utf-8")
+    later = os.stat(card).st_mtime + 5
+    os.utime(card, (later, later))
+    check("love-language: a changed card lands again", "MADE-UP GIFTS" in ll("p-1"))
+    run(PRE_COMPACT, {"session_id": "p-1"}, home, vault)
+    check("love-language: after a compaction it lands once more", "MADE-UP GIFTS" in ll("p-1"))
+
+if failures:
+    print(f"\n{len(failures)} failure(s)")
+    sys.exit(1)
+print("\nall context-hooks-once checks passed")

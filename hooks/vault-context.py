@@ -61,6 +61,11 @@ try:
 except Exception:  # fail-open: a context-injector must never break a prompt
     def vault_root_for(target: Path):  # type: ignore
         return None
+try:
+    from _lib.session_echo import should_emit  # noqa: E402
+except Exception:  # fail-open: without it every matching prompt gets the files, as before
+    def should_emit(key, payload, session_id):  # type: ignore
+        return True
 
 MAX_CHARS = 4000  # per file truncation limit
 DEFAULT_LANGS = "en,es"  # override with VAULT_CONTEXT_LANGS
@@ -210,14 +215,28 @@ def main():
             seen.add(f)
             unique_files.append(f)
 
+    # tickets#8403 — a file already added in this session, unchanged since, is still in the conversation: it is
+    # named, not added again. It lands again when it changes, and once after a compaction (pre-compact-context.py).
+    session_id = payload.get("session_id")
     parts = [f"[vault-context] Vault files auto-loaded for this query (vault: {vault}):\n"]
+    unchanged = []
     for rel_path in unique_files:
         content = read_file(vault, rel_path)
-        if content:
+        if not content:
+            continue
+        if should_emit(f"vault-context:{vault}/{rel_path}", content, session_id):
             parts.append(f"\n=== {rel_path} ===\n{content}")
+        else:
+            unchanged.append(rel_path)
 
-    if len(parts) <= 1:
+    if len(parts) <= 1 and not unchanged:
         sys.exit(0)
+    if unchanged:
+        if len(parts) <= 1:
+            parts = [f"[vault-context] (vault: {vault})"]
+        parts.append(
+            "\nAlready in this conversation, unchanged since they were added: " + ", ".join(unchanged) + "."
+        )
 
     out = {
         "hookSpecificOutput": {

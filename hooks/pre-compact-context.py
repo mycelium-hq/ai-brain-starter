@@ -11,7 +11,15 @@ as subshell syntax and the hook crashes. Moving the JSON content to a
 Python script with json.dumps eliminates the shell-quoting surface entirely.
 """
 import json
+from pathlib import Path
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from _lib.session_echo import forget  # noqa: E402
+except Exception:  # fail-open: the compaction message must still go out
+    def forget(session_id):  # type: ignore
+        return None
 
 
 SYSTEM_MESSAGE = (
@@ -25,7 +33,21 @@ SYSTEM_MESSAGE = (
 )
 
 
+def _session_id() -> str:
+    """The session being compacted, from the hook's stdin JSON; "" when there is none."""
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            return ""
+        data = json.loads(sys.stdin.read() or "{}")
+        return str(data.get("session_id") or "") if isinstance(data, dict) else ""
+    except Exception:
+        return ""
+
+
 def main() -> int:
+    # tickets#8403 — the prompt hooks add a block once per session (_lib/session_echo). The summary that is about
+    # to replace the conversation may drop one, so each may land again once after it.
+    forget(_session_id())
     payload = {
         "continue": True,
         "systemMessage": SYSTEM_MESSAGE,

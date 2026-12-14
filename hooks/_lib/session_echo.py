@@ -104,3 +104,19 @@ def should_emit(key: str, payload: str, session_id: str | None) -> bool:
     except Exception:
         # Any failure at all: emit. Never trade coverage for quiet.
         return True
+
+
+def forget(session_id: str | None) -> None:
+    """Drop what this session has emitted, so every payload emits again once.
+
+    For a compaction (tickets#8403): the summary that replaces the conversation
+    may not keep a block an injector added earlier, so after it the block must be
+    allowed to land again. Fail-open like should_emit: on any error the state
+    simply stays, and a missing file is already the "emit everything" state.
+    """
+    if not session_id:
+        return
+    try:
+        _state_path(session_id).unlink()
+    except Exception:
+        pass

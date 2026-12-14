@@ -119,11 +119,9 @@ NO_TEST_BASELINE: Set[str] = {
     "agent-briefing-check",
     "list-wip-stashes-on-session-start",
     "permission-denied",
-    "pre-compact-context",
     "migrate-to-user-level",
     # -- context injection / routing --
     "inject-best-of-best-on-consulting",
-    "inject-love-language-context",
     "route-suggest",
     # -- validators (assert a shape; a dead one passes everything) --
     "validate-subagent-return",

@@ -9,6 +9,18 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-14: Your priorities and people's love languages are added once per session
+
+When you asked Claude about your plans or priorities, it added your Current Priorities
+and Open Loops notes to the message, and it added a person's love-language section when
+you named them. It did that again on every later message that matched, though the same
+text was already in the conversation: one measured session carried the same priorities
+15 times. Now each one is added the first time a message needs it. Later messages get
+one line saying it is already there, so Claude uses what it has. It is added again when
+the note changes, in a new session, and once after Claude compacts the conversation.
+
+---
+
 ## 2026-12-14: Moving your vault always checks a backup first, and can be undone
 
 `relocate-vault.sh --force` used to skip the backup check along with the Obsidian
