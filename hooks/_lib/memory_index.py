@@ -38,6 +38,11 @@ regex that recognises only the canonical one reports correctly-indexed
 memories as missing. A false "your memory is invisible" is worse than counting
 a filename mentioned in prose, which a reader can in fact find.
 
+Every start and compaction re-reads this, so identical findings in several
+projects share one line, and a report where everything still loads (over budget,
+under the cliff) is one line said when the projects change and then weekly.
+Anything that is NOT loading is said every time.
+
 Consumed by `hooks/session-start-context.py` — the loader announces what it
 could not load. It lives here rather than in its own SessionStart hook because
 that event is at its cold-start fan-out budget, and a housekeeping check does
@@ -52,6 +57,14 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+
+try:  # imported as `_lib.memory_index`, or bare with hooks/_lib on sys.path
+    from . import standing_report
+except ImportError:
+    try:
+        import standing_report
+    except ImportError:
+        standing_report = None  # fail-open: say everything, every time
 
 # The reader stops loading PAST this many bytes. Entries below the cut are
 # silently unread, which is the whole bug. Band is (WARN, CLIFF].
@@ -147,11 +160,11 @@ def _linked_tier2(mdir: Path, tier1_text: str):
 
 def audit(mdir: Path):
     """Problems for one memory dir, as text. Empty list = healthy."""
-    return [text for text, _fix in _audit_tagged(mdir)]
+    return [text for text, _fix, _lost in _audit_tagged(mdir)]
 
 
 def _audit_tagged(mdir: Path):
-    """(problem text, remediation) pairs for one memory dir.
+    """(problem text, remediation, is something not loading) for one memory dir.
 
     The remediation travels WITH the finding so the caller can close on the
     fixes that actually fired instead of reciting every fix this module knows.
@@ -166,7 +179,8 @@ def _audit_tagged(mdir: Path):
         return []
 
     problems = []
-    problems.extend((t, FIX_SIZE) for t in _size_problems("MEMORY.md", size))
+    problems.extend(
+        (t, FIX_SIZE, size > READ_CLIFF_BYTES) for t in _size_problems("MEMORY.md", size))
 
     linked, orphans = _linked_tier2(mdir, text)
 
@@ -177,8 +191,10 @@ def _audit_tagged(mdir: Path):
     for sub in linked:
         try:
             loaded_text.append(sub.read_text(encoding="utf-8", errors="replace"))
+            sub_size = sub.stat().st_size
             problems.extend(
-                (t, FIX_SIZE) for t in _size_problems(sub.name, sub.stat().st_size))
+                (t, FIX_SIZE, sub_size > READ_CLIFF_BYTES)
+                for t in _size_problems(sub.name, sub_size))
         except OSError as exc:
             unreadable.append("{} ({})".format(sub.name, exc.__class__.__name__))
     haystack = "\n".join(loaded_text)
@@ -189,6 +205,7 @@ def _audit_tagged(mdir: Path):
             "unknown, not absent: {}. Fix the read before trusting any "
             "reachability result below.".format(len(unreadable), ", ".join(unreadable)),
             FIX_UNREADABLE,
+            True,
         ))
 
     if orphans:
@@ -197,6 +214,7 @@ def _audit_tagged(mdir: Path):
             "loads them and any memory only they list is invisible: {}.".format(
                 len(orphans), ", ".join(p.name for p in orphans)),
             FIX_ORPHAN,
+            True,
         ))
 
     unreachable = [p.name for p in _topic_files(mdir) if p.name not in haystack]
@@ -214,6 +232,7 @@ def _audit_tagged(mdir: Path):
             "and every future session: {}{}.".format(
                 len(unreachable), tier_note, shown, more),
             FIX_UNREACHABLE,
+            True,
         ))
     return problems
 
@@ -231,28 +250,41 @@ def _size_problems(label: str, size: int):
     return []
 
 
+def _named(projects) -> str:
+    more = len(projects) - 2
+    return ", ".join(projects[:2]) + (" and {} more".format(more) if more > 0 else "")
+
+
 def report() -> str:
     """Human-readable announcement, or '' when everything loads."""
     if os.environ.get("MEMORY_INDEX_TRUNCATION_BYPASS") == "1":
         return ""
-    lines = []
-    fixes = []  # fired remediations, first-seen order, deduped across dirs
+    found = {}  # finding -> the projects it was found in, both in first-seen order
+    where = set()  # folder + index file over budget: what makes the one-line notice news
     for mdir in memory_dirs():
         try:
             problems = _audit_tagged(mdir)
         except Exception:
             continue  # one bad dir must not suppress the others
-        label = mdir.parent.name or str(mdir)
-        for text, fix in problems:
-            lines.append("  [{}] {}".format(label, text))
-            if fix not in fixes:
-                fixes.append(fix)
-    if not lines:
+        for problem in problems:
+            found.setdefault(problem, []).append(mdir.parent.name or str(mdir))
+            where.add("{} {}".format(mdir, problem[0].split(" is ", 1)[0]))
+    if not found:
+        if standing_report:
+            standing_report.forget("memory-index")
         return ""
+    lines = ["[{}] {}".format(_named(projects), text)
+             for (text, _fix, _lost), projects in found.items()]
+    # remediations that fired, first-seen order, deduped across findings
+    fixes = "; ".join(dict.fromkeys(fix for _text, fix, _lost in found))
+    if not any(lost for _text, _fix, lost in found):
+        if standing_report and not standing_report.due("memory-index", "\n".join(sorted(where))):
+            return ""
+        return "**[memory-index]** {} Fix: {}.".format(" ".join(lines), fixes)
     return (
         "**[memory-index]** Something in the memory system will not reach a "
         "future session. An indexed entry is either loaded or its omission is "
-        "announced — this is the announcement.\n\n" + "\n".join(lines) + "\n\n"
-        "Fix: " + "; ".join(fixes) + " — so nothing is dropped in silence. "
+        "announced — this is the announcement.\n\n  " + "\n  ".join(lines) + "\n\n"
+        "Fix: " + fixes + " — so nothing is dropped in silence. "
         "Bypass: MEMORY_INDEX_TRUNCATION_BYPASS=1"
     )

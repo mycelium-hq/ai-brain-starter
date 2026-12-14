@@ -29,6 +29,13 @@ A change of ANY kind — one item added, removed, or edited — restores the ful
 render on the very next fire. The digest line also names the age, so a stuck
 alarm gets LOUDER in meaning as it ages instead of fading.
 
+A HEADS-UP THAT ASKS FOR NOTHING NOW
+------------------------------------
+`due()` is the other contract, for a notice the reader cannot or need not act on
+today: said when it is news, then weekly, and nothing in between. Every start and
+every compaction re-reads SessionStart output, so an unchanged heads-up costs
+context each time. Never use it for a finding that needs action at once.
+
 FAIL-OPEN
 ---------
 Every error path returns the full text. A broken condenser degrades to today's
@@ -156,6 +163,47 @@ def report(key: str, full: str, summary: str, session_id: str | None = None) -> 
         return full
     except Exception:
         return full
+
+
+REMIND_DAYS = 7
+
+
+def due(key: str, signature: str, remind_days: int = REMIND_DAYS) -> bool:
+    """True when a heads-up is worth saying now; False keeps the start-up quiet.
+
+    key        stable id for the notice (per vault or repo when there are several).
+    signature  only what would make it news — the paths, the projects, a coarse
+               count — never a byte count or a timestamp that moves every day.
+
+    True the first time, when the signature changes, and again `remind_days`
+    after it was last said, so a notice a background run consumed still reaches
+    a person. Fail-open: any error answers True.
+    """
+    if os.environ.get(BYPASS_ENV) == "1":
+        return True
+    try:
+        path = _state_file("due-" + key)
+        digest = hashlib.sha1(signature.encode("utf-8", "replace")).hexdigest()[:16]
+        today = date.today()
+        try:
+            prev = json.loads(path.read_text(encoding="utf-8"))
+            said = date.fromisoformat(prev["shown"])
+            if prev["hash"] == digest and 0 <= (today - said).days < remind_days:
+                return False
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # never said, or unreadable state: say it
+        _write(path, {"hash": digest, "shown": today.isoformat()})
+        return True
+    except Exception:
+        return True
+
+
+def forget(key: str) -> None:
+    """The condition is gone, so the next time it appears is news again."""
+    try:
+        _state_file("due-" + key).unlink()
+    except Exception:
+        pass
 
 
 # A SECTION opener: a bracketed tag at column 0, optionally bold-wrapped, with
