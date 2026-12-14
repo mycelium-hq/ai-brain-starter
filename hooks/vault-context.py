@@ -218,10 +218,12 @@ def main():
     # tickets#8403 — a file already added in this session, unchanged since, is still in the conversation: it is
     # named, not added again. It lands again when it changes, and once after a compaction (pre-compact-context.py).
     session_id = payload.get("session_id")
+    # Every file is read before any is recorded as added, so a slow read cut short by the hook's timeout never leaves
+    # one recorded but not printed.
+    contents = [(rel_path, read_file(vault, rel_path)) for rel_path in unique_files]
     parts = [f"[vault-context] Vault files auto-loaded for this query (vault: {vault}):\n"]
     unchanged = []
-    for rel_path in unique_files:
-        content = read_file(vault, rel_path)
+    for rel_path, content in contents:
         if not content:
             continue
         if should_emit(f"vault-context:{vault}/{rel_path}", content, session_id):

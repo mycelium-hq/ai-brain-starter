@@ -123,12 +123,24 @@ with tempfile.TemporaryDirectory() as tmp:
     again = ll("p-1")
     check("love-language: the same session's next prompt does not get it again",
           "MADE-UP QUALITY TIME" not in again and "Already in this conversation" in again, again[:300])
+    check("love-language: the pointer names the card, for a conversation rewound to before it",
+          "Zorbelle Quintavane.md" in again, again[:300])
     card.write_text("# Zorbelle Quintavane\n\n## [[5 Love Languages]]\n- MADE-UP GIFTS\n", encoding="utf-8")
     later = os.stat(card).st_mtime + 5
     os.utime(card, (later, later))
     check("love-language: a changed card lands again", "MADE-UP GIFTS" in ll("p-1"))
     run(PRE_COMPACT, {"session_id": "p-1"}, home, vault)
     check("love-language: after a compaction it lands once more", "MADE-UP GIFTS" in ll("p-1"))
+
+    # A session in a worktree checkout of the vault reads the vault's own cards, not the checkout's older copy.
+    checkout = vault / ".claude" / "worktrees" / "t8403"
+    (checkout / "👤 CRM").mkdir(parents=True)
+    (checkout / "👤 CRM" / card.name).write_text(
+        "# Zorbelle Quintavane\n\n## [[5 Love Languages]]\n- MADE-UP STALE COPY\n", encoding="utf-8")
+    in_checkout = context(run(LOVE_LANGUAGE, {"prompt": "draft a note to Zorbelle Quintavane", "session_id": "p-2"},
+                              home, checkout))
+    check("love-language: a worktree session gets the vault's card",
+          "MADE-UP GIFTS" in in_checkout and "MADE-UP STALE COPY" not in in_checkout, in_checkout[:300])
 
 if failures:
     print(f"\n{len(failures)} failure(s)")

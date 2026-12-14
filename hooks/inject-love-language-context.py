@@ -9,10 +9,12 @@ Pattern: vault-context.py. UserPromptSubmit → check prompt → optionally
 inject additionalContext → exit 0 always (never block).
 
 Vault root auto-detection (in order):
-  1. VAULT_ROOT env var
-  2. Walk up from cwd looking for any `CRM/` or `👤 CRM/` folder
-  3. Walk up from cwd looking for `⚙️ Meta/Current Priorities.md`
-  4. Silent exit if not found
+  1. Walk up from cwd looking for any `CRM/` or `👤 CRM/` folder, or for
+     `⚙️ Meta/Current Priorities.md` (a `.claude/worktrees/<slug>` checkout
+     starts the walk at its vault)
+  2. The shared resolver (`_lib/vault_root.py`): the vault cwd sits in, and
+     the VAULT_ROOT env var only as its last fallback
+  3. Silent exit if not found
 
 CRM folder name auto-detection:
   - `👤 CRM/` (emoji prefix, vault default)
@@ -53,8 +55,11 @@ except Exception:  # fail-open: without it every prompt naming someone gets thei
     def should_emit(key, payload, session_id):  # type: ignore
         return True
 try:
-    from _lib.vault_root import vault_root_for  # noqa: E402
+    from _lib.vault_root import collapse_worktree, vault_root_for  # noqa: E402
 except Exception:  # fail-open: a context-injector must never break a prompt
+    def collapse_worktree(path):  # type: ignore
+        return path
+
     def vault_root_for(target):  # type: ignore
         return None
 
@@ -82,8 +87,9 @@ def find_vault_root() -> Optional[str]:
     (`_lib/vault_root.py`), so a VAULT_ROOT set for one vault never answers with its people for a session working in
     another (MYC-3529).
     """
-    # Walk up from cwd looking for any CRM folder or the canonical meta file
-    cur = os.getcwd()
+    # Walk up from cwd looking for any CRM folder or the canonical meta file. A session in a worktree checkout of the
+    # vault starts at the vault itself: the checkout carries its own copy of the CRM, which may be behind.
+    cur = str(collapse_worktree(Path(os.getcwd())))
     for _ in range(8):
         for name in CRM_DIR_CANDIDATES:
             if os.path.isdir(os.path.join(cur, name)):
@@ -331,8 +337,11 @@ def main() -> None:
         parts.append(info["section"])
         parts.append("")
     if unchanged:
+        # Each with its card, for a conversation rewound to before it was added.
+        cards = [f"{name} ({os.path.relpath(os.path.join(crm_dir, name + '.md'), vault_root)})" for name in unchanged]
         parts.append(
-            "Already in this conversation, unchanged since they were added: " + ", ".join(unchanged) + "."
+            "Already in this conversation, unchanged since they were added (read the card if it is not above): "
+            + ", ".join(cards) + "."
         )
 
     out = {
