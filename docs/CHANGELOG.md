@@ -9,6 +9,26 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-15: The meeting steps start only when you say a meeting ended
+
+The meeting hook also fired on ordinary work talk («save notes for later», «the session
+ended», «done with the review») and on words inside another agent's report, a task
+notification or pasted text, telling Claude to run every meeting step without asking.
+On one heavy user's sessions it fired 241 times; a meeting step followed only 32.
+
+Now:
+- Text the app marks as not yours is left out: task notifications, reminders, other
+  agents' reports, pasted blocks. A slash command's arguments still count.
+- Notes, to-dos and action items need a meeting word next to them («pull my meeting
+  notes», «my notes on the Acme call»). Transcripts and Granola notes start it alone; a
+  recording needs «the», «a» or «my».
+- A session, review, chat or conversation ending no longer starts it, in English or
+  Spanish («the session ended», «la conversación ya terminó»), nor does «the sync is
+  finished» unless someone is named («the sync with Dana is done»). «I just had a…»
+  works with all of these, as before.
+
+---
+
 ## 2026-12-14: The meeting and consulting rules are added once per session too
 
 When you said a meeting had just ended, Claude got your whole meeting-workflow rule (up

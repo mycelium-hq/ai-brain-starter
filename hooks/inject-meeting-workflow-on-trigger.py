@@ -98,6 +98,14 @@ NOUN_ES = (
     r"demo(?:s)?|kickoff(?:s)?|sesion(?:es)?|check[\-\s]?in(?:s)?|taller(?:es)?|"
     r"meeting(?:s)?|call(?:s)?"  # bilingual users mix EN/ES in the same sentence
 )
+# The Spanish nouns for the patterns with no «acabo de» in front, as NOUN_EN_CORE is for English: «esta sesión ya
+# terminó», «la conversación ya terminó» and «trae las tareas de la sesión» are about a Claude Code session or a chat,
+# not a meeting (tickets#2950). A sync or a check-in counts only with someone («el sync con Dana ya terminó»).
+NOUN_ES_CORE = (
+    r"reunion(?:es)?|llamada(?:s)?|sync(?:s)?(?=\s+con\b)|standup(?:s)?|stand-?up(?:s)?|"
+    r"entrevista(?:s)?|junta(?:s)?|reu|demo(?:s)?|kickoff(?:s)?|check-?in(?:s)?(?=\s+con\b)|taller(?:es)?|"
+    r"meeting(?:s)?|call(?:s)?"
+)
 
 # Determiner classes. Required after a "I just <verb>" anchor so verb-of-action
 # usages (e.g. "I just had to call the bank") cannot match — no det between
@@ -130,14 +138,33 @@ NOUN_EN_CORE = (
     r"offsite(?:s)?|demo(?:s)?|all-?hands"
 )
 
-# Nouns for the UNANCHORED completion patterns (no "I just" in front).
-# "sync" is also a data word: "the sync is finished" / "the sync's done" is
-# usually a file, vault or calendar sync, not a meeting. In these patterns
-# it only counts as a meeting when a person follows ("sync with Dana is
-# done"). Anchored forms ("I just had a sync", "wrapped up the sync") still
-# accept bare "sync".
-NOUN_EN_UNANCHORED = NOUN_EN.replace(r"sync(?:s)?|", r"sync(?:s)?(?=\s+with\b)|", 1)
-assert NOUN_EN_UNANCHORED != NOUN_EN
+# Nouns for the UNANCHORED completion patterns (no "I just" in front). Only
+# the core nouns: "the session ended", "the review is done", "our chat is
+# over" are everyday work talk, and fired the cascade with no meeting
+# (tickets#2950). "sync" is also a data word: "the sync is finished" / "the
+# sync's done" is usually a file, vault or calendar sync, not a meeting. In
+# these patterns it only counts as a meeting when a person follows ("sync
+# with Dana is done"). Anchored forms ("I just had a sync", "I just had a
+# chat with Sam") still accept every noun. A check-in or a catch-up with
+# someone is a meeting ("my check-in with Dana is over"); written as two
+# words it is a verb ("check in with Dana when it is done"), so only the
+# joined or hyphenated noun counts.
+NOUN_EN_UNANCHORED = NOUN_EN_CORE.replace(r"sync(?:s)?|", r"sync(?:s)?(?=\s+with\b)|", 1) + (
+    r"|check-?in(?:s)?(?=\s+with\b)|catch-?up(?:s)?(?=\s+with\b)"
+)
+assert NOUN_EN_UNANCHORED != NOUN_EN_CORE
+
+# Modifier slot for the artifact patterns, where a possessive is common
+# ("this morning's meeting", "Dana's call notes").
+MOD_POSS = r"(?:[\w\-']+\s+){0,3}"
+# What a meeting leaves behind. Transcripts, recordings and Granola notes
+# only come from meetings; notes, action items and to-dos come from
+# anything ("save notes", "file the to-dos", "process note"), so those need
+# a meeting word next to them (tickets#2950).
+ARTIFACT_MEETING = r"transcripts?|granola"
+ARTIFACT_ANY = r"notes?|transcripts?|recordings?|granola|action\s+items?|to-?dos"
+ARTIFACT_GENERIC = r"notes?|action\s+items?|to-?dos"
+ARTIFACT_VERB = r"pull|process|file|save|capture|extract"
 
 TRIGGERS_EN = [
     # "I just <verb> <det> [adj×0-3] <noun>" — the standard form.
@@ -155,20 +182,31 @@ TRIGGERS_EN = [
     # "[name]'s [adj×0-2] <noun> (is done|just ended|...)"
     rf"\b[\w\-]+(?:'s|s')\s+(?:[\w\-]+\s+){{0,2}}({NOUN_EN_UNANCHORED})\s+"
     rf"(?:is\s+done|just\s+ended|ended|wrapped|finished)\b",
-    # "done|finished with <det> [adj×0-3] <noun>"
-    rf"\b(?:done|finished)\s+with\s+(?:{DET_EN})\s+{MOD}({NOUN_EN})\b",
+    # "done|finished with <det> [adj×0-3] <core noun>" — no "just", so only the
+    # core nouns: "done with the review" is work talk (tickets#2950).
+    rf"\b(?:done|finished)\s+with\s+(?:{DET_EN})\s+{MOD}({NOUN_EN_CORE})\b",
     # "wrapped|finished|ended (up) <det> [adj×0-3] <noun>" — no "just"
     # required; "finished a call with the client" is a completion signal.
     rf"\b(?:wrapped(?:\s+up)?|finished|ended)\s+(?:{DET_EN})\s+{MOD}({NOUN_EN_CORE})\b",
-    # "Pull|process|file|save|capture|extract [det] [adj×0-3] (notes|transcript|...)"
-    # Artifact list — pull/process targeting the meeting artifact.
-    rf"\b(?:pull|process|file|save|capture|extract)\s+(?:{DET_EN}|all)?\s*"
-    rf"{MOD}(?:notes?|transcripts?|recordings?|granola|action\s+items?|to-?dos)\b",
-    # "Pull|process|file|... <det> [adj×0-3] <noun>" — det REQUIRED so verb-of-
-    # action usages can't match ("pull request review" has no det after "pull"
-    # → no fire). "process today's meeting" / "file the standup note" → fire.
-    rf"\b(?:pull|process|file|save|capture|extract)\s+(?:{DET_EN})\s+"
-    rf"{MOD}({NOUN_EN})\b",
+    # Artifact pulls. "pull|process|... [det] [adj×0-3] (transcript|granola)":
+    # only a meeting leaves these.
+    rf"\b(?:{ARTIFACT_VERB})\s+(?:(?:{DET_EN}|all)\s+)?{MOD_POSS}(?:{ARTIFACT_MEETING})\b",
+    # "pull|process|... <det> [adj×0-3] recording" — det REQUIRED: "file before
+    # recording" is not about a meeting (tickets#2950).
+    rf"\b(?:{ARTIFACT_VERB})\s+(?:{DET_EN}|all)\s+{MOD_POSS}recordings?\b",
+    # "pull my meeting notes" / "file the standup note" / "process today's call
+    # transcript": the meeting word comes first.
+    rf"\b(?:{ARTIFACT_VERB})\s+(?:(?:{DET_EN}|all)\s+)?{MOD_POSS}(?:{NOUN_EN_CORE})\s+(?:{ARTIFACT_ANY})\b",
+    # "pull my notes from this morning's meeting" / "extract action items from
+    # the sync" / "pull my notes on the Acme call": the meeting word comes after.
+    rf"\b(?:{ARTIFACT_VERB})\s+(?:(?:{DET_EN}|all)\s+)?{MOD_POSS}(?:{ARTIFACT_GENERIC})\s+"
+    rf"(?:from|of|on|about)\s+(?:(?:{DET_EN})\s+)?{MOD_POSS}(?:{NOUN_EN_CORE})\b",
+    # "Pull|process|file|... <det> [adj×0-3] <core noun>" — det REQUIRED so
+    # verb-of-action usages can't match ("pull request review" has no det
+    # after "pull" → no fire). "process today's meeting" / "file the standup
+    # note" → fire; "process the review", "save this session" → no fire.
+    rf"\b(?:{ARTIFACT_VERB})\s+(?:{DET_EN})\s+"
+    rf"{MOD}({NOUN_EN_CORE})\b",
     # "<noun>'s done" / "the standup's over" — contracted "is". The
     # possessive pattern above catches "[name]'s meeting is done"; this
     # catches the 's riding on the NOUN itself, which is how people type.
@@ -187,18 +225,24 @@ TRIGGERS_ES = [
     rf"\bacabo\s+de\s+(?:tener|terminar|salir\s+del?|colgar)\s+"
     rf"(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES})\b",
     # "(la|mi|...) [adj×0-3] <noun> [con X] (ya|recien) (termino|acabo|...)"
-    rf"\b(?:{DET_ES})\s+{MOD}({NOUN_ES})\s+(?:con\s+(?:[\w\-]+\s+){{1,5}})?"
+    rf"\b(?:{DET_ES})\s+{MOD}({NOUN_ES_CORE})\s+(?:con\s+(?:[\w\-]+\s+){{1,5}})?"
     rf"(?:ya\s+)?(?:recien\s+)?"
     rf"(?:termino|acabo|se\s+acabo|se\s+termino|fue|ya\s+acabo|ya\s+termino|acabo\s+de\s+terminar)\b",
     # "<noun> con X [ya] (termino|acabo|...)"
-    rf"\b({NOUN_ES})\s+con\s+(?:[\w\-]+\s+){{1,5}}"
+    rf"\b({NOUN_ES_CORE})\s+con\s+(?:[\w\-]+\s+){{1,5}}"
     rf"(?:ya\s+)?(?:termino|acabo|se\s+acabo|ended|ya\s+termino|ya\s+acabo)\b",
     # "ya (termine|acabe|sali de) [det] [adj×0-3] <noun>"
-    rf"\bya\s+(?:termine|acabe|sali\s+del?)\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES})\b",
-    # "trae|saca|pull|... [det] (notas|transcript|...) [de [det] [adj×0-3] <noun>]"
+    rf"\bya\s+(?:termine|acabe|sali\s+del?)\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES_CORE})\b",
+    # "trae|saca|pull|... [det] (transcript|grabacion|granola) [de [det] [adj×0-3] <noun>]"
     rf"\b(?:trae|saca|pull|busca|consigue|extrae)\s+(?:las|los|mis|el|la|todas?|todos?)?\s*"
-    rf"{MOD}(?:notas|transcript|transcripcion|grabacion|granola|to-?dos|tareas|pendientes)"
+    rf"{MOD}(?:transcript|transcripcion|grabacion|granola)"
     rf"(?:\s+del?\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES}))?\b",
+    # "trae|saca|... [det] (notas|tareas|pendientes|to-dos) de [det] [adj×0-3] <noun>":
+    # notes and tasks come from anything ("busca las tareas"), so the meeting
+    # word is REQUIRED here (tickets#2950).
+    rf"\b(?:trae|saca|pull|busca|consigue|extrae)\s+(?:las|los|mis|el|la|todas?|todos?)?\s*"
+    rf"{MOD}(?:notas|to-?dos|tareas|pendientes)"
+    rf"\s+del?\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES_CORE})\b",
 ]
 
 
@@ -213,10 +257,50 @@ def normalize(s: str) -> str:
     return strip_accents(s).lower()
 
 
+# Text inside a markup block is not the member's own typing: a task
+# notification, another agent's report, a reminder, the notes an app sends
+# ahead of the member's words, pasted text. A trigger phrase there fired the
+# whole cascade with no meeting ("process note" in a reviewer's report,
+# "file before recording", tickets#2950). The one block that holds the
+# member's own typing is a slash command's arguments.
+MARKUP_TAG = re.compile(r"<(/?)([A-Za-z][\w:\-]*)\b[^<>]*>")
+OWN_WORDS_TAGS = {"command-args"}
+
+
+def members_words(prompt: str) -> str:
+    """The prompt without the text inside markup blocks, a slash command's arguments kept.
+
+    One pass over the tags, each closing tag paired with the latest open one of its name, so a long paste full of
+    tags that never close (HTML, code) adds no wait before the member's message goes out."""
+    opened: dict = {}
+    cut = []  # spans left out: whole blocks, or only the tags around a slash command's arguments
+    for tag in MARKUP_TAG.finditer(prompt):
+        closing, name = tag.group(1), tag.group(2).lower()  # <SYSTEM-REMINDER> closes with </system-reminder>
+        if not closing:
+            opened.setdefault(name, []).append(tag.span())
+        elif opened.get(name):
+            start, body = opened[name].pop()
+            if name in OWN_WORDS_TAGS:
+                cut += [(start, body), tag.span()]
+            else:
+                cut.append((start, tag.end()))
+    words, at = [], 0
+    for start, end in sorted(cut):
+        if start > at:
+            words.append(prompt[at:start])
+        at = max(at, end)
+    words.append(prompt[at:])
+    return " ".join(words)
+
+
 # A status question ("check if the meeting is finished", "whether the call
 # is over") is asking, not reporting that a meeting ended. A match whose
-# clause starts with if/whether a few words earlier is skipped.
+# clause starts with if/whether a few words earlier is skipped. Only the
+# text just before the match is read: the lead is at most three words back,
+# and reading everything before every skipped match took seconds on a long
+# message full of them.
 QUESTION_LEAD = re.compile(r"\b(?:if|whether)\s+(?:[\w'\-]+\s+){0,3}$")
+QUESTION_LEAD_REACH = 200
 
 
 def matches_trigger(prompt: str) -> Optional[str]:
@@ -224,7 +308,7 @@ def matches_trigger(prompt: str) -> Optional[str]:
     p = normalize(prompt)
     for regex in TRIGGERS_EN + TRIGGERS_ES:
         for m in re.finditer(regex, p):
-            if QUESTION_LEAD.search(p[: m.start()]):
+            if QUESTION_LEAD.search(p[max(0, m.start() - QUESTION_LEAD_REACH): m.start()]):
                 continue
             return m.group(0)
     return None
@@ -373,7 +457,7 @@ def main() -> int:
         if token in prompt:
             return 0
 
-    match = matches_trigger(prompt)
+    match = matches_trigger(members_words(prompt))
     if not match:
         return 0
 
