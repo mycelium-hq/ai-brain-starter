@@ -67,7 +67,8 @@ mkdir -p "$FOOTPRINT_SCRATCH/empty-dev"
 trap 'rm -rf "$FOOTPRINT_SCRATCH"' EXIT
 run_hook() {  # $1=cwd  rest=VAR=VAL env assignments
   local cwd="$1"; shift
-  ( cd "$cwd" && env WORKTREE_FREE_GB=0 WORKTREE_WARN=9999 \
+  ( cd "$cwd" && env -u STANDING_REPORT_BYPASS WORKTREE_FREE_GB=0 WORKTREE_WARN=9999 \
+      STANDING_REPORT_STATE_DIR="$(mktemp -d "$FOOTPRINT_SCRATCH/said.XXXXXX")" \
       ABS_DEV_ROOT="$FOOTPRINT_SCRATCH/empty-dev" \
       WORKTREE_FOOTPRINT_CACHE="$FOOTPRINT_SCRATCH/bloat-cache.json" \
       WORKTREE_FOOTPRINT_FILE_WARN=999999999 "$@" \
@@ -167,6 +168,40 @@ case "$ctx_win" in
   *"relocate-vault.sh"*) echo "FAIL  windows branch: leaked a bash .sh command"; fails=$((fails+1));;
   *) echo "PASS  windows branch: no bash .sh command leaked (neg control)";;
 esac
+
+# ── 10. A heads-up is said once; the freeze class every time. A synced plain
+#        folder asks for nothing today, so the next start says nothing; a synced
+#        git vault keeps speaking until it is fixed.
+SAID="$FOOTPRINT_SCRATCH/said-shared"
+first="$(run_hook "$NEUTRAL" OBSIDIAN_CONFIG="$CONF1" STANDING_REPORT_STATE_DIR="$SAID")"
+again="$(run_hook "$NEUTRAL" OBSIDIAN_CONFIG="$CONF1" STANDING_REPORT_STATE_DIR="$SAID")"
+want_contains "plain synced folder: said the first time" "[cloud-sync]" "$first"
+want_silent   "plain synced folder: not said again"      "$again"
+if [ "$(printf '%s\n' "$first" | wc -l | tr -d ' ')" = "2" ]; then echo "PASS  plain synced folder: a sentence and the command"
+else echo "FAIL  plain synced folder: expected a sentence and the command"; fails=$((fails+1)); fi
+run_hook "$V2" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID" >/dev/null
+ctx="$(run_hook "$V2" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID")"
+want_contains "git vault in sync: said every time" "[cloud-sync]" "$ctx"
+
+# ── 11. Leftover worktrees are reclaimed by the maintenance pass: said once, then
+#        again only when the pile moves by 25.
+PILE="$TMP/pile"; for i in 1 2; do mkdir -p "$PILE/repo-$i"; echo "gitdir: elsewhere" > "$PILE/repo-$i/.git"; done
+pile() { run_hook "$NEUTRAL" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID" ABS_DEV_ROOT="$PILE" DEV_WORKTREE_WARN=1; }
+first="$(pile)"; again="$(pile)"
+want_contains "leftover worktrees: said the first time" "2 leftover session worktree(s)" "$first"
+want_silent   "leftover worktrees: not said again"      "$again"
+for i in $(seq 3 30); do mkdir -p "$PILE/repo-$i"; echo "gitdir: elsewhere" > "$PILE/repo-$i/.git"; done
+want_contains "leftover worktrees: a much bigger pile is news" "30 leftover session worktree(s)" "$(pile)"
+
+# ── 12. A repo over its worktree cap: said once, and news again after a clean-up.
+CAP="$TMP/cap-repo"; git init -q "$CAP" && mkdir -p "$CAP/.claude/worktrees/left-behind"
+cap() { run_hook "$CAP" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID"; }
+first="$(cap)"; again="$(cap)"
+want_contains "worktree cap: said the first time" "orphan dir(s)" "$first"
+want_absent   "worktree cap: not said again"      "orphan dir(s)" "$again"
+rmdir "$CAP/.claude/worktrees/left-behind"; cap >/dev/null
+mkdir "$CAP/.claude/worktrees/left-behind"
+want_contains "worktree cap: back after a clean-up is news" "orphan dir(s)" "$(cap)"
 
 echo
 if [ "$fails" -gt 0 ]; then echo "FAILED: $fails"; exit 1; fi

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Check Claude Code installed version against the latest GitHub release.
-# When behind, also surfaces what's new (bullets between current and latest)
-# so the user sees WHAT changed, not just THAT she's behind.
+# When behind, says so in one line that links to what changed.
 # Caches result for 6h to avoid hammering GitHub.
 #
+# Every session start and compaction re-reads what a SessionStart hook prints, so
+# a cached reading is replayed only when it is news: it changed since it was last
+# said, a week passed, or it is far enough behind that an upgrade is due.
+#
 # Wired into SessionStart. Permanent guard against (a) falling behind on releases
-# AND (b) missing release-payload features that should drive setup changes.
-# Cantrill blind-spot fix codified 2026-05-08: the previous version was a tier-1
-# alarm without payload — surfaced "you're behind" but not "here's the diff that
-# changed worktree.baseRef behavior."
+# AND (b) missing release-payload features that should drive setup changes: the
+# line links to the changelog. It no longer copies release notes into every
+# session.
 #
 # WHICH BINARY IS MEASURED (MYC-5205). The version that matters is the one of the
 # Claude Code process that spawned this hook, NOT whichever `claude` the PATH
@@ -65,11 +67,13 @@
 #   CLAUDE_VERSION_CHECK_SCAN_TIMEOUT_SEC   bound on the whole install-skew scan
 #                                           (default 30). Both bounds are 1 to 3 digits
 #                                           with no leading zero, else the default.
+#   CLAUDE_VERSION_CHECK_REMIND_SEC         how long an unchanged reading stays quiet
+#                                           once said (default 604800, a week)
 #   CLAUDE_VERSION_CHECK_CACHE_FILE         use exactly this file as the cache: no
 #                                           per-binary key, no mirror, no cleanup
 #
 # What it costs. A cache hit: a few `ps` (or /proc) reads and one file read. A miss
-# adds up to two `gh api` calls (not time-bounded, as before), up to two
+# adds one `gh api` call (not time-bounded, as before), up to two
 # `claude --version` probes (10 s each) and the install scan: one directory level of
 # ~/Library/LaunchAgents plus a few globs, no recursive walk, 30 s at the outside. The
 # probes and the scan are bounded by perl's alarm, or by `timeout`; with neither
@@ -105,7 +109,9 @@ LEGACY_CACHE_FILE="$CACHE_FILE"   # un-keyed name: written as the "last banner" 
 # the TTL, NOT a releases-feed-vs-npm lag (both feeds verified in agreement).
 CACHE_TTL_SEC=$((6 * 60 * 60))    # 6 hours
 WARN_VERSION_GAP=3                # warn loudly if behind by N or more patch versions
-DIFF_BULLET_LIMIT=8               # max bullets to surface from the changelog diff
+CHANGES_URL=https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+REMIND_SEC=${CLAUDE_VERSION_CHECK_REMIND_SEC:-604800}
+case $REMIND_SEC in ''|*[!0-9]*|??????????*) REMIND_SEC=604800 ;; esac
 KEYED_CACHE_KEEP_DAYS=14          # drop per-binary cache files untouched this long
 # A time bound from the environment: 1 to 3 digits, no leading zero, else the default.
 # Zero turns perl's alarm off, and so does a number past 32 bits (4294967296 wraps to 0).
@@ -318,6 +324,23 @@ select_cache_file "${ANC_PATH:-$path_claude}"
 LOOKUP_CACHE_FILE=$CACHE_FILE
 
 now=$(date +%s)
+
+# True when the cached reading in $1 is worth printing now, and remembers that it
+# was: a checksum and the time, next to it. Only a reading that reaches stdout,
+# where the model reads it, counts as said.
+reading_is_news() {
+  local sum="" said_sum="" said_at=""
+  sum=$(cksum < "$1") || return 0
+  sum=${sum// /-}
+  if [[ -f "$1.said" ]]; then read -r said_sum said_at < "$1.said"; fi
+  case $said_at in ''|*[!0-9]*) said_at=0 ;; esac
+  if [[ "$said_sum" == "$sum" ]] && (( now >= 10#$said_at && now - 10#$said_at < 10#$REMIND_SEC )) &&
+     ! grep -qE '(versions|release line) behind\)|overdue for an upgrade\.' "$1" 2>/dev/null; then
+    return 1
+  fi
+  printf '%s %s\n' "$sum" "$now" > "$1.said" 2>/dev/null
+  return 0
+}
 # `-nt` is a shell builtin (no stat), and follows symlinks: a bin entry that points
 # at a reinstalled file is newer than a reading taken before the reinstall. PATH's
 # claude voids a reading as well as the keyed binary: a fallback reading is saved under
@@ -334,9 +357,11 @@ if [[ -f "$CACHE_FILE" ]] && ! { [[ -n "$CACHE_BIN" ]] &&
       # the reader has no way to tell. Stamp the age whenever it is old enough to
       # matter, so a stale answer announces itself instead of impersonating a
       # fresh one.
-      cat "$CACHE_FILE"
-      if [[ -s "$CACHE_FILE" ]] && (( age >= 3600 )); then
-        printf '[claude-code-version] (reading is %dh old; upstream ships ~daily, so the real head may already be newer)\n' "$(( age / 3600 ))"
+      if [[ -s "$CACHE_FILE" ]] && reading_is_news "$CACHE_FILE"; then
+        cat "$CACHE_FILE"
+        if (( age >= 3600 )); then
+          printf '[claude-code-version] (reading is %dh old; upstream ships ~daily, so the real head may already be newer)\n' "$(( age / 3600 ))"
+        fi
       fi
       exit 0
     fi
@@ -562,6 +587,17 @@ def vkey(v):
     return tuple(int(x) for x in m.groups()) if m else (-1,)
 
 
+newest = vkey(sys.argv[3]) if len(sys.argv) > 3 else (-1,)
+allowed = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 3
+
+
+def overdue(v):
+    mine = vkey(v)
+    if len(mine) != 3 or len(newest) != 3:
+        return False
+    return mine[:2] < newest[:2] or (mine[:2] == newest[:2] and newest[2] - mine[2] >= allowed)
+
+
 def short(p):
     # Shown as '?': the C0 controls and DEL, the C1 controls (U+0085, NEL, is a line break), the
     # line and paragraph separators U+2028 and U+2029, every bidirectional control (U+061C, U+200E,
@@ -579,11 +615,15 @@ rows.sort(key=lambda row: vkey(row[0]), reverse=True)
 shown = "; ".join("%s %s" % (v, short(p)) for v, p in rows[:8])
 if len(rows) > 8:
     shown += "; +%d more" % (len(rows) - 8)
-line = ("[claude-code-version] SKEW: %d Claude Code installs report %d different versions: %s. "
+# A copy the desktop app manages updates with the app, so no upgrade here can fix it.
+APP_DIR = os.path.join(real(HOME), "Library", "Application Support", "Claude") + os.sep
+late = ("At least one is overdue for an upgrade. "
+        if any(overdue(v) and not real(p).startswith(APP_DIR) for v, p in rows) else "")
+line = ("[claude-code-version] SKEW: %d Claude Code installs report %d different versions: %s. %s"
         "Sessions and scheduled jobs run whichever copy their PATH reaches first. "
         "Upgrade each npm install with its own --prefix; a bare npm i -g installs under "
         "whichever node comes first on PATH."
-        % (len(rows), len(versions), shown))
+        % (len(rows), len(versions), shown, late))
 if unreadable:
     line += " (%d LaunchAgent plist(s) could not be read.)" % unreadable
 sys.stdout.buffer.write((line + "\n").encode("utf-8", "replace"))
@@ -597,7 +637,7 @@ skew_line=""
 if command -v python3 >/dev/null 2>&1; then
   # Under the same bounded runner as the probes: the scan reads every PATH and LaunchAgent
   # directory, and its own wall-clock budget only covers the `--version` runs inside it.
-  skew_line=$(run_bounded "$SCAN_TIMEOUT_SEC" python3 -I -c "$SKEW_PY" "$measured_path" "$current" 2>/dev/null)
+  skew_line=$(run_bounded "$SCAN_TIMEOUT_SEC" python3 -I -c "$SKEW_PY" "$measured_path" "$current" "$latest" "$WARN_VERSION_GAP" 2>/dev/null)
   skew_rc=$?
   if [[ "$skew_rc" -ne 0 ]]; then
     case $skew_rc in
@@ -635,11 +675,28 @@ if [[ "$current" != "$latest" ]]; then
     *) [[ -n "$cur_patch" && -n "$lat_patch" && ${#cur_patch} -le 9 && ${#lat_patch} -le 9 ]] &&
          gap=$(( 10#$lat_patch - 10#$cur_patch )) ;;
   esac
+  # Patch numbers compare only within one release line: 2.1.60 against 2.2.3 is behind, not ahead.
+  newer_line=0
+  IFS=. read -r cur_major cur_minor _ <<<"$current"
+  IFS=. read -r lat_major lat_minor _ <<<"$latest"
+  if [[ "$cur_major.$cur_minor" != "$lat_major.$lat_minor" ]]; then
+    gap=""
+    case "$cur_major$cur_minor$lat_major$lat_minor" in
+      ''|*[!0-9]*) ;;
+      *) if [[ -n "$cur_major" && -n "$cur_minor" && -n "$lat_major" && -n "$lat_minor" ]] &&
+            (( ${#cur_major} <= 9 && ${#cur_minor} <= 9 && ${#lat_major} <= 9 && ${#lat_minor} <= 9 )) &&
+            (( 10#$lat_major > 10#$cur_major || (10#$lat_major == 10#$cur_major && 10#$lat_minor > 10#$cur_minor) )); then
+           newer_line=1
+         fi ;;
+    esac
+  fi
 
   # How to upgrade THE BINARY THAT WAS MEASURED. A bare `npm i -g` installs under
   # whichever node is first on PATH, which is how three copies drifted apart.
   measured_real=$(resolve_path "$measured_path")
-  if [[ -n "$gap" ]] && (( gap >= WARN_VERSION_GAP )); then
+  if (( newer_line )); then
+    up_verb="Upgrade"; behind=" (a release line behind)"
+  elif [[ -n "$gap" ]] && (( gap >= WARN_VERSION_GAP )); then
     up_verb="Upgrade"; behind=" ($gap versions behind)"
   else
     up_verb="Upgrade when convenient"; behind=""
@@ -658,77 +715,9 @@ if [[ "$current" != "$latest" ]]; then
     *)
       up_hint="$up_verb: npm i -g @anthropic-ai/claude-code@latest" ;;
   esac
-  headline="[claude-code-version] $current ($src_label) → latest $latest${behind}. $up_hint"
-
-  # Fetch the CHANGELOG.md diff between current and latest. Best-effort:
-  # any failure here just means we fall back to the headline-only message.
-  # Use a temp file rather than a pipe to avoid SIGPIPE in nested heredocs.
-  diff_block=""
-  changelog_tmp=$(mktemp -t claude-code-changelog.XXXXXX 2>/dev/null)
-  if [[ -n "$changelog_tmp" ]]; then
-    if gh api repos/anthropics/claude-code/contents/CHANGELOG.md \
-         -H "Accept: application/vnd.github.raw" \
-         > "$changelog_tmp" 2>/dev/null && [[ -s "$changelog_tmp" ]]; then
-      diff_block=$(python3 -I - "$current" "$latest" "$DIFF_BULLET_LIMIT" "$changelog_tmp" <<'PY' 2>/dev/null
-import sys, re
-sys.stdout.reconfigure(encoding="utf-8")   # -I ignores PYTHONUTF8: the locale must not pick
-current = sys.argv[1]
-latest = sys.argv[2]
-limit = int(sys.argv[3])
-text = open(sys.argv[4], encoding="utf-8").read()
-
-sections = re.split(r'^## ', text, flags=re.MULTILINE)
-
-def parse_version(s):
-    m = re.match(r'^(\d+)\.(\d+)\.(\d+)', s.strip())
-    return tuple(int(x) for x in m.groups()) if m else None
-
-cur_t = parse_version(current)
-lat_t = parse_version(latest)
-if not cur_t or not lat_t:
-    sys.exit(0)
-
-picked = []
-for sec in sections[1:]:
-    head_line = sec.split('\n', 1)[0].strip()
-    v = parse_version(head_line)
-    if not v:
-        continue
-    if cur_t < v <= lat_t:
-        picked.append((v, head_line, sec))
-
-if not picked:
-    sys.exit(0)
-
-picked.sort(reverse=True)
-
-bullets = []
-for v, head, sec in picked:
-    body = sec.split('\n', 1)[1] if '\n' in sec else ''
-    for line in body.splitlines():
-        line = line.rstrip()
-        if line.startswith('- ') and not line.startswith('  - '):
-            bullets.append(f"  . [{head.split()[0]}] {line[2:]}")
-            if len(bullets) >= limit:
-                break
-    if len(bullets) >= limit:
-        break
-
-if bullets:
-    print(f"[claude-code-version] What's new since {current} (top {len(bullets)} bullets):")
-    print('\n'.join(bullets))
-PY
-      )
-    fi
-    rm -f "$changelog_tmp"
-  fi
-
-  if [[ -n "$diff_block" ]]; then
-    msg="${headline}
-${diff_block}"
-  else
-    msg="$headline"
-  fi
+  # What changed is a link, not a copy, and sits before the hint so the command
+  # still ends the line.
+  msg="[claude-code-version] $current ($src_label) → latest $latest${behind} (what changed: $CHANGES_URL). $up_hint"
 fi
 
 if [[ -n "$skew_line" ]]; then
