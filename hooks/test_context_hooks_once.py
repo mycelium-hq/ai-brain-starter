@@ -36,7 +36,7 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     if cond:
         print(f"PASS  {label}")
     else:
-        print(f"FAIL  {label}{(' — ' + detail) if detail else ''}")
+        print(f"FAIL  {label}{(' - ' + detail) if detail else ''}")
         failures.append(label)
 
 

@@ -45,7 +45,7 @@ def _session_id() -> str:
 
 
 def main() -> int:
-    # tickets#8403 — the prompt hooks add a block once per session (_lib/session_echo). The summary that is about
+    # tickets#8403 - the prompt hooks add a block once per session (_lib/session_echo). The summary that is about
     # to replace the conversation may drop one, so each may land again once after it.
     forget(_session_id())
     payload = {
