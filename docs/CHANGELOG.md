@@ -9,6 +9,22 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-14: Start-up warnings speak when something changes, not every time
+
+Claude re-reads what these warnings print at the start of every session and after
+every compaction, so an unchanged one was costing you context again and again.
+Now the ones that ask for nothing today are one line, shown when they change and
+then once a week: your notes syncing through a cloud folder (when there is no Git
+inside), leftover worktrees the maintenance pass cleans up anyway, synced folders
+the daily scan could not finish, a memory index over budget but still fully loaded
+(identical copies in several projects count once), and the Claude Code version.
+The version line links to the changelog and no longer copies release notes into
+the session. Anything that needs action still shows every time: machinery found in
+a synced folder, a synced vault with Git inside, low disk, memory entries that are
+not loading, or a Claude Code three or more versions behind.
+
+---
+
 ## 2026-12-14: Moving your vault always checks a backup first, and can be undone
 
 `relocate-vault.sh --force` used to skip the backup check along with the Obsidian

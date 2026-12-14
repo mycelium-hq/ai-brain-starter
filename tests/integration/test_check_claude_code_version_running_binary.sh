@@ -108,15 +108,13 @@ for tool in perl awk ps cksum stat readlink mktemp date sed find mv cat bash; do
     { echo "FAIL: '$tool' is not on the test PATH; the hook needs it"; exit 1; }
 done
 
-# gh: answers the release lookup from FAKE_LATEST, refuses the changelog (unless
-# FAKE_CHANGELOG names a file to serve as it), and logs every call so the cache
-# assertions can count network round trips.
+# gh: answers the release lookup from FAKE_LATEST, refuses everything else, and
+# logs every call so the cache assertions can count network round trips.
 cat > "$SHIM/gh" <<'EOF'
 #!/bin/sh
 echo "gh $*" >> "${GH_LOG:-/dev/null}"
 case "$*" in
   *releases/latest*) echo "v${FAKE_LATEST:-10.0.0}" ;;
-  *contents/CHANGELOG.md*) [ -n "${FAKE_CHANGELOG:-}" ] && cat "$FAKE_CHANGELOG" ;;
   *) exit 1 ;;
 esac
 EOF
@@ -210,7 +208,7 @@ run_hook() {
   env -u CLAUDE_VERSION_CHECK_WALK_FROM_PID -u CLAUDE_VERSION_CHECK_CACHE_FILE \
       -u CLAUDE_VERSION_CHECK_PROBE_TIMEOUT_SEC -u CLAUDE_VERSION_CHECK_SCAN_TIMEOUT_SEC \
       PATH="$TEST_PATH" GH_LOG="$GH_LOG" FAKE_LATEST="$LATEST" \
-      CLAUDE_VERSION_CHECK_KNOWN_INSTALLS="$KNOWN" \
+      CLAUDE_VERSION_CHECK_KNOWN_INSTALLS="$KNOWN" CLAUDE_VERSION_CHECK_REMIND_SEC=0 \
       "${envs[@]+"${envs[@]}"}" "$@" > "$TMP/out" 2> "$TMP/err"
   RC=$?
   OUT="$(cat "$TMP/out")"; ERR="$(cat "$TMP/err")"
@@ -720,20 +718,14 @@ plant_path_claude 1.1.1
 LATEST=2.0.0
 HOSTILE="$TMP/hostile"; rm -rf "$HOSTILE"; mkdir -p "$HOSTILE"
 printf 'open("IMPORTED-glob", "w").close()\n' > "$HOSTILE/glob.py"
-printf 'open("IMPORTED-re", "w").close()\n' > "$HOSTILE/re.py"
-printf '## 2.0.0\n\n- something new\n' > "$TMP/changelog.md"
-# positive controls: an interpreter that is not isolated DOES import them from this
-# directory, so the assertions below are able to fail. Some interpreters import `re`
-# during their own startup, before any script line runs; a planted re.py can then never
-# reach the changelog parser, and that half is covered by the argv check further down.
+# positive control: an interpreter that is not isolated DOES import it from this
+# directory, so the assertions below are able to fail.
 ( cd "$HOSTILE" && python3 -c 'import glob' ) > /dev/null 2>&1
-( cd "$HOSTILE" && printf 'import sys, re\n' | python3 - ) > /dev/null 2>&1
 if [ -e "$HOSTILE/IMPORTED-glob" ]; then
   ok "planted modules: a plain python3 -c in that directory imports its glob.py (the check can fail)"
 else
   bad "planted modules: the fixture does not shadow glob for a plain interpreter" "$(ls -A "$HOSTILE")"
 fi
-RE_SHADOWABLE=0; [ -e "$HOSTILE/IMPORTED-re" ] && RE_SHADOWABLE=1
 rm -f "$HOSTILE"/IMPORTED-*
 # every python3 the hook starts is recorded by a shim that then runs the real one
 mkdir -p "$TMP/pyshim"
@@ -741,7 +733,7 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "$PY_ARGV_LOG"\nexec "%s" "$@"\n' "$P
 chmod +x "$TMP/pyshim/python3"
 PY_ARGV_LOG="$TMP/py-argv.log"; rm -f "$PY_ARGV_LOG"
 TEST_PATH_SAVE="$TEST_PATH"; TEST_PATH="$TMP/pyshim:$TEST_PATH"
-run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 FAKE_CHANGELOG="$TMP/changelog.md" PY_ARGV_LOG="$PY_ARGV_LOG" \
+run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 PY_ARGV_LOG="$PY_ARGV_LOG" \
   -- sh -c 'cd "$1" && exec bash "$2"' sh "$HOSTILE" "$TARGET"
 TEST_PATH="$TEST_PATH_SAVE"
 if [ ! -e "$HOSTILE/IMPORTED-glob" ]; then
@@ -749,62 +741,18 @@ if [ ! -e "$HOSTILE/IMPORTED-glob" ]; then
 else
   bad "planted modules: a glob.py in the working directory ran inside the hook" "$(ls -A "$HOSTILE")"
 fi
-if [ "$RE_SHADOWABLE" = 1 ]; then
-  if [ ! -e "$HOSTILE/IMPORTED-re" ]; then
-    ok "planted modules: the changelog parser imported nothing from the working directory"
-  else
-    bad "planted modules: a re.py in the working directory ran inside the hook" "$(ls -A "$HOSTILE")"
-  fi
+# the helper must have RUN for the absence above to mean anything
+if ! has "$ALL" "scan failed" && [ -s "$PY_ARGV_LOG" ]; then
+  ok "planted modules: the skew scan did run"
 else
-  echo "NOTE  this interpreter imports re before any script line runs, so a planted re.py cannot show the changelog parser's exposure here"
-fi
-# both helpers must have RUN for the absence above to mean anything
-if has "$ALL" "What's new since 1.1.1" && ! has "$ALL" "scan failed"; then
-  ok "planted modules: both helpers did run (changelog bullets printed, the scan did not fail)"
-else
-  bad "planted modules: the helpers did not both run, so the checks above prove nothing" "$ALL"
+  bad "planted modules: the scan did not run, so the check above proves nothing" "$ALL"
 fi
 # the interpreter-independent half: no python3 is started without -I
 argv_n=0; [ -f "$PY_ARGV_LOG" ] && argv_n="$(wc -l < "$PY_ARGV_LOG" | tr -d ' ')"
-if [ "$argv_n" -ge 2 ] && [ "$(sort -u "$PY_ARGV_LOG")" = "-I" ]; then
-  ok "planted modules: every python3 the hook starts (scan and changelog parser) runs isolated (-I)"
+if [ "$argv_n" -ge 1 ] && [ "$(sort -u "$PY_ARGV_LOG")" = "-I" ]; then
+  ok "planted modules: every python3 the hook starts runs isolated (-I)"
 else
   bad "planted modules: a python3 was started without -I" "started $argv_n, first args seen: [$([ -f "$PY_ARGV_LOG" ] && sort "$PY_ARGV_LOG" | uniq -c | tr '\n' ';')]"
-fi
-
-# =============================================================================
-echo "=== the changelog parser reads and prints UTF-8 whatever the locale says"
-reset_state
-# -I makes the interpreter ignore PYTHONUTF8 and its kin, so its default encoding is the
-# locale's. Under a locale whose encoding is ASCII, reading a changelog that holds any
-# non-ASCII text raised, and so did printing a bullet that does; the helper's errors are
-# hidden, so the "what's new" bullets just vanished. The control proves this host's ASCII
-# locale really rejects UTF-8 for a plain read; without one the check cannot show anything.
-ASCII_LOC=en_US.US-ASCII
-printf 'caf\303\251\n' > "$TMP/utf8-sample.txt"
-if LC_ALL=$ASCII_LOC LANG=$ASCII_LOC "$PY3" -I -c 'import sys; open(sys.argv[1]).read()' "$TMP/utf8-sample.txt" > /dev/null 2>&1; then
-  echo "NOTE  this host has no locale whose default encoding rejects UTF-8, so the changelog parser's encoding cannot be shown here"
-else
-  ok "utf-8 changelog: the control locale ($ASCII_LOC) makes a plain interpreter reject UTF-8 (the check can fail)"
-  plant_path_claude 1.1.1
-  LATEST=2.0.0
-  # (a) non-ASCII text only in an older section: read, but not printed
-  printf '## 2.0.0\n\n- plain bullet\n\n## 0.0.1\n\n- the old \342\206\222 arrow\n' > "$TMP/changelog-read.md"
-  run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 FAKE_CHANGELOG="$TMP/changelog-read.md" LC_ALL=$ASCII_LOC LANG=$ASCII_LOC
-  if has "$ALL" "[2.0.0] plain bullet"; then
-    ok "utf-8 changelog: non-ASCII text elsewhere in the file does not take the bullets down"
-  else
-    bad "utf-8 changelog: the file was read with the locale's encoding" "all=[$ALL]"
-  fi
-  # (b) a bullet that is itself non-ASCII
-  printf '## 2.0.0\n\n- caf\303\251 bullet\n' > "$TMP/changelog-print.md"
-  rm -f "$HOME/.claude/.claude-code-version-check"*
-  run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 FAKE_CHANGELOG="$TMP/changelog-print.md" LC_ALL=$ASCII_LOC LANG=$ASCII_LOC
-  if has "$ALL" "[2.0.0] $(printf 'caf\303\251') bullet"; then
-    ok "utf-8 changelog: a non-ASCII bullet is printed as UTF-8"
-  else
-    bad "utf-8 changelog: the bullet was printed with the locale's encoding" "all=[$ALL]"
-  fi
 fi
 
 # =============================================================================
@@ -864,8 +812,8 @@ if need_cc "control 4"; then
   plant_path_claude 1.1.1
   via_ancestor "$TMP/anc/claude"
   first_calls="$(gh_calls)"
-  if has "$ERR" "9.9.9 (running binary:" && [ "$first_calls" = 2 ]; then
-    ok "control 4: first session (ancestor 9.9.9) is a fresh reading: banner on stderr, 2 gh calls"
+  if has "$ERR" "9.9.9 (running binary:" && [ "$first_calls" = 1 ]; then
+    ok "control 4: first session (ancestor 9.9.9) is a fresh reading: banner on stderr, 1 gh call"
   else
     bad "control 4: first ancestor session should be a miss" "calls=$first_calls err=[$ERR]"
   fi
@@ -914,8 +862,8 @@ if need_cc "control 4b"; then
   build_fake "$TMP/anc/claude" no-version-here
   plant_path_claude 1.1.1
   via_ancestor "$TMP/anc/claude"; q1="$(gh_calls)"
-  if has "$ERR" "1.1.1 (PATH claude:" && has "$ERR" "reported no version" && [ "$q1" = 2 ]; then
-    ok "control 4b: an ancestor that reports no version -> PATH's 1.1.1, labeled with why, 2 gh calls"
+  if has "$ERR" "1.1.1 (PATH claude:" && has "$ERR" "reported no version" && [ "$q1" = 1 ]; then
+    ok "control 4b: an ancestor that reports no version -> PATH's 1.1.1, labeled with why, 1 gh call"
   else
     bad "control 4b: the first session should be a labeled PATH fallback" "calls=$q1 err=[$ERR]"
   fi
@@ -1464,7 +1412,7 @@ for spec in "an escape sequence:$(printf '\033[31mX')" "a right-to-left override
     LATEST="9.0.0$extra"
     run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 LC_ALL="$loc"
     H="$(headline)"
-    if has "$H" " latest 9.0.0. Upgrade" && ! hasb "$H" "$extra"; then
+    if has "$H" " latest 9.0.0 (what changed: " && ! hasb "$H" "$extra"; then
       ok "release tag ($loc): 9.0.0 followed by ${spec%%:*} is shown as 9.0.0"
     else
       bad "release tag ($loc): ${spec%%:*} after the tag reached the headline" "headline=[$H]"
@@ -1474,7 +1422,7 @@ done
 rm -f "$HOME/.claude/.claude-code-version-check"*
 LATEST=9.0.0-rc.1
 run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1
-if has "$(headline)" " latest 9.0.0-rc.1. Upgrade"; then
+if has "$(headline)" " latest 9.0.0-rc.1 (what changed: "; then
   ok "release tag: a pre-release tag is shown whole"
 else
   bad "release tag: the trim must keep '-', '.' and the digits" "all=[$ALL]"
@@ -1719,6 +1667,43 @@ if need_cc "gnu stat"; then
   fi
   TEST_PATH="$TEST_PATH_SAVE"
 fi
+
+# =============================================================================
+echo "=== behind by a release is one line that links to what changed"
+reset_state
+plant_path_claude 1.1.1
+LATEST=1.1.2
+run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1
+if [ "$(printf '%s\n' "$ERR" | grep -c .)" = 1 ] &&
+   has "$ERR" "latest 1.1.2 (what changed: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)."; then
+  ok "one line: the headline links the changelog and copies none of it"
+else
+  bad "one line: expected a single line with the changelog link" "err=[$ERR]"
+fi
+
+# =============================================================================
+echo "=== a reading is said when it is news, not at every start"
+reset_state
+plant_path_claude 1.1.1
+# the fleet agrees, so there is one line and it is the version one
+saying() { run_hook CLAUDE_VERSION_CHECK_CACHE_FILE="$TMP/said-cache" CLAUDE_VERSION_CHECK_REMIND_SEC="${1:-}"; }
+printf '%s\n' "[claude-code-version] 1.1.1 -> latest 1.1.2" > "$TMP/said-cache"; rm -f "$TMP/said-cache.said"
+saying; said_first=$OUT; saying; said_again=$OUT
+if has "$said_first" "latest 1.1.2" && [ -z "$said_again" ]; then
+  ok "quiet: a reading is printed once, then not at the next start"
+else
+  bad "quiet: expected once, then nothing" "first=[$said_first] again=[$said_again]"
+fi
+printf '%s\n' "[claude-code-version] 1.1.1 -> latest 1.1.3" > "$TMP/said-cache"
+saying
+if has "$OUT" "latest 1.1.3"; then ok "quiet: a new reading is printed"; else bad "quiet: a changed reading stayed quiet" "[$OUT]"; fi
+saying 0
+if has "$OUT" "latest 1.1.3"; then ok "quiet: an unchanged reading comes back once the reminder time has passed"
+else bad "quiet: the reminder never came" "[$OUT]"; fi
+printf '%s\n' "[claude-code-version] 1.1.1 -> latest 1.1.9 (8 versions behind)" > "$TMP/said-cache"
+saying; saying
+if has "$OUT" "8 versions behind"; then ok "quiet: a reading that asks for an upgrade is printed every time"
+else bad "quiet: an overdue upgrade went quiet" "[$OUT]"; fi
 
 # =============================================================================
 echo "=== CLAUDE_VERSION_CHECK_CACHE_FILE pins the cache"

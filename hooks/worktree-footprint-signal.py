@@ -29,6 +29,11 @@ Surfaces (only when something warrants attention — silent when healthy):
     two-option menu a non-technical user can't answer — self-silencing once
     relocated. (MYC-2360 + offer-simplification follow-up)
 
+Every start and compaction re-reads this output, so a line that asks for nothing
+today (a synced plain folder, leftover worktrees the maintenance pass reclaims,
+scan roots that timed out) is said when it changes and then weekly
+(`_lib/standing_report.due`). Anything that needs action is said every time.
+
 Bypass: WORKTREE_FOOTPRINT_BYPASS=1.
 Aggregate-bloat tunables: WORKTREE_FOOTPRINT_FILE_WARN (default 80000),
 WORKTREE_FOOTPRINT_BLOAT_DIRS (extra vault-relative dirs, comma-separated),
@@ -45,6 +50,7 @@ WIRING (SessionStart):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -66,6 +72,12 @@ from _lib.worktree_safety import (  # noqa: E402
     list_worktrees,
     obsidian_vault_paths,
 )
+
+try:
+    from _lib.standing_report import due  # noqa: E402
+except ImportError:  # fail-open: a missing helper must never cost a warning
+    def due(key: str, signature: str, remind_days: int = 7) -> bool:
+        return True
 
 DEFAULT_WARN = 8
 
@@ -113,6 +125,11 @@ def _read_text_bounded(path: Path) -> str | None:
     return result.text if result.ok else None
 
 
+def _short(path: Path) -> str:
+    """A short, filename-safe key for one vault or repo."""
+    return hashlib.sha1(str(path).encode("utf-8", "replace")).hexdigest()[:12]
+
+
 def _sync_guard_lines() -> str | None:
     """Cloud-sync machinery findings from the daily scan's snapshot (MYC-1133).
 
@@ -136,8 +153,20 @@ def _sync_guard_lines() -> str | None:
         snap_text = _read_text_bounded(Path(mod.STATE_PATH))
         if not snap_text:
             return None
-        lines = mod.build_report(json.loads(snap_text))
-        return "\n".join(lines) if lines else None
+        snap = json.loads(snap_text)
+        lines = mod.build_report(snap)
+        if not lines:
+            return None
+        high = any(f.get("severity") == "high" for f in snap.get("findings", []))
+        stale = time.time() - snap.get("scanned_at", 0) > mod.STALE_AFTER_H * 3600
+        if not high and not stale:  # all it has to say: some roots were not finished
+            roots = sorted(str(r) for r in snap.get("truncated_roots") or [])
+            if not due("sync-guard", "\n".join(roots)):
+                return None
+            return (f"[sync-guard] {len(roots)} synced folder(s) timed out mid-scan and were not "
+                    f"fully checked: {', '.join(roots)}. Re-scan: python3 "
+                    f"~/.claude/skills/ai-brain-starter/hooks/check-sync-folder-machinery.py")
+        return "\n".join(lines)
     except Exception:
         return None
 
@@ -572,21 +601,13 @@ def _offer_block(vault: Path, service: str, dest: Path) -> str:
             "nothing breaks), and refuses to move if the backup can't be verified"
         )
     if plain_folder:
+        # One line: a synced plain folder is fine as it is, so nothing here is urgent.
+        backup_first = " (back up first)" if _offer_os() == "windows" else ""
         return (
-            f"🟡 [cloud-sync] The user's notes `{vault}` sync through **{service}**. "
-            f"Notes may sync; rebuildable caches belong on local storage. "
-            f"Do NOT make them choose between options. Keep this plain folder without Git "
-            f"and keep human records in place.\n"
-            f"  DEFAULT FIX — inspect for caches explicitly marked by CACHEDIR.TAG; "
-            f"back up and verify each eligible cache before relocating it:\n"
-            f"      {sidecar_cmd}\n"
-            f"  This path runs no Git commands and never classifies sessions, snapshots or "
-            f"logs as caches from their names. It reports when nothing eligible exists; "
-            f"it does not establish that all untagged machinery is absent. "
-            f"Pause the cache-producing tool first. Reversible with `{rb}` and the same "
-            f"cache-only option. Provider-managed storage and flags stay untouched.\n"
-            f"  Fallback — ONLY if they explicitly want to stop syncing their notes: "
-            f"{move_note}:\n      {move_cmd}"
+            f"🟡 [cloud-sync] The user's notes `{vault}` sync through **{service}**: keep them "
+            f"there, without Git. DEFAULT FIX (Do NOT make them choose): move only caches tagged "
+            f"CACHEDIR.TAG to local disk with `{sidecar_cmd}` (undo: `{rb}`). Only if they ask to "
+            f"stop syncing their notes{backup_first}: `{move_cmd}`"
         )
     return (
         f"🟡 [cloud-sync] The user's brain `{vault}` is inside **{service}** — the "
@@ -623,6 +644,9 @@ def cloud_sync_offer(main_repo: Path | None) -> list[str]:
                 continue  # local disk, or Shape A symlink->local resolved clean
             if _machinery_relocated(vault):
                 continue  # Shape B already applied
+            # A git-backed vault in a synced folder is the freeze class: say it every time.
+            if not (vault / ".git").exists() and not due("cloud-sync-" + _short(vault), service):
+                continue
         except OSError:
             continue
         lines.append(_offer_block(vault, service, _suggest_local_dest(vault)))
@@ -910,7 +934,7 @@ def bloat_signal(vault: Path) -> str:
 DEFAULT_SIBLING_WARN = 20
 
 
-def sibling_worktree_signal() -> str:
+def sibling_worktree_signal(only_if_due: bool = False) -> str:
     """Orphaned <dev-root>/<repo>-<slug> session worktrees (MYC-587).
 
     `claude-dev-worktree cleanup` removes these; a session that ends without it
@@ -919,6 +943,9 @@ def sibling_worktree_signal() -> str:
 
     Bounded by construction: ONE iterdir level and an is_file() per child, no
     git calls and no recursion, so this stays cheap even on a large fleet.
+
+    `only_if_due` (the SessionStart line): quiet until the pile grows or shrinks
+    by 25, or a week passes. The maintenance pass reclaims these by itself.
     """
     try:
         warn_at = max(1, int(os.environ.get("DEV_WORKTREE_WARN", DEFAULT_SIBLING_WARN)))
@@ -934,7 +961,7 @@ def sibling_worktree_signal() -> str:
                 if c.is_dir() and (c / ".git").is_file())
     except OSError:
         return ""
-    if n <= warn_at:
+    if n <= warn_at or (only_if_due and not due("footprint-worktrees", str(n // 25))):
         return ""
     # The hint must be RUNNABLE from wherever the session actually is. A bare
     # relative path resolved ONLY when cwd happened to be this repo's checkout,
@@ -996,7 +1023,7 @@ def main() -> int:
 
     # Leftover session worktrees under the dev root (MYC-587). Independent of
     # main_repo: these are code-repo siblings, not vault scratch worktrees.
-    sib = sibling_worktree_signal()
+    sib = sibling_worktree_signal(only_if_due=True)
     if sib:
         lines.append(sib)
 
@@ -1028,7 +1055,8 @@ def main() -> int:
                 on_disk = 0
         orphans = max(0, on_disk - registered)
 
-        if registered > warn_at or orphans > 0:
+        over = registered > warn_at or orphans > 0
+        if over and due("footprint-cap-" + _short(main_repo), f"{registered // warn_at}:{orphans > 0}"):
             bits = [f"{registered} registered worktree(s) (soft cap {warn_at})"]
             if orphans:
                 bits.append(f"{orphans} orphan dir(s) git no longer tracks")

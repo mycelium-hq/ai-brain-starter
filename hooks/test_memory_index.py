@@ -22,6 +22,12 @@ HOOKS = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOKS / "_lib"))
 import memory_index  # noqa: E402
 
+# A heads-up is said once and then weekly, so what it remembers is pinned to a
+# scratch dir: a test must never read or write ~/.claude/.standing-reports.
+_STATE = tempfile.TemporaryDirectory()
+os.environ["STANDING_REPORT_STATE_DIR"] = _STATE.name
+os.environ.pop("STANDING_REPORT_BYPASS", None)
+
 LOADER = HOOKS / "session-start-context.py"
 
 PASS = 0
@@ -356,6 +362,38 @@ def main() -> int:
               memory_index.FIX_SIZE in r, r[:250])
         check("oversized-only does NOT prescribe indexing memories",
               memory_index.FIX_UNREACHABLE not in r, r[:250])
+
+    # 21. ONE LINE, ONCE. The same finding in many projects is one line, a
+    #     report where everything still loads is said when the projects change
+    #     (not at every start and compaction), and a loss is said every time.
+    with tempfile.TemporaryDirectory() as td:
+        pad = "\n".join("- [P{}](alpha.md) - {}".format(i, "p" * 60)
+                        for i in range(250))
+        dirs = []
+        for name in ("proj-a", "proj-b", "proj-c", "proj-d"):
+            d = Path(td) / name / "memory"
+            d.mkdir(parents=True)
+            memo(d, "alpha.md")
+            (d / "MEMORY.md").write_text("# Index\n\n- [A](alpha.md) - h\n" + pad,
+                                         encoding="utf-8")
+            dirs.append(d)
+        real = memory_index.memory_dirs
+        try:
+            memory_index.memory_dirs = lambda: dirs[:3]
+            first = memory_index.report()
+            again = memory_index.report()
+            memory_index.memory_dirs = lambda: dirs
+            grown = memory_index.report()
+            memo(dirs[0], "lost.md")
+            lost = [memory_index.report(), memory_index.report()]
+        finally:
+            memory_index.memory_dirs = real
+        check("identical findings share one line",
+              "\n" not in first and "proj-a, proj-b and 1 more" in first, first)
+        check("an unchanged heads-up is not said twice", again == "", again)
+        check("a new project is news", "proj-a, proj-b and 2 more" in grown, grown)
+        check("something not loading is said every time",
+              "lost.md" in lost[0] and lost[1] == lost[0], str(lost)[:300])
 
     print("\n{} passed, {} failed".format(PASS, FAIL))
     return 1 if FAIL else 0
