@@ -1412,7 +1412,7 @@ for spec in "an escape sequence:$(printf '\033[31mX')" "a right-to-left override
     LATEST="9.0.0$extra"
     run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 LC_ALL="$loc"
     H="$(headline)"
-    if has "$H" " latest 9.0.0 (what changed: " && ! hasb "$H" "$extra"; then
+    if has "$H" " latest 9.0.0 (a release line behind) (what changed: " && ! hasb "$H" "$extra"; then
       ok "release tag ($loc): 9.0.0 followed by ${spec%%:*} is shown as 9.0.0"
     else
       bad "release tag ($loc): ${spec%%:*} after the tag reached the headline" "headline=[$H]"
@@ -1422,7 +1422,7 @@ done
 rm -f "$HOME/.claude/.claude-code-version-check"*
 LATEST=9.0.0-rc.1
 run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1
-if has "$(headline)" " latest 9.0.0-rc.1 (what changed: "; then
+if has "$(headline)" " latest 9.0.0-rc.1 (a release line behind) (what changed: "; then
   ok "release tag: a pre-release tag is shown whole"
 else
   bad "release tag: the trim must keep '-', '.' and the digits" "all=[$ALL]"
@@ -1704,6 +1704,37 @@ printf '%s\n' "[claude-code-version] 1.1.1 -> latest 1.1.9 (8 versions behind)" 
 saying; saying
 if has "$OUT" "8 versions behind"; then ok "quiet: a reading that asks for an upgrade is printed every time"
 else bad "quiet: an overdue upgrade went quiet" "[$OUT]"; fi
+# Three starts: the fresh reading (stderr, so not yet said), the first one the model
+# reads from the cache, and the one the quiet rule decides.
+starts() {
+  local i
+  for i in 1 2 3; do
+    run_hook CLAUDE_VERSION_CHECK_WALK_FROM_PID=1 CLAUDE_VERSION_CHECK_REMIND_SEC=
+    [ "$i" = 2 ] && told=$OUT
+  done
+}
+# A newer release line is behind, whatever the patch numbers say.
+reset_state
+plant_path_claude 2.1.60; LATEST=2.2.3
+starts
+if has "$told" "(a release line behind)" && has "$OUT" "(a release line behind)"; then
+  ok "quiet: a newer release line is printed every time"
+else bad "quiet: a release line behind went quiet or unflagged" "told=[$told] again=[$OUT]"; fi
+# Two installs that disagree stay loud while one of them is overdue, and only then.
+reset_state
+plant_path_claude 4.0.6
+plant_npm_install "$TMP/fleet/node-a" 4.0.0
+KNOWN="$TMP/fleet/node-*/bin/claude"; LATEST=4.0.6
+starts
+if has "$OUT" "At least one is overdue"; then ok "quiet: a mismatch with an overdue copy is printed every time"
+else bad "quiet: an overdue copy went quiet" "told=[$told] again=[$OUT]"; fi
+reset_state
+plant_path_claude 4.0.6
+plant_npm_install "$TMP/fleet/node-a" 4.0.5
+KNOWN="$TMP/fleet/node-*/bin/claude"; LATEST=4.0.6
+starts
+if has "$told" "SKEW" && ! has "$OUT" "SKEW"; then ok "quiet: a small mismatch is said once"
+else bad "quiet: a small mismatch should be said once" "told=[$told] again=[$OUT]"; fi
 
 # =============================================================================
 echo "=== CLAUDE_VERSION_CHECK_CACHE_FILE pins the cache"

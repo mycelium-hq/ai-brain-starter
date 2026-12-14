@@ -260,6 +260,7 @@ def report() -> str:
     if os.environ.get("MEMORY_INDEX_TRUNCATION_BYPASS") == "1":
         return ""
     found = {}  # finding -> the projects it was found in, both in first-seen order
+    where = set()  # folder + finding with its numbers blanked: what makes the one-line notice news
     for mdir in memory_dirs():
         try:
             problems = _audit_tagged(mdir)
@@ -267,15 +268,17 @@ def report() -> str:
             continue  # one bad dir must not suppress the others
         for problem in problems:
             found.setdefault(problem, []).append(mdir.parent.name or str(mdir))
+            where.add("{} {}".format(mdir, re.sub(r"\d[\d,]*", "#", problem[0])))
     if not found:
+        if standing_report:
+            standing_report.forget("memory-index")
         return ""
     lines = ["[{}] {}".format(_named(projects), text)
              for (text, _fix, _lost), projects in found.items()]
     # remediations that fired, first-seen order, deduped across findings
     fixes = "; ".join(dict.fromkeys(fix for _text, fix, _lost in found))
     if not any(lost for _text, _fix, lost in found):
-        projects = "\n".join(sorted({p for names in found.values() for p in names}))
-        if standing_report and not standing_report.due("memory-index", projects):
+        if standing_report and not standing_report.due("memory-index", "\n".join(sorted(where))):
             return ""
         return "**[memory-index]** {} Fix: {}.".format(" ".join(lines), fixes)
     return (

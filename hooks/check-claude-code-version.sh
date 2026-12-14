@@ -334,8 +334,8 @@ reading_is_news() {
   sum=${sum// /-}
   if [[ -f "$1.said" ]]; then read -r said_sum said_at < "$1.said"; fi
   case $said_at in ''|*[!0-9]*) said_at=0 ;; esac
-  if [[ "$said_sum" == "$sum" ]] && (( now - 10#$said_at < 10#$REMIND_SEC )) &&
-     ! grep -q 'versions behind)' "$1" 2>/dev/null; then
+  if [[ "$said_sum" == "$sum" ]] && (( now >= 10#$said_at && now - 10#$said_at < 10#$REMIND_SEC )) &&
+     ! grep -qE '(versions|release line) behind\)|overdue for an upgrade\.' "$1" 2>/dev/null; then
     return 1
   fi
   printf '%s %s\n' "$sum" "$now" > "$1.said" 2>/dev/null
@@ -587,6 +587,17 @@ def vkey(v):
     return tuple(int(x) for x in m.groups()) if m else (-1,)
 
 
+newest = vkey(sys.argv[3]) if len(sys.argv) > 3 else (-1,)
+allowed = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 3
+
+
+def overdue(v):
+    mine = vkey(v)
+    if len(mine) != 3 or len(newest) != 3:
+        return False
+    return mine[:2] < newest[:2] or (mine[:2] == newest[:2] and newest[2] - mine[2] >= allowed)
+
+
 def short(p):
     # Shown as '?': the C0 controls and DEL, the C1 controls (U+0085, NEL, is a line break), the
     # line and paragraph separators U+2028 and U+2029, every bidirectional control (U+061C, U+200E,
@@ -604,11 +615,12 @@ rows.sort(key=lambda row: vkey(row[0]), reverse=True)
 shown = "; ".join("%s %s" % (v, short(p)) for v, p in rows[:8])
 if len(rows) > 8:
     shown += "; +%d more" % (len(rows) - 8)
-line = ("[claude-code-version] SKEW: %d Claude Code installs report %d different versions: %s. "
+late = "At least one is overdue for an upgrade. " if any(overdue(v) for v in versions) else ""
+line = ("[claude-code-version] SKEW: %d Claude Code installs report %d different versions: %s. %s"
         "Sessions and scheduled jobs run whichever copy their PATH reaches first. "
         "Upgrade each npm install with its own --prefix; a bare npm i -g installs under "
         "whichever node comes first on PATH."
-        % (len(rows), len(versions), shown))
+        % (len(rows), len(versions), shown, late))
 if unreadable:
     line += " (%d LaunchAgent plist(s) could not be read.)" % unreadable
 sys.stdout.buffer.write((line + "\n").encode("utf-8", "replace"))
@@ -622,7 +634,7 @@ skew_line=""
 if command -v python3 >/dev/null 2>&1; then
   # Under the same bounded runner as the probes: the scan reads every PATH and LaunchAgent
   # directory, and its own wall-clock budget only covers the `--version` runs inside it.
-  skew_line=$(run_bounded "$SCAN_TIMEOUT_SEC" python3 -I -c "$SKEW_PY" "$measured_path" "$current" 2>/dev/null)
+  skew_line=$(run_bounded "$SCAN_TIMEOUT_SEC" python3 -I -c "$SKEW_PY" "$measured_path" "$current" "$latest" "$WARN_VERSION_GAP" 2>/dev/null)
   skew_rc=$?
   if [[ "$skew_rc" -ne 0 ]]; then
     case $skew_rc in
@@ -660,11 +672,28 @@ if [[ "$current" != "$latest" ]]; then
     *) [[ -n "$cur_patch" && -n "$lat_patch" && ${#cur_patch} -le 9 && ${#lat_patch} -le 9 ]] &&
          gap=$(( 10#$lat_patch - 10#$cur_patch )) ;;
   esac
+  # Patch numbers compare only within one release line: 2.1.60 against 2.2.3 is behind, not ahead.
+  newer_line=0
+  IFS=. read -r cur_major cur_minor _ <<<"$current"
+  IFS=. read -r lat_major lat_minor _ <<<"$latest"
+  if [[ "$cur_major.$cur_minor" != "$lat_major.$lat_minor" ]]; then
+    gap=""
+    case "$cur_major$cur_minor$lat_major$lat_minor" in
+      ''|*[!0-9]*) ;;
+      *) if [[ -n "$cur_major" && -n "$cur_minor" && -n "$lat_major" && -n "$lat_minor" ]] &&
+            (( ${#cur_major} <= 9 && ${#cur_minor} <= 9 && ${#lat_major} <= 9 && ${#lat_minor} <= 9 )) &&
+            (( 10#$lat_major > 10#$cur_major || (10#$lat_major == 10#$cur_major && 10#$lat_minor > 10#$cur_minor) )); then
+           newer_line=1
+         fi ;;
+    esac
+  fi
 
   # How to upgrade THE BINARY THAT WAS MEASURED. A bare `npm i -g` installs under
   # whichever node is first on PATH, which is how three copies drifted apart.
   measured_real=$(resolve_path "$measured_path")
-  if [[ -n "$gap" ]] && (( gap >= WARN_VERSION_GAP )); then
+  if (( newer_line )); then
+    up_verb="Upgrade"; behind=" (a release line behind)"
+  elif [[ -n "$gap" ]] && (( gap >= WARN_VERSION_GAP )); then
     up_verb="Upgrade"; behind=" ($gap versions behind)"
   else
     up_verb="Upgrade when convenient"; behind=""

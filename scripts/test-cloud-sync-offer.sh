@@ -177,8 +177,8 @@ first="$(run_hook "$NEUTRAL" OBSIDIAN_CONFIG="$CONF1" STANDING_REPORT_STATE_DIR=
 again="$(run_hook "$NEUTRAL" OBSIDIAN_CONFIG="$CONF1" STANDING_REPORT_STATE_DIR="$SAID")"
 want_contains "plain synced folder: said the first time" "[cloud-sync]" "$first"
 want_silent   "plain synced folder: not said again"      "$again"
-if [ "$(printf '%s\n' "$first" | wc -l | tr -d ' ')" = "1" ]; then echo "PASS  plain synced folder: one line"
-else echo "FAIL  plain synced folder: more than one line"; fails=$((fails+1)); fi
+if [ "$(printf '%s\n' "$first" | wc -l | tr -d ' ')" = "2" ]; then echo "PASS  plain synced folder: a sentence and the command"
+else echo "FAIL  plain synced folder: expected a sentence and the command"; fails=$((fails+1)); fi
 run_hook "$V2" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID" >/dev/null
 ctx="$(run_hook "$V2" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID")"
 want_contains "git vault in sync: said every time" "[cloud-sync]" "$ctx"
@@ -192,6 +192,16 @@ want_contains "leftover worktrees: said the first time" "2 leftover session work
 want_silent   "leftover worktrees: not said again"      "$again"
 for i in $(seq 3 30); do mkdir -p "$PILE/repo-$i"; echo "gitdir: elsewhere" > "$PILE/repo-$i/.git"; done
 want_contains "leftover worktrees: a much bigger pile is news" "30 leftover session worktree(s)" "$(pile)"
+
+# ── 12. A repo over its worktree cap: said once, and news again after a clean-up.
+CAP="$TMP/cap-repo"; git init -q "$CAP" && mkdir -p "$CAP/.claude/worktrees/left-behind"
+cap() { run_hook "$CAP" OBSIDIAN_CONFIG="$NONE" STANDING_REPORT_STATE_DIR="$SAID"; }
+first="$(cap)"; again="$(cap)"
+want_contains "worktree cap: said the first time" "orphan dir(s)" "$first"
+want_absent   "worktree cap: not said again"      "orphan dir(s)" "$again"
+rmdir "$CAP/.claude/worktrees/left-behind"; cap >/dev/null
+mkdir "$CAP/.claude/worktrees/left-behind"
+want_contains "worktree cap: back after a clean-up is news" "orphan dir(s)" "$(cap)"
 
 echo
 if [ "$fails" -gt 0 ]; then echo "FAILED: $fails"; exit 1; fi

@@ -42,7 +42,7 @@ class PlainFolderCache(unittest.TestCase):
         self.db = self.base / "provider.db"
         with sqlite3.connect(self.db) as con:
             con.execute("CREATE TABLE roots(last_seen_absolute_path TEXT, root_path TEXT, sync_type INTEGER)")
-        self.env = dict(os.environ, BRAIN_SIDECAR=str(self.sidecar),
+        self.env = dict(os.environ, STANDING_REPORT_STATE_DIR=str(self.base / "said"), BRAIN_SIDECAR=str(self.sidecar),
                         WORKTREE_SAFETY_DRIVEFS_DB=str(self.db),
                         CLAUDE_PROJECT_DIR=str(self.vault),
                         WORKTREE_FREE_GB="0", WORKTREE_WARN="9999",

@@ -175,7 +175,7 @@ def main() -> int:
         (d / "MEMORY.md").write_text("# Index\n", encoding="utf-8")
         env = dict(os.environ, AGENT_MEMORY_DIR=str(d))
         proc = subprocess.run([sys.executable, str(LOADER)], input="{}",
-                              capture_output=True, text=True, env=env)
+                              capture_output=True, text=True, encoding="utf-8", env=env)
         ok = proc.returncode == 0
         ctx = ""
         try:
@@ -195,7 +195,7 @@ def main() -> int:
                                      encoding="utf-8")
         env = dict(os.environ, AGENT_MEMORY_DIR=str(d))
         proc = subprocess.run([sys.executable, str(LOADER)], input="{}",
-                              capture_output=True, text=True, env=env)
+                              capture_output=True, text=True, encoding="utf-8", env=env)
         ctx = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
         check("healthy dir adds nothing to the loader payload",
               "memory-index" not in ctx, ctx[-200:])

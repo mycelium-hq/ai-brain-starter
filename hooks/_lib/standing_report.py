@@ -188,7 +188,7 @@ def due(key: str, signature: str, remind_days: int = REMIND_DAYS) -> bool:
         try:
             prev = json.loads(path.read_text(encoding="utf-8"))
             said = date.fromisoformat(prev["shown"])
-            if prev["hash"] == digest and (today - said).days < remind_days:
+            if prev["hash"] == digest and 0 <= (today - said).days < remind_days:
                 return False
         except (OSError, ValueError, KeyError, TypeError):
             pass  # never said, or unreadable state: say it
@@ -196,6 +196,14 @@ def due(key: str, signature: str, remind_days: int = REMIND_DAYS) -> bool:
         return True
     except Exception:
         return True
+
+
+def forget(key: str) -> None:
+    """The condition is gone, so the next time it appears is news again."""
+    try:
+        _state_file("due-" + key).unlink()
+    except Exception:
+        pass
 
 
 # A SECTION opener: a bracketed tag at column 0, optionally bold-wrapped, with

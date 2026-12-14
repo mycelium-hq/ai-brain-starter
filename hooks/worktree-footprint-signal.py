@@ -74,10 +74,13 @@ from _lib.worktree_safety import (  # noqa: E402
 )
 
 try:
-    from _lib.standing_report import due  # noqa: E402
+    from _lib.standing_report import due, forget  # noqa: E402
 except ImportError:  # fail-open: a missing helper must never cost a warning
     def due(key: str, signature: str, remind_days: int = 7) -> bool:
         return True
+
+    def forget(key: str) -> None:
+        pass
 
 DEFAULT_WARN = 8
 
@@ -601,13 +604,15 @@ def _offer_block(vault: Path, service: str, dest: Path) -> str:
             "nothing breaks), and refuses to move if the backup can't be verified"
         )
     if plain_folder:
-        # One line: a synced plain folder is fine as it is, so nothing here is urgent.
+        # Short: a synced plain folder is fine as it is, so nothing here is urgent.
+        # The fix stays on its own line, so it can be run as written.
         backup_first = " (back up first)" if _offer_os() == "windows" else ""
         return (
             f"🟡 [cloud-sync] The user's notes `{vault}` sync through **{service}**: keep them "
-            f"there, without Git. DEFAULT FIX (Do NOT make them choose): move only caches tagged "
-            f"CACHEDIR.TAG to local disk with `{sidecar_cmd}` (undo: `{rb}`). Only if they ask to "
-            f"stop syncing their notes{backup_first}: `{move_cmd}`"
+            f"there, without Git. Only if they ask to stop syncing{backup_first}: `{move_cmd}`. "
+            f"DEFAULT FIX (Do NOT make them choose), move only caches tagged CACHEDIR.TAG to local "
+            f"disk (undo: `{rb}`):\n"
+            f"      {sidecar_cmd}"
         )
     return (
         f"🟡 [cloud-sync] The user's brain `{vault}` is inside **{service}** — the "
@@ -1056,7 +1061,10 @@ def main() -> int:
         orphans = max(0, on_disk - registered)
 
         over = registered > warn_at or orphans > 0
-        if over and due("footprint-cap-" + _short(main_repo), f"{registered // warn_at}:{orphans > 0}"):
+        cap_key = "footprint-cap-" + _short(main_repo)
+        if not over:
+            forget(cap_key)
+        elif due(cap_key, f"{registered // warn_at}:{orphans > 0}"):
             bits = [f"{registered} registered worktree(s) (soft cap {warn_at})"]
             if orphans:
                 bits.append(f"{orphans} orphan dir(s) git no longer tracks")
