@@ -1735,6 +1735,14 @@ KNOWN="$TMP/fleet/node-*/bin/claude"; LATEST=4.0.6
 starts
 if has "$told" "SKEW" && ! has "$OUT" "SKEW"; then ok "quiet: a small mismatch is said once"
 else bad "quiet: a small mismatch should be said once" "told=[$told] again=[$OUT]"; fi
+reset_state
+plant_path_claude 4.0.6
+app="$HOME/Library/Application Support/Claude/claude-code/4.0.0/claude.app/Contents/MacOS"
+mkdir -p "$app" && printf '#!/bin/sh\necho "4.0.0 (Claude Code)"\n' > "$app/claude" && chmod +x "$app/claude"
+KNOWN=""; LATEST=4.0.6
+starts
+if has "$told" "SKEW" && ! has "$OUT" "SKEW"; then ok "quiet: a lagging copy inside the desktop app is said once"
+else bad "quiet: the desktop app's copy should not keep the mismatch loud" "told=[$told] again=[$OUT]"; fi
 
 # =============================================================================
 echo "=== CLAUDE_VERSION_CHECK_CACHE_FILE pins the cache"

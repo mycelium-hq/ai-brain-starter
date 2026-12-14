@@ -384,6 +384,16 @@ def main() -> int:
             again = memory_index.report()
             memory_index.memory_dirs = lambda: dirs
             grown = memory_index.report()
+            with open(dirs[0] / "MEMORY.md", "a", encoding="utf-8") as fh:
+                fh.write("one more line\n")
+            bigger = memory_index.report()
+            more = []
+            for n in (2, 3):  # a second index goes over budget, then a third
+                sub = "_index_dev_{}.md".format(n)
+                (dirs[0] / sub).write_text(pad, encoding="utf-8")
+                with open(dirs[0] / "MEMORY.md", "a", encoding="utf-8") as fh:
+                    fh.write("- [Dev {}]({})\n".format(n, sub))
+                more.append(memory_index.report())
             memo(dirs[0], "lost.md")
             lost = [memory_index.report(), memory_index.report()]
         finally:
@@ -392,6 +402,9 @@ def main() -> int:
               "\n" not in first and "proj-a, proj-b and 1 more" in first, first)
         check("an unchanged heads-up is not said twice", again == "", again)
         check("a new project is news", "proj-a, proj-b and 2 more" in grown, grown)
+        check("a changed byte count is not news", bigger == "", bigger)
+        check("each further index over budget is news",
+              "_index_dev_2.md" in more[0] and "_index_dev_3.md" in more[1], str(more)[:300])
         check("something not loading is said every time",
               "lost.md" in lost[0] and lost[1] == lost[0], str(lost)[:300])
 

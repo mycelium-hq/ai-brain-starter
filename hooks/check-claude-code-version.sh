@@ -615,7 +615,10 @@ rows.sort(key=lambda row: vkey(row[0]), reverse=True)
 shown = "; ".join("%s %s" % (v, short(p)) for v, p in rows[:8])
 if len(rows) > 8:
     shown += "; +%d more" % (len(rows) - 8)
-late = "At least one is overdue for an upgrade. " if any(overdue(v) for v in versions) else ""
+# A copy the desktop app manages updates with the app, so no upgrade here can fix it.
+APP_DIR = os.path.join(real(HOME), "Library", "Application Support", "Claude") + os.sep
+late = ("At least one is overdue for an upgrade. "
+        if any(overdue(v) and not real(p).startswith(APP_DIR) for v, p in rows) else "")
 line = ("[claude-code-version] SKEW: %d Claude Code installs report %d different versions: %s. %s"
         "Sessions and scheduled jobs run whichever copy their PATH reaches first. "
         "Upgrade each npm install with its own --prefix; a bare npm i -g installs under "
