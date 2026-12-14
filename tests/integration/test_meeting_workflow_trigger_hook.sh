@@ -121,6 +121,11 @@ EN_POSITIVE=(
     "process the recording"
     "save the granola notes"
     "extract the action items of my 1:1"
+    "pull my notes on the Acme call"
+    "save the notes about the client call"
+    # A check-in or catch-up with someone is a meeting
+    "my check-in with Dana is over"
+    "my catch-up with Sam just ended"
     # The member's words after notes an app sends in markup, and a slash
     # command's typed arguments, still count
     '<observation source="loop:member_name">Sam</observation> I just had a call with the team'
@@ -159,6 +164,9 @@ ES_POSITIVE=(
     # Bilingual mixing (EN noun, ES verb)
     "acabo de tener un meeting con el cliente"
     "ya terminé el call con el equipo"
+    # A sync or a check-in with someone
+    "el sync con Dana ya terminó"
+    "mi check-in con Ana ya terminó"
 )
 for p in "${ES_POSITIVE[@]}"; do
     out=$(run_hook "$p")
@@ -261,6 +269,16 @@ NEGATIVE=(
     '<system-reminder>the meeting just ended</system-reminder> what is next?'
     '<pasted_content id="1">I just wrapped up the standup</pasted_content> summarize this'
     '<system-reminder>quoted: <command-args>I just had a meeting</command-args></system-reminder> what is next?'
+    # Tags pair whatever their case
+    '<SYSTEM-REMINDER>the meeting just ended</system-reminder> what is next?'
+    # "check in" as a verb
+    "check in with Dana when it is done"
+    # Spanish: a Claude Code session, a chat or a data sync is not a meeting
+    "esta sesión ya terminó"
+    "la conversación ya terminó"
+    "el sync ya terminó"
+    "trae los pendientes de esta sesión"
+    "trae las notas de la conversación"
 )
 for p in "${NEGATIVE[@]}"; do
     out=$(run_hook "$p" 2>/dev/null || true)

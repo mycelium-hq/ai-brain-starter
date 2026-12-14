@@ -98,6 +98,14 @@ NOUN_ES = (
     r"demo(?:s)?|kickoff(?:s)?|sesion(?:es)?|check[\-\s]?in(?:s)?|taller(?:es)?|"
     r"meeting(?:s)?|call(?:s)?"  # bilingual users mix EN/ES in the same sentence
 )
+# The Spanish nouns for the patterns with no «acabo de» in front, as NOUN_EN_CORE is for English: «esta sesión ya
+# terminó», «la conversación ya terminó» and «trae las tareas de la sesión» are about a Claude Code session or a chat,
+# not a meeting (tickets#2950). A sync or a check-in counts only with someone («el sync con Dana ya terminó»).
+NOUN_ES_CORE = (
+    r"reunion(?:es)?|llamada(?:s)?|sync(?:s)?(?=\s+con\b)|standup(?:s)?|stand-?up(?:s)?|"
+    r"entrevista(?:s)?|junta(?:s)?|reu|demo(?:s)?|kickoff(?:s)?|check-?in(?:s)?(?=\s+con\b)|taller(?:es)?|"
+    r"meeting(?:s)?|call(?:s)?"
+)
 
 # Determiner classes. Required after a "I just <verb>" anchor so verb-of-action
 # usages (e.g. "I just had to call the bank") cannot match — no det between
@@ -137,8 +145,13 @@ NOUN_EN_CORE = (
 # sync's done" is usually a file, vault or calendar sync, not a meeting. In
 # these patterns it only counts as a meeting when a person follows ("sync
 # with Dana is done"). Anchored forms ("I just had a sync", "I just had a
-# chat with Sam") still accept every noun.
-NOUN_EN_UNANCHORED = NOUN_EN_CORE.replace(r"sync(?:s)?|", r"sync(?:s)?(?=\s+with\b)|", 1)
+# chat with Sam") still accept every noun. A check-in or a catch-up with
+# someone is a meeting ("my check-in with Dana is over"); written as two
+# words it is a verb ("check in with Dana when it is done"), so only the
+# joined or hyphenated noun counts.
+NOUN_EN_UNANCHORED = NOUN_EN_CORE.replace(r"sync(?:s)?|", r"sync(?:s)?(?=\s+with\b)|", 1) + (
+    r"|check-?in(?:s)?(?=\s+with\b)|catch-?up(?:s)?(?=\s+with\b)"
+)
 assert NOUN_EN_UNANCHORED != NOUN_EN_CORE
 
 # Modifier slot for the artifact patterns, where a possessive is common
@@ -185,9 +198,9 @@ TRIGGERS_EN = [
     # transcript": the meeting word comes first.
     rf"\b(?:{ARTIFACT_VERB})\s+(?:(?:{DET_EN}|all)\s+)?{MOD_POSS}(?:{NOUN_EN_CORE})\s+(?:{ARTIFACT_ANY})\b",
     # "pull my notes from this morning's meeting" / "extract action items from
-    # the sync": the meeting word comes after.
+    # the sync" / "pull my notes on the Acme call": the meeting word comes after.
     rf"\b(?:{ARTIFACT_VERB})\s+(?:(?:{DET_EN}|all)\s+)?{MOD_POSS}(?:{ARTIFACT_GENERIC})\s+"
-    rf"(?:from|of)\s+(?:(?:{DET_EN})\s+)?{MOD_POSS}(?:{NOUN_EN_CORE})\b",
+    rf"(?:from|of|on|about)\s+(?:(?:{DET_EN})\s+)?{MOD_POSS}(?:{NOUN_EN_CORE})\b",
     # "Pull|process|file|... <det> [adj×0-3] <core noun>" — det REQUIRED so
     # verb-of-action usages can't match ("pull request review" has no det
     # after "pull" → no fire). "process today's meeting" / "file the standup
@@ -212,14 +225,14 @@ TRIGGERS_ES = [
     rf"\bacabo\s+de\s+(?:tener|terminar|salir\s+del?|colgar)\s+"
     rf"(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES})\b",
     # "(la|mi|...) [adj×0-3] <noun> [con X] (ya|recien) (termino|acabo|...)"
-    rf"\b(?:{DET_ES})\s+{MOD}({NOUN_ES})\s+(?:con\s+(?:[\w\-]+\s+){{1,5}})?"
+    rf"\b(?:{DET_ES})\s+{MOD}({NOUN_ES_CORE})\s+(?:con\s+(?:[\w\-]+\s+){{1,5}})?"
     rf"(?:ya\s+)?(?:recien\s+)?"
     rf"(?:termino|acabo|se\s+acabo|se\s+termino|fue|ya\s+acabo|ya\s+termino|acabo\s+de\s+terminar)\b",
     # "<noun> con X [ya] (termino|acabo|...)"
-    rf"\b({NOUN_ES})\s+con\s+(?:[\w\-]+\s+){{1,5}}"
+    rf"\b({NOUN_ES_CORE})\s+con\s+(?:[\w\-]+\s+){{1,5}}"
     rf"(?:ya\s+)?(?:termino|acabo|se\s+acabo|ended|ya\s+termino|ya\s+acabo)\b",
     # "ya (termine|acabe|sali de) [det] [adj×0-3] <noun>"
-    rf"\bya\s+(?:termine|acabe|sali\s+del?)\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES})\b",
+    rf"\bya\s+(?:termine|acabe|sali\s+del?)\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES_CORE})\b",
     # "trae|saca|pull|... [det] (transcript|grabacion|granola) [de [det] [adj×0-3] <noun>]"
     rf"\b(?:trae|saca|pull|busca|consigue|extrae)\s+(?:las|los|mis|el|la|todas?|todos?)?\s*"
     rf"{MOD}(?:transcript|transcripcion|grabacion|granola)"
@@ -229,7 +242,7 @@ TRIGGERS_ES = [
     # word is REQUIRED here (tickets#2950).
     rf"\b(?:trae|saca|pull|busca|consigue|extrae)\s+(?:las|los|mis|el|la|todas?|todos?)?\s*"
     rf"{MOD}(?:notas|to-?dos|tareas|pendientes)"
-    rf"\s+del?\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES})\b",
+    rf"\s+del?\s+(?:(?:{DET_ES})\s+)?{MOD}({NOUN_ES_CORE})\b",
 ]
 
 
@@ -262,12 +275,12 @@ def members_words(prompt: str) -> str:
     opened: dict = {}
     cut = []  # spans left out: whole blocks, or only the tags around a slash command's arguments
     for tag in MARKUP_TAG.finditer(prompt):
-        closing, name = tag.group(1), tag.group(2)
+        closing, name = tag.group(1), tag.group(2).lower()  # <SYSTEM-REMINDER> closes with </system-reminder>
         if not closing:
             opened.setdefault(name, []).append(tag.span())
         elif opened.get(name):
             start, body = opened[name].pop()
-            if name.lower() in OWN_WORDS_TAGS:
+            if name in OWN_WORDS_TAGS:
                 cut += [(start, body), tag.span()]
             else:
                 cut.append((start, tag.end()))
@@ -282,8 +295,12 @@ def members_words(prompt: str) -> str:
 
 # A status question ("check if the meeting is finished", "whether the call
 # is over") is asking, not reporting that a meeting ended. A match whose
-# clause starts with if/whether a few words earlier is skipped.
+# clause starts with if/whether a few words earlier is skipped. Only the
+# text just before the match is read: the lead is at most three words back,
+# and reading everything before every skipped match took seconds on a long
+# message full of them.
 QUESTION_LEAD = re.compile(r"\b(?:if|whether)\s+(?:[\w'\-]+\s+){0,3}$")
+QUESTION_LEAD_REACH = 200
 
 
 def matches_trigger(prompt: str) -> Optional[str]:
@@ -291,7 +308,7 @@ def matches_trigger(prompt: str) -> Optional[str]:
     p = normalize(prompt)
     for regex in TRIGGERS_EN + TRIGGERS_ES:
         for m in re.finditer(regex, p):
-            if QUESTION_LEAD.search(p[: m.start()]):
+            if QUESTION_LEAD.search(p[max(0, m.start() - QUESTION_LEAD_REACH): m.start()]):
                 continue
             return m.group(0)
     return None
