@@ -56,6 +56,13 @@ for _stream in (sys.stdout, sys.stderr):
 import unicodedata
 from typing import Optional
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:
+    from _lib.session_echo import should_emit  # noqa: E402
+except Exception:  # fail-open: without it every matching prompt gets the rule, as before
+    def should_emit(key, payload, session_id):  # type: ignore
+        return True
+
 MAX_RULE_CHARS = 16000  # additionalContext budget is generous; covers the
 # canonical template (4.8K) plus most customized rules (typically 8-12K
 # once Phase 11 has folded in the user's tool stack + per-vault folder
@@ -266,26 +273,29 @@ def find_rule_file(vault_root: Optional[str]) -> Optional[str]:
     return None
 
 
-def read_rule(path: str) -> tuple[str, bool]:
-    """Read the rule file. Returns (content, truncated).
+def read_rule(path: str) -> tuple[str, bool, str]:
+    """Read the rule file. Returns (content, truncated, whole).
 
     truncated=True means we cut the tail at MAX_RULE_CHARS; the caller
     must prepend a prominent flag so the model reads the file BEFORE
     starting the cascade. Without that flag, the model sees only the
     first N chars and runs an incomplete cascade silently.
+
+    whole is the file as read: a change anywhere in it, past the cut too, makes
+    the rule land again (tickets#8403).
     """
     try:
         with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
+            whole = f.read()
     except Exception:
-        return "", False
-    if len(content) > MAX_RULE_CHARS:
+        return "", False, ""
+    if len(whole) > MAX_RULE_CHARS:
         content = (
-            content[:MAX_RULE_CHARS]
+            whole[:MAX_RULE_CHARS]
             + f"\n\n...[remainder of rule omitted from injection — full file at {path}]"
         )
-        return content, True
-    return content, False
+        return content, True, whole
+    return whole, False, whole
 
 
 FALLBACK_SUMMARY = """[meeting-workflow fallback — vault rule file not found]
@@ -369,8 +379,8 @@ def main() -> int:
 
     vault_root = find_vault_root()
     rule_path = find_rule_file(vault_root)
+    rule_body, truncated, rule_whole = read_rule(rule_path) if rule_path else ("", False, "")
     if rule_path:
-        rule_body, truncated = read_rule(rule_path)
         if rule_body:
             if truncated:
                 # When the rule is too long for the injection budget, put
@@ -406,6 +416,23 @@ def main() -> int:
             body = FALLBACK_SUMMARY
     else:
         body = FALLBACK_SUMMARY
+
+    # tickets#8403 — a rule already added in this session, unchanged since, is still in the conversation: each
+    # trigger still says to run the cascade, and names the rule instead of adding it again (it was up to 16,000
+    # characters on every matching prompt). The rule lands again when its file changes, and once after a compaction
+    # (pre-compact-context.py).
+    source = rule_path if rule_body else "the built-in meeting-workflow summary"
+    if not should_emit(f"meeting-workflow:{source}", rule_whole if rule_body else FALLBACK_SUMMARY,
+                       payload.get("session_id")):
+        body = (
+            "[meeting-workflow auto-injected — trigger matched: "
+            f"{match!r}]\n"
+            "The user just signaled a meeting ended. Run the FULL cascade WITHOUT asking for clarification, "
+            "following the meeting-workflow rule already in this conversation, unchanged since it was added: "
+            f"{source}"
+            + (". It was cut short when it was added: read the full file before running the cascade." if truncated
+               else ".")
+        )
 
     out = {
         "hookSpecificOutput": {

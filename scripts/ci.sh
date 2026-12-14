@@ -1671,11 +1671,17 @@ PY_DIRECT=(
   # fire, ordinary prompts must stay quiet, and no shipped pack may carry
   # personal vocabulary again.
   hooks/test_vault_context_signals.py
-  # vault-context and love-language added the same block on every matching
-  # prompt (3,246 characters up to 15 times in one measured session). Runs the
-  # real hooks: once per session, again when the file changes or after a
-  # compaction (tickets#8403). 5 of its 14 checks fail on the old hooks.
+  # The four prompt-context hooks (vault-context, love-language, meeting-workflow,
+  # best-of-best) added the same block on every matching prompt (3,246 characters
+  # up to 15 times in one measured session). Runs the real hooks: once per
+  # session, again when the file changes (past the size cut too) or after a
+  # compaction (tickets#8403). 12 of its 37 checks fail on the old hooks.
   hooks/test_context_hooks_once.py
+  # Was hooks/_lib/session_echo.test.py and, like standing_report's suite below,
+  # ran in no job: the collectors glob test_*.py. It carries the parallel-hooks
+  # control (a prompt's hooks run at the same time; one shared state file per
+  # session lost ~3 of 4 records in it, a file per key loses none), tickets#8403.
+  hooks/test_session_echo.py
   hooks/test_close_catchall_not_silent.py
   # Two sessions on one checkout closing in the same minute were both handed
   # `<minute>-main.md`; the second wrote over the first, and the first one's

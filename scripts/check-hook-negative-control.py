@@ -121,7 +121,6 @@ NO_TEST_BASELINE: Set[str] = {
     "permission-denied",
     "migrate-to-user-level",
     # -- context injection / routing --
-    "inject-best-of-best-on-consulting",
     "route-suggest",
     # -- validators (assert a shape; a dead one passes everything) --
     "validate-subagent-return",
