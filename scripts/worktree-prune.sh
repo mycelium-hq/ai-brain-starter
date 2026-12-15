@@ -75,7 +75,7 @@ mkdir -p "$(dirname "$LOG")"
     else
       echo "REFUSE: $branch has $UNMERGED commit(s) not on master — not deleting."
       echo "  Inspect:  git log master..$branch --oneline"
-      echo "  Recover:  python3 \"$SCRIPT_DIR/recover-orphan-claude-branches.py\""
+      printf '  Preview: python3 %q --vault %q --dry-run\n' "$SCRIPT_DIR/recover-orphan-claude-branches.py" "$VAULT_ROOT"
       REFUSED=$((REFUSED + 1))
     fi
   done < <(git branch | grep 'claude/' | sed 's/^[* ]*//')

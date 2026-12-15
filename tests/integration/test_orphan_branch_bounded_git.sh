@@ -5,7 +5,7 @@
 # of orphan claude/* branches. The pre-fix implementation ran one `git rev-list`
 # per branch -- O(branches) subprocesses -- which on a large vault (~150 branches
 # against a 60K-file index) cost ~2.7s at EVERY session open (SLOW-INSTALL-FROM-
-# LAZY-PLUMBING). The fix uses TWO git calls total, independent of branch count.
+# LAZY-PLUMBING). The fix uses a bounded number of git calls, independent of branch count.
 #
 # This is the deterministic class guard the static audit-sessionstart-boundedness
 # gate CANNOT catch: that gate checks filesystem-walk boundedness (flock + cooldown
@@ -87,7 +87,7 @@ SHIM
 # --- Scenario A: correctness -- 5 orphan + 3 merged => reports 5 ----------------
 run_hook "$(build_vault 5 3)"
 case "$OUT" in
-  *'"systemMessage"'*'[orphan-branches] 5 '*'branch(es)'*) ok "correctness: 5 orphan, 3 merged -> reports 5" ;;
+  *'"systemMessage"'*'[orphan-branches] 5 branches '*) ok "correctness: 5 orphan, 3 merged -> reports 5" ;;
   *) bad "correctness: reports 5 orphans" "out=${OUT:0:160}" ;;
 esac
 
@@ -142,6 +142,12 @@ if [ "$NEG" -gt 6 ]; then
   ok "negative control: pre-fix per-branch loop trips the ceiling ($NEG git calls > 6)"
 else
   bad "negative control" "per-branch loop made only $NEG git calls (counter mechanism broken?)"
+fi
+
+if python3 "$SCRIPT_DIR/orphan_branch_cases.py"; then
+  ok "squash and recovery scenarios"
+else
+  bad "squash and recovery scenarios" "see failure above"
 fi
 
 echo "----"
