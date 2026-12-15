@@ -227,6 +227,22 @@ def _git(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
+# Release channel (tickets#6581). New installs track `stable`, which moves only
+# when a release is cut; clones from before that keep tracking `main`. Follow
+# whichever branch this clone tracks, and only these two.
+CHANNELS = ("stable", "main")
+
+
+def _channel(skill: Path) -> str:
+    try:
+        up = _git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+                  skill).stdout.strip()
+    except (subprocess.TimeoutExpired, OSError):
+        return "main"
+    branch = up.split("/", 1)[1] if up.startswith("origin/") else ""
+    return branch if branch in CHANNELS else "main"
+
+
 def _edits_already_in(skill: Path, target: str) -> "list[str] | None":
     """Paths of local tracked-file edits when ALL of them already match
     `target` byte for byte (index and working tree), else None. Read-only.
@@ -1058,7 +1074,8 @@ def run() -> None:
         # is the safe half of the pull: it only writes refs/objects, never
         # the working tree.
         try:
-            fetch = _git(["fetch", "origin", "main", "--quiet"], skill)
+            channel = _channel(skill)
+            fetch = _git(["fetch", "origin", channel, "--quiet"], skill)
         except (subprocess.TimeoutExpired, OSError):
             fetch = None
         if fetch is None or fetch.returncode != 0:
@@ -1077,7 +1094,7 @@ def run() -> None:
 
         try:
             head = _git(["rev-parse", "HEAD"], skill).stdout.strip()
-            origin = _git(["rev-parse", "origin/main"], skill).stdout.strip()
+            origin = _git(["rev-parse", f"origin/{_channel(skill)}"], skill).stdout.strip()
         except (subprocess.TimeoutExpired, OSError):
             silent()
         if not head or not origin:
@@ -1164,7 +1181,7 @@ def run() -> None:
             emit_ctx(
                 "AI Brain Starter found an update but could not stage it. A "
                 f"human can update manually: cd \"{_redact_text(str(skill))}\" "
-                "&& git pull --ff-only origin main")
+                f"&& git pull --ff-only origin {_redact_text(_channel(skill))}")
 
         activation_note = (
             "It will finish applying automatically once a later session "
@@ -1172,7 +1189,7 @@ def run() -> None:
             if session_id else
             "This invocation had no session id to tie the update to, so it "
             f"will not auto-activate. A human can finish it now: cd "
-            f"\"{_redact_text(str(skill))}\" && git merge --ff-only origin/main, "
+            f"\"{_redact_text(str(skill))}\" && git merge --ff-only origin/{_redact_text(_channel(skill))}, "
             f"then {_install_fix_cmd()}"
         )
 

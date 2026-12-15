@@ -10,7 +10,7 @@
 #
 # Usage (clone the repo first, then run the local script; do not curl-pipe).
 # Run from PowerShell, NOT cmd.exe:
-#     git clone https://github.com/mycelium-hq/ai-brain-starter "$env:USERPROFILE\.claude\skills\ai-brain-starter"
+#     git clone --branch stable https://github.com/mycelium-hq/ai-brain-starter "$env:USERPROFILE\.claude\skills\ai-brain-starter"
 #     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\bootstrap.ps1"
 #
 # Dry run (preview changes without making them):
@@ -34,6 +34,10 @@ param([switch]$DryRun, [string]$Profile = "")
 
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/mycelium-hq/ai-brain-starter.git"
+# Release channel (tickets#6581): new installs track `stable`, the branch a
+# release moves forward. Clones already on `main` stay on `main`.
+# ABS_CHANNEL=main opts in to unreleased changes.
+$AbsChannel = if ($env:ABS_CHANNEL -eq 'main') { 'main' } else { 'stable' }
 $SkillDir = "$env:USERPROFILE\.claude\skills\ai-brain-starter"
 $Failed    = @()
 $Installed = @()
@@ -1321,18 +1325,23 @@ function Adopt-ArchiveInstall {
         hgit init -q 2>$null;                       if ($LASTEXITCODE -ne 0) { return $false }
         hgit remote remove origin 2>$null | Out-Null
         hgit remote add origin $RepoUrl 2>$null;    if ($LASTEXITCODE -ne 0) { return $false }
-        hgit fetch --quiet origin main 2>$null;     if ($LASTEXITCODE -ne 0) { return $false }
+        $channel = $AbsChannel
+        hgit fetch --quiet origin $channel 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            $channel = 'main'
+            hgit fetch --quiet origin main 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
+        }
         hgit add -A 2>$null | Out-Null
-        hgit diff --cached --quiet origin/main 2>$null
+        hgit diff --cached --quiet "origin/$channel" 2>$null
         if ($LASTEXITCODE -ne 0) {
             $shelved = "$Dir.bak-$(Get-Date -Format 'yyyy-MM-dd-HHmm')"
             Copy-Item -LiteralPath $Dir -Destination $shelved -Recurse -Force
             if (-not (Test-Path -LiteralPath $shelved)) { return $false }
             Set-Content -LiteralPath "$Dir\.adopt-backup-path" -Value $shelved
         }
-        hgit reset --hard --quiet origin/main 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
-        hgit branch -q -M main 2>$null | Out-Null
-        hgit branch -q --set-upstream-to=origin/main main 2>$null | Out-Null
+        hgit reset --hard --quiet "origin/$channel" 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
+        hgit branch -q -M $channel 2>$null | Out-Null
+        hgit branch -q "--set-upstream-to=origin/$channel" $channel 2>$null | Out-Null
         return $true
     } finally {
         Pop-Location
@@ -1364,8 +1373,8 @@ if (Test-Path "$SkillDir\.git") {
 
     if ($ahead -gt 0 -and $behind -gt 0) {
         Warn "DIVERGENT FORK DETECTED at $SkillDir"
-        Warn "  Your local clone has $ahead commit(s) NOT on origin/main"
-        Warn "  AND origin/main has $behind commit(s) NOT on your clone"
+        Warn "  Your local clone has $ahead commit(s) NOT on its upstream branch"
+        Warn "  AND the upstream branch has $behind commit(s) NOT on your clone"
         Warn "  Refusing to pull. Your fork is preserved unchanged."
         Warn "  To merge manually: cd $SkillDir; git pull --rebase"
         $script:Skipped += "ai-brain-starter clone (divergent fork - manual merge required)"
@@ -1437,7 +1446,9 @@ if (Test-Path "$SkillDir\.git") {
     }
 } else {
     if ($DryRun) { Dry "would: git clone $RepoUrl -> $SkillDir" }
-    elseif (-not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+    # A repository with no `stable` branch yet falls back to its default branch.
+    elseif (-not (Run-Native { hgit clone --quiet --no-recurse-submodules --branch $AbsChannel $RepoUrl $SkillDir }) -and
+            -not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
     $script:Installed += "ai-brain-starter clone"
 }
 if ((Test-Path "$SkillDir\SKILL.md") -or $DryRun) { Ok "ai-brain-starter at $SkillDir" } else { Err "ai-brain-starter clone failed" }

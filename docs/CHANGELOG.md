@@ -9,6 +9,20 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-15: New installs get a release, not whatever main holds that minute
+
+**Who this affects:** anyone installing the kit for the first time. Existing installs are unchanged.
+
+The install commands downloaded the newest `main`, and the installer then set every copy to follow `main`, so a new person got whatever had merged that minute. The last release was 1.3.0 in May.
+
+Now:
+- The README's install and pre-check commands download the tag v1.6.0, and the consent screens are read at that tag.
+- The installer sets a new copy to follow the `stable` branch, which `release.yml` moves to each new release. The automatic updater and the update check follow whichever branch a copy already tracks, so copies on `main` keep updating from `main`.
+- `ABS_CHANNEL=main` installs from `main` on purpose.
+- `scripts/set-release-version.py X.Y.Z` sets the version in both manifests and every README install link, and a release's notes come from `docs/release-notes/vX.Y.Z.md`.
+
+---
+
 ## 2026-12-15: The meeting steps start only when you say a meeting ended
 
 The meeting hook also fired on ordinary work talk («save notes for later», «the session
