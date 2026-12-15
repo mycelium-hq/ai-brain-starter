@@ -34,5 +34,6 @@ if git rev-parse -q --verify origin/stable >/dev/null; then
 fi
 
 git tag -a "$TAG" "$SHA" -m "$TAG"
-git push --atomic origin "refs/tags/$TAG" "$SHA:refs/heads/stable"
+git push --atomic origin "refs/tags/$TAG" "$SHA:refs/heads/stable" \
+  || { git tag -d "$TAG" >/dev/null; die "push failed; nothing changed on GitHub and the local tag was removed, so you can run this again"; }
 echo "Cut $TAG at $SHA; stable moved to it. release.yml now publishes the release."
