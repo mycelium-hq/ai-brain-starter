@@ -17,9 +17,9 @@ The install commands downloaded the newest `main`, and the installer then set ev
 
 Now:
 - The README's install and pre-check commands download the tag v1.6.0, and the consent screens are read at that tag.
-- The installer sets a new copy to follow the `stable` branch, which `release.yml` moves to each new release. The automatic updater and the update check follow whichever branch a copy already tracks, so copies on `main` keep updating from `main`.
+- The installer sets a new copy to follow the `stable` branch, which `scripts/cut-release.sh` moves to each new release together with its tag. If the repository is unreachable the install stops instead of quietly falling back to `main`. The automatic updater and the update check follow whichever branch a copy already tracks, so copies on `main` keep updating from `main`.
 - `ABS_CHANNEL=main` installs from `main` on purpose.
-- `scripts/set-release-version.py X.Y.Z` sets the version in both manifests and every README install link, and a release's notes come from `docs/release-notes/vX.Y.Z.md`.
+- `scripts/set-release-version.py X.Y.Z` sets the version in both manifests and every README install link, a release's notes come from `docs/release-notes/vX.Y.Z.md`, and `scripts/cut-release.sh X.Y.Z` tags it.
 
 ---
 

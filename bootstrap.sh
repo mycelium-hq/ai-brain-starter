@@ -1341,7 +1341,10 @@ adopt_archive_install() {
   hgit remote remove origin 2>/dev/null || true
   hgit remote add origin "$repo_url" || return 1
   local channel="${ABS_CHANNEL:-stable}"
-  hgit fetch --quiet origin "$channel" 2>/dev/null || { channel=main; hgit fetch --quiet origin main || return 1; }
+  local rc=0
+  hgit ls-remote --exit-code --heads origin "$channel" >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 2 ]]; then channel=main; elif [[ "$rc" -ne 0 ]]; then return 1; fi
+  hgit fetch --quiet origin "$channel" || return 1
   hgit add -A 2>/dev/null || true
   if ! hgit diff --cached --quiet "origin/$channel" 2>/dev/null; then
     shelved="$dir.bak-$(date +%Y-%m-%d-%H%M)"
@@ -1772,10 +1775,20 @@ elif [[ -f "$SKILL_DIR/bootstrap.sh" ]]; then
     fi
   fi
 else
-  # A repository with no `stable` branch yet falls back to its default branch.
-  do_cmd "clone ai-brain-starter ($ABS_CHANNEL) to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules --branch "$ABS_CHANNEL" "$REPO_URL" "$SKILL_DIR" \
-    || do_cmd "clone ai-brain-starter to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules "$REPO_URL" "$SKILL_DIR" \
-    || err "ai-brain-starter clone failed"
+  # Fall back to the default branch only when the repository has no such
+  # branch (ls-remote --exit-code returns 2), never on a network error.
+  CHANNEL_RC=0
+  [[ $DRY_RUN -eq 1 ]] || { hgit ls-remote --exit-code --heads "$REPO_URL" "$ABS_CHANNEL" >/dev/null 2>&1 || CHANNEL_RC=$?; }
+  if [[ "$CHANNEL_RC" -eq 0 ]]; then
+    do_cmd "clone ai-brain-starter ($ABS_CHANNEL) to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules --branch "$ABS_CHANNEL" "$REPO_URL" "$SKILL_DIR" \
+      || err "ai-brain-starter clone failed"
+  elif [[ "$CHANNEL_RC" -eq 2 ]]; then
+    warn "The repository has no '$ABS_CHANNEL' branch yet; installing its default branch."
+    do_cmd "clone ai-brain-starter to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules "$REPO_URL" "$SKILL_DIR" \
+      || err "ai-brain-starter clone failed"
+  else
+    err "ai-brain-starter clone failed (could not reach the repository)"
+  fi
   INSTALLED+=("ai-brain-starter clone")
 fi
 [[ -f "$SKILL_DIR/SKILL.md" || $DRY_RUN -eq 1 ]] && ok "ai-brain-starter skill at $SKILL_DIR"
@@ -2010,7 +2023,7 @@ fi
 
 if [[ ! -d "$HOME/.claude/skills/humanizer" ]]; then
   hdr "Installing humanizer (de-AI writing pass)"
-  git_clone_safe "https://github.com/adelaidasofia/humanizer.git" \
+  git_clone_safe "https://github.com/mycelium-hq/humanizer.git" \
                  "$HOME/.claude/skills/humanizer" \
                  "humanizer clone"
 fi
@@ -2682,7 +2695,7 @@ Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ) · Profile: corporate (hardened) · Ho
   meeting-todos, second-brain-mapping, …). Ship in-repo — no per-skill network fetch.
 
 ## Skill repos copied from GitHub (newest at install, then no auto-update)
-- adelaidasofia/humanizer, obra/superpowers (the superpowers skills folder; its marketplace stays excluded)
+- mycelium-hq/humanizer, obra/superpowers (the superpowers skills folder; its marketplace stays excluded)
 
 ## EXCLUDED by this profile (reason)
 - Third-party marketplaces : sentry, stripe, cloudflare, claude-seo, superpowers, marketingskills (dev/marketing, not knowledge-worker)

@@ -166,6 +166,8 @@ jobs:
       # function this exercises).
       - name: git absent from PATH - README fetch + PortableGit fallback (MYC-3895)
         shell: powershell
+        env:
+          RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           $ErrorActionPreference = "Stop"
           if ($PSVersionTable.PSEdition -ne "Desktop") {
@@ -206,6 +208,15 @@ jobs:
             exit 1
           }
           $snippet = $line -replace '^\s*>\s?', ''
+          # The README pins a release tag (tickets#6581), and a release PR names a
+          # tag that is pushed only after it merges. Fetch this run's own commit:
+          # same GitHub source archive, same layout, folder named after the sha.
+          $snippet = $snippet -replace 'archive/refs/tags/v[\d.]+\.zip', "archive/$env:RUN_SHA.zip"
+          $snippet = $snippet -replace 'ai-brain-starter-[\d.]+\\', "ai-brain-starter-$env:RUN_SHA\"
+          if ($snippet -notmatch [regex]::Escape($env:RUN_SHA)) {
+            Write-Host "::error::Could not point the README fetch at this run's commit; the pinned-tag pattern changed."
+            exit 1
+          }
           $D = Join-Path $env:RUNNER_TEMP ("abs-fetch-" + [guid]::NewGuid().ToString("N"))
           Write-Host "running the README fetch into $D"
           Invoke-Expression $snippet

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# exit-contract: NOT-A-CHECKER -- writes the release version into the manifests and README
 """Set the release version everywhere a new install reads it (tickets#6581).
 
     python3 scripts/set-release-version.py 1.6.0

@@ -2525,9 +2525,9 @@ def run_verification(settings: dict, fail_on_missing: bool = False, template: di
         print()
         print("  Likely cause: ai-brain-starter clone is on a DIVERGENT FORK and")
         print("  bootstrap skipped the pull, but the installer wrote new")
-        print("  hook entries that reference files only present on origin/main.")
+        print("  hook entries that reference files only present upstream.")
         print("  Recover:")
-        print("    cd ~/.claude/skills/ai-brain-starter && git pull --rebase origin main")
+        print("    cd ~/.claude/skills/ai-brain-starter && git pull --rebase")
         py = "py -3" if os.name == "nt" else "python3"
         print(f"    {py} ~/.claude/skills/ai-brain-starter/scripts/install-hooks-user-level.py")
     if dead_interpreters:

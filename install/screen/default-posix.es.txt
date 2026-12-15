@@ -15,7 +15,7 @@ Si decís que sí, esto queda en tu computadora:
     differential-review, ask-questions-if-underspecified, stripe,
     cloudflare, claude-seo, superpowers, marketing-skills, obsidian,
     context7, playwright
-  Skills copiadas de GitHub: adelaidasofia/humanizer, obra/superpowers,
+  Skills copiadas de GitHub: mycelium-hq/humanizer, obra/superpowers,
     yvgude/lean-ctx, CyberZenithX/Rich-Elicitation-Skill,
     vercel-labs/agent-skills
   Servidores MCP remotos en ~/.claude/.mcp.json:

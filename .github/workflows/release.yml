@@ -182,11 +182,3 @@ jobs:
               ai-brain-starter.tar.gz \
               ai-brain-starter.tar.gz.sha256
           fi
-
-      - name: move the stable branch to this release
-        # New installs clone `stable` and their updater follows it
-        # (tickets#6581), so this is the step that delivers a release to
-        # people. Fast-forward only: a re-run for an older tag is refused
-        # rather than moving everyone backwards.
-        if: github.event_name == 'push'
-        run: git push origin "HEAD:refs/heads/stable"

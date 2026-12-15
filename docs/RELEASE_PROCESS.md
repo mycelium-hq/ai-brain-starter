@@ -24,12 +24,11 @@ python3 scripts/set-release-version.py X.Y.Z
 # 2. Write the user-facing notes: docs/release-notes/vX.Y.Z.md
 #    (plain English; release.yml publishes this file as the release notes)
 # 3. Add an entry at the top of docs/CHANGELOG.md and docs/RELEASES.md
-# 4. Land the PR through the gate, then tag the merge commit on main
-git fetch origin && git tag -a vX.Y.Z origin/main -m "vX.Y.Z: short summary"
-git push origin vX.Y.Z
+# 4. Land the PR through the gate, then right away:
+bash scripts/cut-release.sh X.Y.Z
 ```
 
-The tag push runs `.github/workflows/release.yml`: it builds the archives, publishes the release with the notes file, and fast-forwards `stable` to the tag. Tag right after the PR merges: until the tag exists, the README's install links point at a tag that is not there yet.
+`cut-release.sh` checks main carries the version, README pins and notes, then pushes the tag and moves `stable` to it in one atomic push, with your own credentials (the Actions token may not move a branch past workflow-file changes). The tag push runs `.github/workflows/release.yml`, which builds the archives and publishes the release with the notes file. Run it right after the PR merges: until the tag exists, the README's install links point at a tag that is not there yet.
 
 Never reuse a version number. Semver: `vX.Y.0` for new features, `vX.Y.Z` for fixes, `vN.0.0` for breaking install-path or schema changes.
 
@@ -41,7 +40,7 @@ Never reuse a version number. Semver: `vX.Y.0` for new features, `vX.Y.Z` for fi
 4. **Archive** — `zip -rq` produces `ai-brain-starter.zip`; `tar czf` produces `ai-brain-starter.tar.gz`. Both archives have the `ai-brain-starter` directory at root, which is what `--plugin-url` expects.
 5. **Sign** — `sha256sum` produces `.sha256` files alongside both archives.
 6. **Publish** — `gh release create $TAG` with `docs/release-notes/$TAG.md` as the notes (auto-generated notes when that file is missing). `--clobber` upload on workflow_dispatch re-runs.
-7. **Move `stable`** — fast-forwards the `stable` branch to the tag (tag pushes only), which is what delivers the release to new installs and their updates.
+`stable` is moved by `scripts/cut-release.sh`, not by this workflow.
 
 ## Artifacts
 

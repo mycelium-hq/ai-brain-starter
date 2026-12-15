@@ -1326,11 +1326,10 @@ function Adopt-ArchiveInstall {
         hgit remote remove origin 2>$null | Out-Null
         hgit remote add origin $RepoUrl 2>$null;    if ($LASTEXITCODE -ne 0) { return $false }
         $channel = $AbsChannel
-        hgit fetch --quiet origin $channel 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            $channel = 'main'
-            hgit fetch --quiet origin main 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
-        }
+        # Fall back to main only when origin has no such branch (exit 2), never on a network error.
+        hgit ls-remote --exit-code --heads origin $channel 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 2) { $channel = 'main' } elseif ($LASTEXITCODE -ne 0) { return $false }
+        hgit fetch --quiet origin $channel 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
         hgit add -A 2>$null | Out-Null
         hgit diff --cached --quiet "origin/$channel" 2>$null
         if ($LASTEXITCODE -ne 0) {
@@ -1446,9 +1445,18 @@ if (Test-Path "$SkillDir\.git") {
     }
 } else {
     if ($DryRun) { Dry "would: git clone $RepoUrl -> $SkillDir" }
-    # A repository with no `stable` branch yet falls back to its default branch.
-    elseif (-not (Run-Native { hgit clone --quiet --no-recurse-submodules --branch $AbsChannel $RepoUrl $SkillDir }) -and
-            -not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+    else {
+        # Fall back to the default branch only when the repository has no such
+        # branch (ls-remote --exit-code returns 2), never on a network error.
+        [void](Run-Native { hgit ls-remote --exit-code --heads $RepoUrl $AbsChannel | Out-Null })
+        $channelRc = $LASTEXITCODE
+        if ($channelRc -eq 0) {
+            if (-not (Run-Native { hgit clone --quiet --no-recurse-submodules --branch $AbsChannel $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+        } elseif ($channelRc -eq 2) {
+            Warn "The repository has no '$AbsChannel' branch yet; installing its default branch."
+            if (-not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+        } else { Err "ai-brain-starter clone failed (could not reach the repository)" }
+    }
     $script:Installed += "ai-brain-starter clone"
 }
 if ((Test-Path "$SkillDir\SKILL.md") -or $DryRun) { Ok "ai-brain-starter at $SkillDir" } else { Err "ai-brain-starter clone failed" }
@@ -1661,7 +1669,7 @@ if (-not (Test-Path $humDir) -and $DryRun) {
     Dry "would: git clone humanizer -> $humDir"
 } elseif (-not (Test-Path $humDir)) {
     Hdr "Installing humanizer"
-    [void](Run-Native { hgit clone --quiet --no-recurse-submodules https://github.com/adelaidasofia/humanizer.git $humDir })
+    [void](Run-Native { hgit clone --quiet --no-recurse-submodules https://github.com/mycelium-hq/humanizer.git $humDir })
 }
 if (Test-Path $humDir) { Ok "humanizer skill installed" } else { Err "humanizer clone failed" }
 
@@ -2019,7 +2027,7 @@ Generated: $stamp | Profile: corporate (hardened) | Host: Windows $([System.Envi
   meeting-todos, second-brain-mapping, ...). Ship in-repo - no per-skill network fetch.
 
 ## Skill repos copied from GitHub (newest at install, then no auto-update)
-- adelaidasofia/humanizer
+- mycelium-hq/humanizer
 
 ## EXCLUDED by this profile (reason)
 - Third-party marketplaces : sentry, stripe, cloudflare, claude-seo, superpowers, marketingskills (dev/marketing)

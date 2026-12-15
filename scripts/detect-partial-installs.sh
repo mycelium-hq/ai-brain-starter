@@ -92,11 +92,11 @@ check_bundled_skill() {
 check_humanizer() {
   local skill_dir="$HOME/.claude/skills/humanizer"
   if [[ ! -d "$skill_dir" ]]; then
-    add_issue "info" "humanizer" "humanizer skill not installed" "git clone https://github.com/adelaidasofia/humanizer.git $skill_dir"
+    add_issue "info" "humanizer" "humanizer skill not installed" "git clone https://github.com/mycelium-hq/humanizer.git $skill_dir"
     return
   fi
   if [[ ! -d "$skill_dir/src" ]] && [[ ! -f "$skill_dir/SKILL.md" ]]; then
-    add_issue "warn" "humanizer" "humanizer folder exists but missing core files (partial install)" "rm -rf '$skill_dir' && git clone https://github.com/adelaidasofia/humanizer.git '$skill_dir'"
+    add_issue "warn" "humanizer" "humanizer folder exists but missing core files (partial install)" "rm -rf '$skill_dir' && git clone https://github.com/mycelium-hq/humanizer.git '$skill_dir'"
   fi
 }
 

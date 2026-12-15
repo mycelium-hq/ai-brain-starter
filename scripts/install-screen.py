@@ -72,7 +72,7 @@ SETS = {
     ("default", "posix"): dict(
         marketplaces=OPTIONAL_MARKETPLACES + KEPANO,
         plugins=OPTIONAL_PLUGINS + ["obsidian", "context7", "playwright"],
-        clones=["adelaidasofia/humanizer", "obra/superpowers"] + OPTIONAL_CLONES,
+        clones=["mycelium-hq/humanizer", "obra/superpowers"] + OPTIONAL_CLONES,
         mcp=MCP,
         tools=["Homebrew (macOS)", "git", "Python", "Node", "pipx", "gh", "Claude Code",
                "Obsidian", "graphify", "fastmcp", "skill-seekers"],
@@ -80,19 +80,19 @@ SETS = {
     ("corporate", "posix"): dict(
         marketplaces=KEPANO,
         plugins=["obsidian", "context7"],
-        clones=["adelaidasofia/humanizer", "obra/superpowers"],
+        clones=["mycelium-hq/humanizer", "obra/superpowers"],
         tools=["Python", "Node", "pipx", "gh", "Claude Code", "Obsidian", "graphify", "fastmcp"],
         it_tools=["Homebrew (macOS)", "git"]),
     ("default", "windows"): dict(
         marketplaces=KEPANO,
         plugins=["obsidian", "context7", "playwright"],
-        clones=["adelaidasofia/humanizer"],
+        clones=["mycelium-hq/humanizer"],
         mcp=MCP,
         tools=["git", "Python", "Node", "pipx", "gh", "Claude Code", "Obsidian", "graphify", "fastmcp"]),
     ("corporate", "windows"): dict(
         marketplaces=KEPANO,
         plugins=["obsidian", "context7"],
-        clones=["adelaidasofia/humanizer"],
+        clones=["mycelium-hq/humanizer"],
         tools=["pipx", "gh", "Claude Code", "graphify", "fastmcp"],
         it_tools=["git", "Python", "Node", "Obsidian"]),
 }

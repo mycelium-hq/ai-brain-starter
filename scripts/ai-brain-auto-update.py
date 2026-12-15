@@ -1142,7 +1142,7 @@ def run() -> None:
                 f"{_redact_text(str(skill))} has local edits to tracked files, so "
                 "it will not auto-pull — your edits are preserved. To update when "
                 f"you're ready: cd \"{_redact_text(str(skill))}\" && git stash && "
-                "git pull --ff-only origin main && git stash pop (or discard the "
+                f"git pull --ff-only origin {_redact_text(_channel(skill))} && git stash pop (or discard the "
                 "local changes first). Everything else keeps working in the "
                 "meantime.")
 
@@ -1156,7 +1156,7 @@ def run() -> None:
                 f"{_redact_text(str(skill))} has diverged from the official "
                 "version (a local fork), so it cannot fast-forward. Your fork is "
                 f"preserved. To merge manually: cd \"{_redact_text(str(skill))}\" "
-                "&& git pull --rebase origin main (or your preferred strategy).")
+                f"&& git pull --rebase origin {_redact_text(_channel(skill))} (or your preferred strategy).")
 
         # 6. STAGE the pull; DEFER the merge itself to a new, old-enough
         # session (MYC-4704 gate e6). `git log` walks history, not the

@@ -64,14 +64,14 @@ The Claude Code skill (in `~/.claude/skills/graphify/`) wraps the CLI with optim
 
 **Install:**
 ```bash
-git clone https://github.com/adelaidasofia/humanizer.git ~/.claude/skills/humanizer
+git clone https://github.com/mycelium-hq/humanizer.git ~/.claude/skills/humanizer
 ```
 
 `/setup-brain` Phase 0 installs this automatically.
 
 **Trigger:** `/humanizer <file>` or `/humanizer "<paragraph>"`.
 
-**Source:** Originally [blader/humanizer](https://github.com/blader/humanizer); the fork at [adelaidasofia/humanizer](https://github.com/adelaidasofia/humanizer) adds the pre-flight, voice calibration, and Spanish rules. MIT licensed.
+**Source:** Originally [blader/humanizer](https://github.com/blader/humanizer); the fork at [mycelium-hq/humanizer](https://github.com/mycelium-hq/humanizer) adds the pre-flight, voice calibration, and Spanish rules. MIT licensed.
 
 ---
 
