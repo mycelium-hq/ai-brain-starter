@@ -46,6 +46,10 @@
 #     MYC-3520 forbids" and that SEV-3 wants a per-file read (several want
 #     `# utf8-stdout-ok: <reason>`, not the guard). They remain pinned, and come
 #     off only per file, with a reviewer, as those rules require.
+#   - hooks/inject-best-of-best-on-consulting.py   marked `# utf8-stdout-ok` +
+#     unpinned in tickets#8403, which edited it to add its rule once per
+#     session. Its one console write is print(json.dumps(out)), so its output
+#     is provably ASCII-only (the SEV-4 case the rule below reserves for the marker).
 #   - hooks/block-secret-in-note.py   marked `# utf8-stdout-ok` + unpinned when
 #     the guard gained NVIDIA, Google OAuth client secret, npm and Backblaze B2
 #     coverage and its own test. The row was already gone on main when this
@@ -110,12 +114,10 @@
 # to trust a hand-written count; `python3 scripts/check-utf8-stdout.py` prints
 # the live split.)
 
-# ---- SEV-4-json-encoded  (13 file(s)) ----
+# ---- SEV-4-json-encoded  (11 file(s)) ----
 b647243fdf0a358d46a6a79b0bf7f817ee121f68d5d685fabe4b0ee2a93af94d SEV-4-json-encoded hooks/check-fabricated-hook-attribution.py
 85006d7e25f42ba787b2ce616bd1c71590c3990f89f3153a6f958156c93029ed SEV-4-json-encoded hooks/coach-auto-prescribe-on-journal.py
 a04ec6c84be6756813f4cde517ff379338b57ec9bf4c9c4172172951e62f91c3 SEV-4-json-encoded hooks/imessage-mcp-auto-export.py
-7eea06988957bbacac62bc43c9ebcb8067cc1cadd5184375f6d60d46ee99c4cc SEV-4-json-encoded hooks/inject-best-of-best-on-consulting.py
-33804a89b8c6ac80575f93ea2a5e0f9f6e47aeb3bb6e8dab0413729fd3fc8c94 SEV-4-json-encoded hooks/inject-love-language-context.py
 ff65d244e721a3952150a2faf259728a64309c5855b71be54a0096972c3080a7 SEV-4-json-encoded hooks/list-wip-stashes-on-session-start.py
 adad427e89295283853dd1dfb9963e698eb45fe5c4ca3c302adce4a3d47b5b35 SEV-4-json-encoded hooks/nudge-checkpoint-after-pytest-pass.py
 d293427274a02ef33d15ec50b17860aa305405adc9f372fde46a46454267becd SEV-4-json-encoded hooks/relocate-watch-surface.py

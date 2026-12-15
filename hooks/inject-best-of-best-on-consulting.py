@@ -22,8 +22,19 @@ Register in ~/.claude/settings.json under hooks.UserPromptSubmit:
     }
 """
 import json
+import os
 import re
 import sys
+
+# utf8-stdout-ok: the one console write is print(json.dumps(out)) with the default
+# ensure_ascii=True, so the rule's non-ASCII reaches the stream escaped (tickets#8403).
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:
+    from _lib.session_echo import should_emit  # noqa: E402
+except Exception:  # fail-open: without it every matching prompt gets the rule, as before
+    def should_emit(key, payload, session_id):  # type: ignore
+        return True
 
 KEYWORDS = [
     r"\bconsulting\b",
@@ -66,6 +77,11 @@ If you're drafting "Option A" / "two paths" / "capacity" /
 "sequencing" / "Q3" / "based on your bandwidth" / "let me know
 if you want" — stop, pick, ship."""
 
+# tickets#8403 — the rule is added once per session and named after that (and once more after a compaction,
+# pre-compact-context.py). Words like "offer", "rate" or "scope" matched most prompts of a working session.
+STILL_IN_FORCE = ("[best-of-best lockout] Still in force: the rule added earlier in this conversation. "
+                  "Pick + execute; no capacity-gated options.")
+
 
 def main():
     try:
@@ -86,7 +102,8 @@ def main():
     out = {
         "hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit",
-            "additionalContext": LOCKOUT_BLOCK,
+            "additionalContext": LOCKOUT_BLOCK if should_emit("best-of-best", LOCKOUT_BLOCK, payload.get("session_id"))
+            else STILL_IN_FORCE,
         }
     }
     print(json.dumps(out))

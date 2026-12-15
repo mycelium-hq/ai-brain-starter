@@ -140,8 +140,133 @@ def synced_roots():
     return out
 
 
-def scan_root(root, provider):
+DRIVEFS_DIR = os.path.join(HOME, "Library/Application Support/Google/DriveFS")
+# DriveFS tags every item it exposes with the item's globally unique Drive id.
+DRIVE_ITEM_ID_XATTR = "com.google.drivefs.item-id#S"
+# Total time the provider-metadata checks may add to one root's scan.
+PROVIDER_CHECK_BUDGET_S = 3.0
+
+
+def drivefs_metadata_dbs(base=DRIVEFS_DIR):
+    """Per-account DriveFS item DBs (read-only provider metadata)."""
+    try:
+        return sorted(os.path.join(base, d, "metadata_sqlite_db")
+                      for d in os.listdir(base)
+                      if os.path.isfile(os.path.join(base, d, "metadata_sqlite_db")))
+    except OSError:
+        return []
+
+
+def drive_item_id(path):
+    """The Drive id DriveFS stamps on an item (an xattr: metadata, never content)."""
+    try:
+        if hasattr(os, "getxattr"):
+            raw = os.getxattr(path, DRIVE_ITEM_ID_XATTR)
+        else:   # macOS Python has no os.getxattr
+            out = subprocess.run(["xattr", "-p", DRIVE_ITEM_ID_XATTR, path],
+                                 capture_output=True, timeout=2)
+            if out.returncode != 0:
+                return None
+            raw = out.stdout
+        return raw.decode("utf-8", "replace").strip() or None
+    except Exception:
+        return None
+
+
+# Descendants of the item that are NOT trashed (depth-capped against cycles).
+_LIVE_DESCENDANTS_SQL = """
+WITH RECURSIVE d(sid, depth) AS (
+  SELECT item_stable_id, 1 FROM stable_parents WHERE parent_stable_id = ?
+  UNION
+  SELECT p.item_stable_id, d.depth + 1 FROM stable_parents p
+    JOIN d ON p.parent_stable_id = d.sid WHERE d.depth < 64)
+SELECT COUNT(*) FROM d JOIN items i ON i.stable_id = d.sid WHERE i.trashed = 0
+"""
+
+
+class ProviderMetadata:
+    """Read-only DriveFS metadata, opened once per scan, with a time budget."""
+
+    def __init__(self, dbs, id_reader=drive_item_id, budget_s=PROVIDER_CHECK_BUDGET_S):
+        self.dbs, self.id_reader = list(dbs), id_reader
+        self.deadline = time.monotonic() + budget_s
+        self._cons = {}
+
+    def _con(self, db):
+        if db not in self._cons:
+            self._cons[db] = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=0.5)
+        return self._cons[db]
+
+    def close(self):
+        for con in self._cons.values():
+            try:
+                con.close()
+            except Exception:
+                pass
+
+    def state(self, path, root):
+        """Classify a finding inside provider-owned storage (tickets#8283, #8272).
+
+        Google Drive for desktop exposes items it retains after trashing them as
+        <mount>/<provider dir>/<stable_id>/<title>, read-only to the user. This
+        decides by PROPERTY, never by a folder name: the mount top level and the
+        <stable_id> folder must be non-writable (provider-owned), and exactly one
+        account's metadata must hold a row with this stable_id, this title AND
+        the Drive id stamped on the item, trashed, with no live descendant.
+
+        Returns None (not provider-retained storage: judge normally), "trashed",
+        "active" or "unknown" (metadata missing, unreadable, ambiguous or out of
+        time). Reads metadata only; never opens the item's content.
+        """
+        try:
+            rel = os.path.relpath(path, root).split(os.sep)
+            if len(rel) < 3 or not (rel[1].isascii() and rel[1].isdigit()
+                                    and len(rel[1]) <= 18):
+                return None
+            container = os.path.join(root, rel[0], rel[1])
+            if os.access(root, os.W_OK) or os.access(container, os.W_OK):
+                return None
+            if time.monotonic() > self.deadline:
+                return "unknown"
+            sid, title = int(rel[1]), rel[2]
+            item_id = self.id_reader(os.path.join(container, title))
+            if not item_id:
+                return "unknown"
+            matches = []
+            for db in self.dbs:
+                con = self._con(db)
+                row = con.execute("SELECT trashed FROM items WHERE stable_id = ? "
+                                  "AND id = ? AND local_title = ?",
+                                  (sid, item_id, title)).fetchone()
+                if row is None:
+                    continue
+                live = con.execute(_LIVE_DESCENDANTS_SQL, (sid,)).fetchone()[0]
+                matches.append(row[0] == 1 and live == 0)
+            if len(matches) != 1:
+                return "unknown"
+            return "trashed" if matches[0] else "active"
+        except Exception:
+            # Locked, malformed or odd metadata is never evidence of safety.
+            return "unknown"
+
+
+def _classify_provider_owned(finding, root, metadata):
+    state = metadata.state(finding["path"], root)
+    if state == "trashed":
+        finding["severity"] = "info"
+        finding["reason"] += (" -- inactive provider trash (DriveFS metadata trashed=1, "
+                              "matched by Drive item id; read-only provider storage, "
+                              "left in place, never moved)")
+    elif state == "unknown":
+        finding["reason"] += (" -- in read-only provider storage, but provider metadata "
+                              "is missing, unreadable or ambiguous: state unknown, kept HIGH")
+    return finding
+
+
+def scan_root(root, provider, metadata_dbs=None, item_id_reader=drive_item_id):
     """Bounded walk: flag machinery markers + oversized plain dirs. Prunes into markers."""
+    if metadata_dbs is None:
+        metadata_dbs = drivefs_metadata_dbs() if provider.startswith("GoogleDrive") else []
     findings = []
     start = time.monotonic()
     base_depth = root.rstrip("/").count("/")
@@ -199,7 +324,12 @@ def scan_root(root, provider):
             findings.append({"path": dirpath, "provider": provider,
                              "reason": f"{len(filenames)}+ files in one synced dir",
                              "severity": "high"})
-    return findings
+    metadata = ProviderMetadata(metadata_dbs, item_id_reader)
+    try:
+        return [_classify_provider_owned(f, root, metadata) if f["severity"] == "high" else f
+                for f in findings]
+    finally:
+        metadata.close()
 
 
 def run_scan():
@@ -412,8 +542,108 @@ def self_test():
         print(f"[self-test] DB: missing DB -> fail-open []:       {failopen}")
         ok = ok and got_mirror and ignored_stream and mirror_flagged \
             and clean_mirror_ok and failopen
+        ok = _provider_trash_self_test(tmp) and ok
     print("[self-test] PASS" if ok else "[self-test] FAIL")
     return 0 if ok else 1
+
+
+def _provider_trash_self_test(tmp):
+    """tickets#8283 / #8272: provider-retained trash is classified by the
+    provider's own metadata, bound to the item's Drive id, never by a name."""
+    mount = os.path.join(tmp, "GoogleDrive-test")
+    tdir = os.path.join(mount, ".tmp")
+    cases = {   # stable_id folder -> Drive id stamped on the item
+        "11071": "id-trashed", "20000": "id-active", "30000": "id-norow",
+        "40000": "id-livechild", "50000": "id-grandchild", "60000": "id-otheracct",
+        "70000": "id-both", "80000": None,
+    }
+    paths = {k: os.path.join(tdir, k, "__pycache__") for k in cases}
+    user_tmp = os.path.join(mount, "My Drive", ".tmp", "11071", "__pycache__")
+    odd = [os.path.join(tdir, "\u00b2", "__pycache__"),
+           os.path.join(tdir, "1" * 25, "__pycache__")]
+    for p in list(paths.values()) + [user_tmp] + odd:
+        os.makedirs(p)
+    ids = {paths[k]: v for k, v in cases.items() if v}
+    ids[user_tmp] = "id-trashed"
+
+    def make_db(name, rows, parents):
+        os.makedirs(os.path.join(tmp, "DriveFS", name))
+        db = os.path.join(tmp, "DriveFS", name, "metadata_sqlite_db")
+        con = sqlite3.connect(db)
+        con.execute('CREATE TABLE "items" ("stable_id" INTEGER PRIMARY KEY NOT NULL, '
+                    '"id" TEXT UNIQUE NOT NULL, "trashed" BOOLEAN NOT NULL, '
+                    '"is_folder" BOOLEAN NOT NULL, "local_title" TEXT)')
+        con.execute('CREATE TABLE "stable_parents" ("item_stable_id" INTEGER NOT NULL, '
+                    '"parent_stable_id" INTEGER NOT NULL, "local_title_hash" INTEGER NOT NULL, '
+                    'PRIMARY KEY("item_stable_id", "parent_stable_id"))')
+        con.executemany("INSERT INTO items VALUES (?,?,?,?,?)", rows)
+        con.executemany("INSERT INTO stable_parents VALUES (?,?,0)", parents)
+        con.commit()
+        con.close()
+        return db
+
+    pc = "__pycache__"
+    db_a = make_db("A", [
+        (11071, "id-trashed", 1, 1, pc), (11155, "c1", 1, 0, "x.pyc"),
+        (20000, "id-active", 0, 1, pc),
+        (40000, "id-livechild", 1, 1, pc), (40001, "c2", 0, 0, "y.pyc"),
+        (50000, "id-grandchild", 1, 1, pc), (50001, "c3", 1, 1, "sub"),
+        (50002, "c4", 0, 0, "z.pyc"),
+        (70000, "id-both", 1, 1, pc),
+    ], [(11155, 11071), (40001, 40000), (50001, 50000), (50002, 50001)])
+    # Another account: same stable_id and title as a mount item, different Drive id.
+    db_b = make_db("B", [(60000, "id-of-someone-else", 1, 1, pc),
+                         (70000, "id-both", 1, 1, pc)], [])
+    locked = [mount, tdir] + [os.path.dirname(p) for p in list(paths.values()) + odd]
+    for p in reversed(locked):
+        os.chmod(p, 0o500)
+    reader = ids.get
+    try:
+        f = scan_root(mount, "GoogleDrive", metadata_dbs=[db_a, db_b], item_id_reader=reader)
+        broken = scan_root(mount, "GoogleDrive",
+                           metadata_dbs=[os.path.join(tmp, "missing.db")],
+                           item_id_reader=reader)
+        meta = ProviderMetadata([db_a], reader, budget_s=-1)
+        out_of_time = meta.state(paths["11071"], mount)
+        meta.close()
+        real_xattr = None
+        if sys.platform == "darwin":
+            os.chmod(paths["11071"], 0o700)
+            w = subprocess.run(["xattr", "-w", DRIVE_ITEM_ID_XATTR, "id-trashed",
+                                paths["11071"]], capture_output=True)
+            if w.returncode == 0:
+                real_xattr = drive_item_id(paths["11071"]) == "id-trashed"
+    finally:
+        for p in locked:
+            os.chmod(p, 0o700)
+    sev = {x["path"]: x["severity"] for x in f}
+    bsev = {x["path"]: x["severity"] for x in broken}
+    checks = {
+        "trashed provider item -> info, not high": sev.get(paths["11071"]) == "info",
+        "trashed item names its evidence": any(
+            x["path"] == paths["11071"] and "trashed=1" in x["reason"] for x in f),
+        "active item with same name stays HIGH": sev.get(paths["20000"]) == "high",
+        "item without metadata row stays HIGH": sev.get(paths["30000"]) == "high",
+        "item with a live child stays HIGH": sev.get(paths["40000"]) == "high",
+        "item with a live grandchild stays HIGH": sev.get(paths["50000"]) == "high",
+        "other account's matching row stays HIGH": sev.get(paths["60000"]) == "high",
+        "row in two accounts stays HIGH": sev.get(paths["70000"]) == "high",
+        "item without a Drive id stays HIGH": sev.get(paths["80000"]) == "high",
+        "odd numeric folder names do not crash": all(sev.get(p) == "high" for p in odd),
+        "user folder named .tmp stays HIGH": sev.get(user_tmp) == "high",
+        "unreadable metadata stays HIGH": bsev.get(paths["11071"]) == "high",
+        "unreadable metadata says unknown": any(
+            x["path"] == paths["11071"] and "unknown" in x["reason"] for x in broken),
+        "out of time -> unknown": out_of_time == "unknown",
+    }
+    for name, passed in checks.items():
+        print(f"[self-test] provider trash: {name}: {passed}")
+    if real_xattr is None:
+        print("[self-test] provider trash: real Drive id xattr read: skipped (not macOS)")
+    else:
+        print(f"[self-test] provider trash: real Drive id xattr read: {real_xattr}")
+        checks["xattr"] = real_xattr
+    return all(checks.values())
 
 
 def main():

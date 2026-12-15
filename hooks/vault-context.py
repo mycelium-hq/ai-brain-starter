@@ -61,6 +61,11 @@ try:
 except Exception:  # fail-open: a context-injector must never break a prompt
     def vault_root_for(target: Path):  # type: ignore
         return None
+try:
+    from _lib.session_echo import should_emit  # noqa: E402
+except Exception:  # fail-open: without it every matching prompt gets the files, as before
+    def should_emit(key, payload, session_id):  # type: ignore
+        return True
 
 MAX_CHARS = 4000  # per file truncation limit
 DEFAULT_LANGS = "en,es"  # override with VAULT_CONTEXT_LANGS
@@ -162,16 +167,18 @@ def load_signals(langs: list[str], user_file: str = USER_SIGNALS_FILE):
     return valid, topic_map
 
 
-def read_file(vault: Path, rel_path: str) -> str | None:
+def read_file(vault: Path, rel_path: str) -> tuple[str, str] | None:
+    """The file's text as shown (cut at MAX_CHARS) and whole. A change anywhere in the file, past the cut too, makes it
+    land again (tickets#8403)."""
     full = os.path.join(str(vault), rel_path)
     try:
         with open(full, "r", encoding="utf-8") as f:
-            content = f.read()
-        if len(content) > MAX_CHARS:
-            content = content[:MAX_CHARS] + "\n...[truncated — read full file if needed]"
-        return content
+            whole = f.read()
     except Exception:
         return None
+    if len(whole) > MAX_CHARS:
+        return whole[:MAX_CHARS] + "\n...[truncated — read full file if needed]", whole
+    return whole, whole
 
 
 def main():
@@ -210,14 +217,31 @@ def main():
             seen.add(f)
             unique_files.append(f)
 
+    # tickets#8403 — a file already added in this session, unchanged since, is still in the conversation: it is
+    # named, not added again. It lands again when it changes, and once after a compaction (pre-compact-context.py).
+    session_id = payload.get("session_id")
+    # Every file is read before any is recorded as added, so a slow read cut short by the hook's timeout never leaves
+    # one recorded but not printed.
+    contents = [(rel_path, read_file(vault, rel_path)) for rel_path in unique_files]
     parts = [f"[vault-context] Vault files auto-loaded for this query (vault: {vault}):\n"]
-    for rel_path in unique_files:
-        content = read_file(vault, rel_path)
-        if content:
-            parts.append(f"\n=== {rel_path} ===\n{content}")
+    unchanged = []
+    for rel_path, read in contents:
+        if not read or not read[1]:
+            continue
+        shown, whole = read
+        if should_emit(f"vault-context:{vault}/{rel_path}", whole, session_id):
+            parts.append(f"\n=== {rel_path} ===\n{shown}")
+        else:
+            unchanged.append(rel_path)
 
-    if len(parts) <= 1:
+    if len(parts) <= 1 and not unchanged:
         sys.exit(0)
+    if unchanged:
+        if len(parts) <= 1:
+            parts = [f"[vault-context] (vault: {vault})"]
+        parts.append(
+            "\nAlready in this conversation, unchanged since they were added: " + ", ".join(unchanged) + "."
+        )
 
     out = {
         "hookSpecificOutput": {

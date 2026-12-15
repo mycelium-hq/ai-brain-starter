@@ -312,11 +312,8 @@ MCP (Model Context Protocol) servers extend Claude Code with structured tool acc
 
 **Install:**
 1. Generate a Granola API key: Granola → Settings → Connectors → API keys. Save it to `~/.config/granola/api-key` (chmod 600), or export `GRANOLA_API_KEY`.
-2. Verify + preview: `python3 scripts/granola_sync.py --health`, then `python3 scripts/granola_sync.py --dry-run`.
-3. For auto-export every 2 hours, install the LaunchAgent:
-   - Copy `scripts/com.granola-export.plist` to `~/Library/LaunchAgents/`
-   - Edit the script path + log path inside it
-   - Run: `launchctl load ~/Library/LaunchAgents/com.granola-export.plist`
+2. Verify access, then preview the full window using the maintained `~/.claude/skills/ai-brain-starter/scripts/granola_sync.py` with your explicit `--vault-root` and `--health`, then `--dry-run`. Health checks one page; failed/incomplete traversal does not advance sync state.
+3. For optional macOS scheduling, preview `python3 ~/.claude/skills/ai-brain-starter/scripts/install-granola-export.py --vault-root /path/to/vault`, then repeat with `--apply` after review. See [Granola export](GRANOLA_EXPORT.md) for preserved choices, explicit adoption of older jobs, disabled-job opt-outs and registered-command verification. Keep custom exporters unless you choose to adopt their job.
 
 **Note on speaker labels:** The API labels your microphone channel as **You** and the other side as **Speaker** (no per-person diarization). The Granola-generated summary is also included in the exported file.
 

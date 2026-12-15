@@ -44,6 +44,8 @@ PASS=0; FAIL=0
 TMP="$(mktemp -d)"
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
+sandbox_home "$TMP/home"
+unset STANDING_REPORT_BYPASS STANDING_REPORT_STATE_DIR
 ok()  { PASS=$((PASS + 1)); echo "  PASS  $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  FAIL  $1 :: ${2:-}"; }
 
@@ -104,6 +106,13 @@ write_snap 60 '[]' '["/x/huge-root"]'
 run_host
 if mentions "/x/huge-root"; then ok "truncated root reported as unproven coverage"
 else bad "truncated root reported as unproven coverage" "silently called clean"; fi
+run_host
+if mentions "sync-guard"; then bad "an unchanged timed-out root is not said at the next start" "said again"
+else ok "an unchanged timed-out root is not said at the next start"; fi
+write_snap 60 "$HIGH" '["/x/huge-root"]'
+run_host; run_host
+if mentions "/planted/repo/.git"; then ok "machinery found is said at every start"
+else bad "machinery found is said at every start" "went quiet"; fi
 
 echo "=== 5. FAIL-OPEN: missing / corrupt snapshot never breaks SessionStart ==="
 rm -f "$SNAP"

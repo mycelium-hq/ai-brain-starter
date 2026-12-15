@@ -245,7 +245,7 @@ On a mature vault (10k–60k+ tracked files), the close-time git snapshot is the
 {
   "session_id": "abc-123",
   "session_file": "/Users/.../Sessions/2026-04-30T14-23-main-abc123.md",
-  "reason": "session body empty + fallback unavailable"
+  "reason": "session body empty + haiku unavailable, mechanical fallback used (recover-last-close.py can still write a summary)"
 }
 ```
 
@@ -273,4 +273,4 @@ session_label: "update pending"
 
 The file is named `<minute>-<worktree>-<first 8 alphanumerics of the session id>.md` and claimed with an exclusive create, so two sessions closing in the same minute on the same checkout never share a file. `session_id` in the frontmatter is the owner: a second close by the same session in the same minute reuses its own file, and a file owned by any other session is never handed out (the next free `-2`, `-3`, ... name is used instead).
 
-The model fills bodies under each header. The `session_label` flips from `"update pending"` to a real label once the body is non-empty (or to `"fallback (haiku)"` / `"fallback (no-api-key)"` if the Stop hook had to backfill).
+The model fills bodies under each header. The `session_label` flips from `"update pending"` to a real label once the body is non-empty (or to `"fallback (haiku)"` if the Stop hook had to backfill). Without an API key the Stop hook writes the transcript tail, secrets redacted and quoted, as `"fallback (mechanical)"`; that file still counts as empty, so `scripts/recover-last-close.py` can replace it with a summary later. If redaction is unavailable it writes no transcript and labels the file `"fallback (no-api-key)"`.

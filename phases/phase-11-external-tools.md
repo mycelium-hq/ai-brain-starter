@@ -105,9 +105,9 @@ Store the answer as `MEETING_TOOLS` (a list — could be multiple). Then for eac
 
 - **Heads-up: Granola's API needs a paid Granola plan.** Have them check Granola → Settings → Connectors for an **API keys** section. If it is not there, their plan lacks API access — route them to Google Meet + Gemini, Otter, or manual notes (the options below) instead of this one.
 - **No MCP needed.** `scripts/granola_sync.py` pulls full transcripts from Granola's official Public API and writes them to the meeting notes folder.
-- **Tell them:** "Granola syncs via its Public API. Generate a key in Granola (Settings > Connectors > API keys), save it to `~/.config/granola/api-key`, then run `python3 scripts/granola_sync.py --health` to verify it and `--dry-run` to preview. For auto-export every 2 hours, install the LaunchAgent in `scripts/com.granola-export.plist` (set the script + log paths, then `launchctl load` it)."
+- **Tell them:** "Granola syncs via its Public API. Generate a key in Granola (Settings > Connectors > API keys), save it to `~/.config/granola/api-key`, then run the maintained `~/.claude/skills/ai-brain-starter/scripts/granola_sync.py` with `--vault-root` and `--health` to check access, then `--dry-run` to preview the full window. Optional scheduling and migration of older jobs are covered in [Granola export](../docs/GRANOLA_EXPORT.md). Preview the installer first; `--apply` is opt-in. Never replace a custom job without explicit adoption or enable a disabled job."
 - **Discovery rule for the meeting workflow CLAUDE.md section:**
-  > Glob the meeting-notes folder for files matching `*- Transcript.md` modified in the last 24 hours. The LaunchAgent re-syncs every 2 hours; if a just-ended meeting is missing, run `python3 scripts/granola_sync.py` manually (Granola can take a few minutes to finalize a transcript). Read the file fully — it's the source of truth.
+  > Glob the chosen meeting-notes folder for files matching `*- Transcript.md` modified in the last 24 hours. If local scheduling was installed, use its configured cadence. If a just-ended meeting is missing, run the maintained exporter with its explicit `--vault-root` manually. Granola can take a few minutes to finalize a transcript. Report failed or incomplete reads instead of calling them empty. Read the file fully — it's the source of truth.
 
 #### 2. Google Meet + Gemini
 

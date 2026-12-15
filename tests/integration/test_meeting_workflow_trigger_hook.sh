@@ -116,6 +116,21 @@ EN_POSITIVE=(
     # "sync" with a person stays a meeting signal in the unanchored forms
     "the sync with Dana is done"
     "sync with Sam just ended"
+    # Artifacts with the meeting word before or after them (tickets#2950)
+    "pull Dana's call notes"
+    "process the recording"
+    "save the granola notes"
+    "extract the action items of my 1:1"
+    "pull my notes on the Acme call"
+    "save the notes about the client call"
+    # A check-in or catch-up with someone is a meeting
+    "my check-in with Dana is over"
+    "my catch-up with Sam just ended"
+    # The member's words after notes an app sends in markup, and a slash
+    # command's typed arguments, still count
+    '<observation source="loop:member_name">Sam</observation> I just had a call with the team'
+    '<command-name>/journal</command-name><command-args>I just had a meeting with Sam</command-args>'
+    '<command-args>I just had a call with Dana <pasted_content id="2">her deck</pasted_content></command-args>'
 )
 for p in "${EN_POSITIVE[@]}"; do
     out=$(run_hook "$p")
@@ -139,6 +154,7 @@ ES_POSITIVE=(
     "ya terminé la reunión"
     "ya acabé mi llamada"
     "trae las notas de la reunión"
+    "busca las notas de la llamada"
     "saca el transcript"
     "reunión con María ya terminó"
     # ES compound nouns
@@ -148,6 +164,9 @@ ES_POSITIVE=(
     # Bilingual mixing (EN noun, ES verb)
     "acabo de tener un meeting con el cliente"
     "ya terminé el call con el equipo"
+    # A sync or a check-in with someone
+    "el sync con Dana ya terminó"
+    "mi check-in con Ana ya terminó"
 )
 for p in "${ES_POSITIVE[@]}"; do
     out=$(run_hook "$p")
@@ -226,6 +245,40 @@ NEGATIVE=(
     "check if the meeting is finished"
     "saca un café"
     "trae el café"
+    # Artifact verbs on everyday notes and tasks, and the ambiguous nouns in
+    # unanchored completions. Each fired the full cascade with no meeting
+    # (tickets#2950: 241 fires in 171 sessions, 32 followed by a meeting step).
+    "file before recording"
+    "Minor process note: the build is slow"
+    "save notes for later"
+    "file the to-dos in the tracker"
+    "capture to-dos as we go"
+    "process the review comments"
+    "save this session"
+    "the session ended"
+    "the review is done"
+    "our chat is over"
+    "the conversation just ended"
+    "done with the review"
+    "busca las tareas de hoy"
+    "saca los pendientes"
+    # Trigger phrases inside markup are not the member's own words: another
+    # agent's report, a task notification, a reminder, pasted text.
+    '<task-notification><summary>I just had a meeting</summary></task-notification>'
+    '<agent-message from="reviewer">pull the transcript first</agent-message> thanks'
+    '<system-reminder>the meeting just ended</system-reminder> what is next?'
+    '<pasted_content id="1">I just wrapped up the standup</pasted_content> summarize this'
+    '<system-reminder>quoted: <command-args>I just had a meeting</command-args></system-reminder> what is next?'
+    # Tags pair whatever their case
+    '<SYSTEM-REMINDER>the meeting just ended</system-reminder> what is next?'
+    # "check in" as a verb
+    "check in with Dana when it is done"
+    # Spanish: a Claude Code session, a chat or a data sync is not a meeting
+    "esta sesión ya terminó"
+    "la conversación ya terminó"
+    "el sync ya terminó"
+    "trae los pendientes de esta sesión"
+    "trae las notas de la conversación"
 )
 for p in "${NEGATIVE[@]}"; do
     out=$(run_hook "$p" 2>/dev/null || true)

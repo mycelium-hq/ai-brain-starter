@@ -512,15 +512,15 @@ function Test-SidecarLocation {
     return $false
   }
   $ccs = Join-Path $ScriptDir "check-cloud-sync.py"
-  if (-not (Test-Path -LiteralPath $ccs)) {
-    Warn "could not verify the sidecar destination: $ccs is missing (cloud-sync detector unavailable)"
-    return $true
-  }
   $out = ""
-  try {
-    $py = Get-PyExe
-    $out = "$(Invoke-Native { & $py $ccs --porcelain $Sidecar 2>$null })".Trim()
-  } catch { $out = "" }
+  if (-not (Test-Path -LiteralPath $ccs)) {
+    $out = "UNVERIFIED:the sync checker is missing ($ccs)"
+  } else {
+    try {
+      $py = Get-PyExe
+      $out = "$(Invoke-Native { & $py $ccs --porcelain $Sidecar 2>$null })".Trim()
+    } catch { $out = "" }
+  }
   if ($out -like 'CLOUD_SYNC_RISK*') {
     $svc = $out -replace '^CLOUD_SYNC_RISK:?\s*', ''
     if ($Force) {
@@ -537,8 +537,22 @@ function Test-SidecarLocation {
     return $false
   }
   if ($out -eq 'OK_LOCAL') { return $true }
-  Warn "could not verify the sidecar destination is outside a cloud-sync folder (check-cloud-sync.py said: '$out') - proceeding"
-  return $true
+  # Anything else means the destination's sync can't be checked. Moving the machinery
+  # somewhere that may sync fixes nothing (tickets#8355: "If a location can't be
+  # verified, use a verified local alternative or stop that write and explain why").
+  # Same verdict as the bash twin's guard_sidecar_location.
+  if ($out -like 'UNVERIFIED:*') { $why = $out.Substring(11) }
+  elseif ($out -eq '') { $why = "check-cloud-sync.py said nothing" }
+  else { $why = "check-cloud-sync.py said: $out" }
+  if ($Force) {
+    Warn "can't tell whether the sidecar destination syncs ($why) - proceeding under -Force"
+    return $true
+  }
+  Err "refusing: can't tell whether the sidecar destination syncs: $why."
+  Err "  sidecar: $Sidecar"
+  Err "  nothing was moved. Run this again in a minute (the sync app may have been busy)."
+  Err "  Override (NOT recommended): -Force"
+  return $false
 }
 
 # =============================================================================
@@ -868,6 +882,8 @@ if ($cloud -like 'CLOUD_SYNC_RISK*') {
   Say "  cloud   : $($cloud -replace '^CLOUD_SYNC_RISK:?\s*','') - relocating machinery so the docs can sync safely"
 } elseif ($cloud -eq 'OK_LOCAL') {
   Say "  cloud   : local disk (machinery relocation still valid; reduces in-tree churn)"
+} elseif ($cloud -like 'UNVERIFIED:*') {
+  Say "  cloud   : can't tell ($($cloud.Substring(11))) - treating it as synced"
 }
 if ($DryRun) { Say "  mode    : -DryRun (no changes)" }
 

@@ -455,7 +455,7 @@ guard_no_live() {
 # profile, a network home) passes every success check and changes nothing about
 # the melt — except that the notes are now split from their repo.
 guard_sidecar_location() {
-  local ccs="$_sa/check-cloud-sync.py" out rc=0
+  local ccs="$_sa/check-cloud-sync.py" out rc=0 why
   case "$SIDECAR/" in
     "$VAULT"/*)
       err "refusing: the sidecar ($SIDECAR) is INSIDE the vault ($VAULT)."
@@ -468,11 +468,11 @@ guard_sidecar_location() {
       err "  pass --sidecar <a path outside the vault>."
       return 1;;
   esac
-  if [ ! -f "$ccs" ]; then
-    warn "could not verify the sidecar destination: $ccs is missing (cloud-sync detector unavailable)"
-    return 0
+  if [ -f "$ccs" ]; then
+    out="$("$PYBIN" "$ccs" --porcelain "$SIDECAR" 2>/dev/null)" || rc=$?
+  else
+    out="UNVERIFIED:the sync checker is missing ($ccs)"
   fi
-  out="$("$PYBIN" "$ccs" --porcelain "$SIDECAR" 2>/dev/null)" || rc=$?
   case "$out" in
     CLOUD_SYNC_RISK*)
       if [ "$FORCE" = 1 ]; then
@@ -488,11 +488,24 @@ guard_sidecar_location() {
       err "  Override (NOT recommended): --force"
       return 1;;
     OK_LOCAL) return 0;;
-    *)
-      warn "could not verify the sidecar destination is outside a cloud-sync folder"
-      warn "  ($(basename "$ccs") exited $rc and said: ${out:-<nothing>}) — proceeding"
-      return 0;;
   esac
+  # Anything else means the destination's sync can't be checked. Moving the machinery
+  # somewhere that may sync fixes nothing (tickets#8355: «If a location can't be
+  # verified, use a verified local alternative or stop that write and explain why»).
+  case "$out" in
+    UNVERIFIED:*) why="${out#UNVERIFIED:}";;
+    "")           why="$(basename "$ccs") exited $rc and said nothing";;
+    *)            why="$(basename "$ccs") exited $rc and said: $out";;
+  esac
+  if [ "$FORCE" = 1 ]; then
+    warn "can't tell whether the sidecar destination syncs ($why) — proceeding under --force"
+    return 0
+  fi
+  err "refusing: can't tell whether the sidecar destination syncs: $why."
+  err "  sidecar: $SIDECAR"
+  err "  nothing was moved. Run this again in a minute (the sync app may have been busy)."
+  err "  Override (NOT recommended): --force"
+  return 1
 }
 
 # The path the user named is where a REPOSITORY gets created or relocated. The
@@ -801,6 +814,7 @@ say "  sidecar : $SIDECAR  (slug: $SLUG)"
 case "$CLOUD" in
   CLOUD_SYNC_RISK*) say "  cloud   : ${CLOUD#CLOUD_SYNC_RISK:} — relocating machinery so the docs can sync safely";;
   OK_LOCAL)         say "  cloud   : local disk (machinery relocation still valid; reduces in-tree churn)";;
+  UNVERIFIED*)      say "  cloud   : can't tell (${CLOUD#UNVERIFIED:}) — treating it as synced";;
 esac
 [ "$NOSYNC" = 1 ] && say "  mode    : --nosync (caches stay in-tree as .nosync)"
 [ "$DRYRUN" = 1 ] && say "  mode    : --dry-run (no changes)"

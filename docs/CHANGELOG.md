@@ -9,9 +9,104 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-15: The meeting steps start only when you say a meeting ended
+
+The meeting hook also fired on ordinary work talk («save notes for later», «the session
+ended», «done with the review») and on words inside another agent's report, a task
+notification or pasted text, telling Claude to run every meeting step without asking.
+On one heavy user's sessions it fired 241 times; a meeting step followed only 32.
+
+Now:
+- Text the app marks as not yours is left out: task notifications, reminders, other
+  agents' reports, pasted blocks. A slash command's arguments still count.
+- Notes, to-dos and action items need a meeting word next to them («pull my meeting
+  notes», «my notes on the Acme call»). Transcripts and Granola notes start it alone; a
+  recording needs «the», «a» or «my».
+- A session, review, chat or conversation ending no longer starts it, in English or
+  Spanish («the session ended», «la conversación ya terminó»), nor does «the sync is
+  finished» unless someone is named («the sync with Dana is done»). «I just had a…»
+  works with all of these, as before.
+
+---
+
+## 2026-12-14: The meeting and consulting rules are added once per session too
+
+When you said a meeting had just ended, Claude got your whole meeting-workflow rule (up
+to 16,000 characters) on that message, and again on every later message that sounded
+the same. The best-of-best consulting rule came back on any message with words like
+offer, rate or scope. Now each rule is added the first time. Later matching messages
+get one line saying it is already in the conversation (the meeting line still tells
+Claude to run the meeting steps, and names the rule's file). A rule is added again when
+it changes, in a new session, and once after Claude compacts the conversation. A long
+rule or note, which Claude sees cut short, counts as changed when any part of its file
+changes. And these hooks no longer lose track of what they added when they run at the
+same moment, which made some blocks arrive twice.
+
+---
+
+## 2026-12-14: Start-up warnings speak when something changes, not every time
+
+Claude re-reads what these warnings print at the start of every session and after
+every compaction, so an unchanged one was costing you context again and again.
+Now the ones that ask for nothing today are a line or two, shown when they change and
+then once a week: your notes syncing through a cloud folder (when there is no Git
+inside), leftover worktrees the maintenance pass cleans up anyway, synced folders
+the daily scan could not finish, a memory index over budget but still fully loaded
+(identical copies in several projects count once), and the Claude Code version.
+The version line links to the changelog and no longer copies release notes into
+the session. Anything that needs action still shows every time: machinery found in
+a synced folder, a synced vault with Git inside, low disk, memory entries that are
+not loading, or a Claude Code that is overdue (three or more versions, or a whole
+release line, behind), including a second older install on the same computer (the
+desktop app's own copy updates with the app, so it doesn't count).
+
+---
+
+## 2026-12-14: Your priorities and people's love languages are added once per session
+
+When you asked Claude about your plans or priorities, it added your Current Priorities
+and Open Loops notes to the message, and it added a person's love-language section when
+you named them. It did that again on every later message that matched, though the same
+text was already in the conversation: one measured session carried the same priorities
+15 times. Now each one is added the first time a message needs it. Later messages get
+one line saying it is already there, so Claude uses what it has. It is added again when
+the note changes, in a new session, and once after Claude compacts the conversation.
+
+---
+
+## 2026-12-14: Moving your vault always checks a backup first, and can be undone
+
+`relocate-vault.sh --force` used to skip the backup check along with the Obsidian
+and live-session checks. Now it skips only those two: a vault never moves without a
+verified backup that survives the move, and a vault with none gets one stood up with
+`--ensure-backup`. A new `--rollback <old-path>` puts a moved vault back, with every
+file unchanged and the Claude Code history of sessions started since the move. It runs
+only while the old path is still the link the move left, so nothing gets overwritten,
+and like the move it never moves a home folder. This is the Mac and Linux script for
+now: the Windows one (`relocate-vault.ps1`) doesn't have the backup check or the undo yet.
+
+---
+
 ## 2026-12-11: Cache repairs keep plain-folder notes without Git
 
 The cloud-sync recommendation now follows the folder’s actual contract. A folder without Git gets a cache-only repair that verifies a local backup, moves only explicitly tagged rebuildable caches, and keeps human records in place. Unknown provider state refuses the move. Existing Git-vault relocation keeps its behavior.
+
+---
+
+## 2026-12-11: Granola exports keep their place when a read cannot finish
+
+The shared REST exporter now validates list pages and stops on unusable or
+repeated continuation, or the existing page cap before the end. It preserves the
+saved watermark and exported IDs on those failures, while complete empty and
+multi-page windows still succeed. Health validates its first-page result.
+
+The new [opt-in scheduler installer](GRANOLA_EXPORT.md) previews before applying,
+runs the maintained exporter with an explicit vault, and verifies launchd's
+registered executable and arguments. It preserves scheduling and key-file
+choices, backs up changed job files, refuses disabled jobs, and requires explicit
+adoption of custom jobs. Old script files are preserved. New jobs and adopted
+jobs receive subsequent code updates through the maintained checkout; detached,
+pinned or opted-out copies remain explicit migration cases.
 
 ---
 
@@ -42,6 +137,22 @@ Two scripts (the worktree cleanup guard and the closed-loop daemon) checked "is 
 **Who this affects:** anyone who uses automatic compression from a generated drift audit.
 
 The compressor now reads the audit's table rows correctly, ignores files below 30 KB, and processes a repeated file only once.
+
+---
+
+## 2026-12-07: Drift audits now warn about oversized instructions
+
+**Who this affects:** anyone whose always-read instructions, skills, rules, or runbooks are approaching the 10,000-token single-read limit.
+
+The audit now checks document size independently of edit history, reports files near or above the limit in a separate table, and leaves archived copies out of the results.
+
+---
+
+## 2026-12-07: Session recovery keeps the conversation when summaries fail
+
+**Who this affects:** anyone whose session closes without an API key or while the fallback summary service is unavailable.
+
+Instead of leaving an empty file with a manual-review notice, recovery now places the raw transcript tail under the usual six section headings so the session's information is preserved.
 
 ---
 

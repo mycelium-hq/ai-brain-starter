@@ -6,7 +6,7 @@ INFORMATION. A dedup that also swallows changed payloads reads exactly like a
 working one from the terminal (quiet), so the only proof it is safe is a test
 that a CHANGED payload still emits, and that every error path emits too.
 
-Run: python3 hooks/_lib/session_echo.test.py
+Run: python3 hooks/test_session_echo.py
 """
 import os
 import sys
@@ -14,7 +14,7 @@ import tempfile
 import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
 
 import importlib
 import _lib.session_echo as se  # noqa: E402
@@ -65,13 +65,48 @@ with tempfile.TemporaryDirectory() as td:
     se.STATE_DIR = pathlib.Path("/proc/nonexistent-cannot-create/echo")
     check("unwritable state -> emit", se.should_emit("k", "PAYLOAD-A", "sess1") is True)
 
-    print("FAIL-OPEN: corrupt state file must not silence")
+    print("FAIL-OPEN: a corrupt record must not silence")
     se.STATE_DIR = pathlib.Path(td) / "echo2"
-    se.STATE_DIR.mkdir(parents=True, exist_ok=True)
-    (se.STATE_DIR / "sess3.json").write_text("{not json at all")
-    check("corrupt state -> emit", se.should_emit("k", "PAYLOAD-A", "sess3") is True)
+    check("first emit speaks", se.should_emit("k", "PAYLOAD-A", "sess3") is True)
+    for record in (se.STATE_DIR / "sess3").iterdir():
+        record.write_text("{not a digest at all", encoding="utf-8")
+    check("corrupt record -> emit", se.should_emit("k", "PAYLOAD-A", "sess3") is True)
     check("and recovers into a valid state",
           se.should_emit("k", "PAYLOAD-A", "sess3") is False)
+
+    print("FORGET: a compaction lets every payload land once more")
+    se.forget("sess3")
+    check("after forget the same payload emits", se.should_emit("k", "PAYLOAD-A", "sess3") is True)
+    check("and is then suppressed again", se.should_emit("k", "PAYLOAD-A", "sess3") is False)
+    (se.STATE_DIR / "sess4.json").write_text('{"k": "0000000000000000"}', encoding="utf-8")
+    se.forget("sess4")
+    check("forget also removes the old one-file-per-session record", not (se.STATE_DIR / "sess4.json").exists())
+
+    print("PARALLEL: hooks of one prompt run at the same time; none may lose another's record")
+    import threading
+    se.STATE_DIR = pathlib.Path(td) / "echo3"
+    previous = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)  # switch threads as often as possible, to give a race every chance
+    lost = 0
+    try:
+        for n in range(40):
+            sid = f"par{n}"
+            keys = [f"hook-{i}" for i in range(8)]
+            gate = threading.Barrier(len(keys))
+
+            def emit(key, sid=sid, gate=gate):
+                gate.wait()
+                se.should_emit(key, "SAME-BLOCK", sid)
+
+            threads = [threading.Thread(target=emit, args=(k,)) for k in keys]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            lost += sum(1 for k in keys if se.should_emit(k, "SAME-BLOCK", sid))
+    finally:
+        sys.setswitchinterval(previous)
+    check(f"every parallel record kept (lost {lost} of 320)", lost == 0)
 
 print()
 if fails:
