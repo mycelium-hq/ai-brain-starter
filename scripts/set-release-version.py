@@ -25,19 +25,19 @@ def main(argv: list[str]) -> int:
     ver = argv[0]
 
     plugin = ROOT / ".claude-plugin/plugin.json"
-    data = json.loads(plugin.read_text())
+    data = json.loads(plugin.read_text(encoding="utf-8"))
     data["version"] = ver
-    plugin.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    plugin.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     market = ROOT / ".claude-plugin/marketplace.json"
-    data = json.loads(market.read_text())
+    data = json.loads(market.read_text(encoding="utf-8"))
     for p in data.get("plugins", []):
         if p.get("name") == "ai-brain-starter":
             p["version"] = ver
-    market.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    market.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     readme = ROOT / "README.md"
-    text = readme.read_text()
+    text = readme.read_text(encoding="utf-8")
     # Source archives of a tag (GitHub names the folder inside without the v).
     text = re.sub(rf"github\.com/{REPO}/archive/refs/(?:heads/main|tags/v[\d.]+)\.(tar\.gz|zip)",
                   rf"github.com/{REPO}/archive/refs/tags/v{ver}.\1", text)
@@ -45,7 +45,7 @@ def main(argv: list[str]) -> int:
     # The consent screens, read at the same tag.
     text = re.sub(rf"raw\.githubusercontent\.com/{REPO}/(?:main|v[\d.]+)/install/",
                   f"raw.githubusercontent.com/{REPO}/v{ver}/install/", text)
-    readme.write_text(text)
+    readme.write_text(text, encoding="utf-8")
 
     left = re.findall(r"refs/heads/main\.|ai-brain-starter-main\\|ai-brain-starter/main/install/", text)
     if left:
