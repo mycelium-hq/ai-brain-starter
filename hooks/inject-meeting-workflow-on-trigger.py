@@ -397,7 +397,8 @@ discovery), so probe their tool stack at runtime.
      to the vault's Meeting Notes folder (needs a Granola API key; the
      script auto-detects paths — do not hard-code anything). Read the
      most recent exported `*Transcript*.md`.
-   - **Google Meet + Gemini**: if the google-workspace MCP is wired,
+   - **Google Meet + Gemini**: if a Google Drive tool is connected (Claude's
+     Google Drive connector or Google's Drive MCP),
      search Drive for a Doc named `<title> - YYYY/MM/DD - Transcript`
      in the user's "Meet Recordings" folder (or whichever folder
      Gemini writes to).

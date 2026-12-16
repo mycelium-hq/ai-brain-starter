@@ -17,8 +17,8 @@ Sources:
     - email      : the triage digest (Email Needs You.md) + honest age flag
     - slack      : on-disk Slack export (recent)
   MCP (preflight prints the exact call; the skill makes it — pure Python can't):
-    - calendar   : cal_list_events for the window
-    - email_live : your email MCP (gmail_search / outlook_search) since last journal (digest often stale)
+    - calendar   : the connected calendar's list-events tool for the window
+    - email_live : your email MCP (search_threads on Google's Gmail MCP, outlook_search) since last journal (digest often stale)
     - slack_live : your chat MCP (e.g. slack) search/read recent (on-disk export is sparse)
     - health     : latest Health Pattern Report + yesterday's Body track
 
@@ -72,7 +72,7 @@ SOURCE_FETCHERS = {
     "todays_activity": "__git__",
     "email": "__email__",
     "slack": "__slack__",
-    "calendar": None,          # MCP: cal_list_events
+    "calendar": None,          # MCP: list_events (Google's Calendar MCP) or cal_list_events (older installs)
     "body_health": None,       # MCP: health-mcp / Health Pattern Report
 }
 
@@ -446,10 +446,12 @@ def main():
         print(f"\n{'='*72}\n## ▶ MCP PULLS THE SKILL MUST STILL MAKE (preflight can't call MCP)\n{'='*72}")
         cal = f"time_min='{since}T00:00:00-05:00', time_max='{until_d.isoformat()}T23:59:59-05:00'"
         if "calendar" in pending_mcp:
-            print(f"- CALENDAR: cal_list_events({cal}, verbose=true) — meetings + attendees into ## Today.")
+            print(f"- CALENDAR: list the window's events with your connected calendar tool "
+                  f"(list_events on Google's Calendar MCP, cal_list_events({cal}, verbose=true) on older installs) "
+                  f"— meetings + attendees into ## Today.")
         if "email_live" in pending_mcp:
             print(f"- EMAIL (fresh, relational): search your connected email MCP each account "
-                  f"(gmail_search on Gmail, outlook_search on Microsoft 365), e.g. "
+                  f"(search_threads on Google's Gmail MCP or the search tool of Claude's Gmail connector, outlook_search on Microsoft 365), e.g. "
                   f"`after:{since.replace('-','/')}` — surface FAMILY / friends / commitments, not just the stale triage above.")
         if "slack_live" in pending_mcp:
             print("- CHAT (fresh): search your connected chat MCP (e.g. slack search_messages) — "

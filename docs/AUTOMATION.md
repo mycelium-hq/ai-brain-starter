@@ -43,7 +43,7 @@ hooks/coach-auto-prescribe-on-journal.py runs three steps in order:
     │      qualifier from today's journal).
     │
     ▼
-If profile.calendar_drop=true AND google-workspace MCP connected:
+If profile.calendar_drop=true AND a Google Calendar tool connected (Claude's connector or Google's Calendar MCP):
     │   Today's workout drops to Google Calendar at preferred_workout_clock.
     │
     ▼
@@ -98,7 +98,7 @@ Howard Marks's dissent on the panel was load-bearing: name the cost. The cost is
 
 **5. Coach profile not yet set.** Stop hook exits silently. Once `/coach profile` is run, hooks start firing.
 
-**6. Calendar drop fails (google-workspace MCP not connected).** The prescription is still created in the DB and surfaces on next /coach today. The hook only TRIES the calendar drop; failure doesn't block.
+**6. Calendar drop fails (no Google Calendar tool connected).** The prescription is still created in the DB and surfaces on next /coach today. The hook only TRIES the calendar drop; failure doesn't block.
 
 ## How to verify
 

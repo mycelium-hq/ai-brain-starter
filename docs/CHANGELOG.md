@@ -9,6 +9,22 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-16: Google connects through Claude's connectors or Google's own MCP
+
+**Who this affects:** anyone who connects Gmail, Google Calendar or Google Drive in Phase 11, and anyone who already has `google-workspace-mcp` from an older install.
+
+From 1 February 2027, Google's terms say an AI agent that reads Gmail, Calendar or Drive must go through a Google MCP. The kit's old connector, `google-workspace-mcp`, called Google directly, so Phase 11 stops installing it.
+
+Now:
+- Phase 11 starts with Claude's own Gmail, Google Calendar and Google Drive connectors (claude.ai → Settings → Connectors). No Google Cloud setup, nothing installed on your computer.
+- For Docs, Sheets or a company that asks for it, Phase 11 walks you through Google's own Workspace MCP servers, added as custom connectors in claude.ai.
+- Claude Code must be signed in to the same Claude account; Google's own servers need a paid Claude plan.
+- The journal, /rise, /coach and the meeting workflow now look for these Google tools instead of the old server's.
+- **Already have `google-workspace-mcp`?** Connect Google the new way, check it reads your newest email and next event, then run `claude mcp list` and `claude mcp remove google-workspace`. Phase 11 has the steps.
+- The calendar rule template says how Google's own Calendar MCP wants times: local time with no offset, plus the timezone name when you give one. The timezone hook still checks only the old tools.
+
+---
+
 ## 2026-12-16: Connect GitHub with a few clicks, no Terminal
 
 Connecting GitHub used to mean opening Terminal, typing `gh auth login`, answering its questions and copying a code by hand, because Claude's own terminal can't take your typing. Now type `/connect-github` (or just ask Claude to connect GitHub). Claude installs the GitHub tool if you don't have it, copies a one-time code for you and opens the GitHub page in your browser: you paste the code, click Continue, then Authorize. Claude then tells you which GitHub account is connected, and if it's the wrong one, it says how to switch. Works on Mac and Windows, in English and Spanish. Connecting GitHub is still optional.
