@@ -7,7 +7,7 @@ tags: [calendar, timezone, google-calendar, mcp, hook]
 
 ## Google's own Calendar MCP
 
-Phase 11 connects Google's own Calendar MCP (`create_event` / `update_event`). It asks for `startTime` and `endTime` as local time with **no** offset, and the IANA name in `timeZone` (for example `America/Bogota`) whenever the user names a timezone. Google then works out the timezone itself. Follow the tool's own field descriptions there, and with Claude's Google Calendar connector too. The travel checklist below applies: say the timezone in chat before creating the event.
+Phase 11 connects Google's own Calendar MCP (`create_event` / `update_event`). It asks for `startTime` and `endTime` as local time with **no** offset, and the IANA name in `timeZone` (for example `America/New_York`) whenever the user names a timezone. Google then works out the timezone itself. Follow the tool's own field descriptions there, and with Claude's Google Calendar connector too. The travel checklist below applies: say the timezone in chat before creating the event.
 
 ## Older installs: the `cal_*` tools (hook-enforced)
 
