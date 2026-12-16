@@ -23,6 +23,16 @@ Now:
 
 ---
 
+## 2026-12-15: A notice that has not changed stops coming back when you resume
+
+Claude Code leaves out a start-up notice it already gave the conversation, but only when
+the text is exactly the same. The short "nothing changed" line ended with a running count
+("unchanged for 1d / 578 fire(s)"), so it was new text every time and came back at every
+resume. It now says since when nothing changed ("unchanged since 2026-12-14"), which stays
+the same until the finding itself changes.
+
+---
+
 ## 2026-12-15: The meeting steps start only when you say a meeting ended
 
 The meeting hook also fired on ordinary work talk («save notes for later», «the session

@@ -14,6 +14,7 @@ this. Same defect ci.sh already documents for warn-recreate-deleted-file.test.py
 Renamed and registered in PY_DIRECT 2026-09-01, which is also how the condense()
 controls below became real rather than decorative.
 """
+import datetime
 import os
 import sys
 import pathlib
@@ -75,18 +76,21 @@ with tempfile.TemporaryDirectory() as td:
     check("then collapses again", sr.report("k", FULL_B, SUMMARY) != FULL_B)
     check("reverting is also a change -> full", sr.report("k", FULL_A, SUMMARY) == FULL_A)
 
-    print("the counter names its own unit, and counts SESSIONS when it can")
-    sr.report("k", FULL_A, SUMMARY)
-    r = sr.report("k", FULL_A, SUMMARY)
-    check("no session id -> labelled as fires, not sessions",
-          "fire(s)" in r and "session(s)" not in r)
+    print("an unchanged set gives the SAME digest on every fire (tickets#8408)")
+    # Claude Code drops a start-up block it already gave the conversation only
+    # when the text is identical. A digest carrying a running count changed on
+    # every fire, so each resume added it to context again.
     sr.report("s", FULL_A, SUMMARY, "SESS-1")
-    r1 = sr.report("s", FULL_A, SUMMARY, "SESS-1")
-    r1b = sr.report("s", FULL_A, SUMMARY, "SESS-1")
-    check("3 fires in one session still reads 1 session",
-          "1 session(s)" in r1b and "1 session(s)" in r1)
-    r2 = sr.report("s", FULL_A, SUMMARY, "SESS-2")
-    check("a second session increments to 2", "2 session(s)" in r2)
+    d1 = sr.report("s", FULL_A, SUMMARY, "SESS-1")
+    d2 = sr.report("s", FULL_A, SUMMARY, "SESS-1")
+    d3 = sr.report("s", FULL_A, SUMMARY, "SESS-2")
+    d4 = sr.report("k", FULL_A, SUMMARY)
+    d5 = sr.report("k", FULL_A, SUMMARY)
+    check("repeat fires in one session are byte-identical", d1 == d2)
+    check("another session gets the same bytes too", d2 == d3)
+    check("without a session id it is stable as well", d4 == d5)
+    check("the digest still says since when it is stuck",
+          f"unchanged since {datetime.date.today().isoformat()}" in d1)
 
     print("a digest longer than the text it replaces is never returned")
     SHORT = "[t] 2 things\n- a"
@@ -170,7 +174,7 @@ with tempfile.TemporaryDirectory() as td:
     sr.condense("o", ONE)
     one = sr.condense("o", ONE)
     check("single-section digest is EXACTLY the opener + inline age clause",
-          one == f"{OPENER}  [unchanged, 2 fire(s) today]")
+          one == f"{OPENER}  [unchanged since {datetime.date.today().isoformat()}]")
     check("single-section digest is shorter than the render", len(one) < len(ONE))
     # A bare "[tag]" opener with the count on a LATER line: the digest must
     # still carry a figure (this is the pull-in-the-next-numeric-line rule).

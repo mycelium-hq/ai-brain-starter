@@ -85,22 +85,20 @@ def _state_file(key: str) -> Path:
 
 
 def _age_phrase(first_seen: str, n: int, exact: bool) -> str:
-    """`exact` = n counts distinct sessions; otherwise it counts FIRES.
+    """How long the set has been stuck, as a DATE, never a running count.
 
-    The unit is stated rather than assumed. SessionStart fires ~2.5x per session
-    and Stop fires once per turn, so a fire count labelled "sessions" overstates
-    by a lot — it printed "93 session(s) today" on its first day live. A digest
-    whose own number is wrong is worse than a digest with no number, so when the
-    caller cannot supply a session id the label says what is actually counted.
+    The digest used to carry "unchanged for 1d / 578 fire(s)". That number
+    moves on every fire, so the same unchanged finding became new text at
+    every start, resume and compaction. Claude Code drops a start-up block it
+    already gave this conversation only when the text is identical, so the
+    counter re-added the whole digest to context at every resume (measured
+    2026-12-15: 31 resume repeats in one day, tickets#8408). A date says the
+    same thing, grows louder in meaning as it ages, and stays byte-identical
+    until the finding-set itself changes. `n` and `exact` are kept for callers.
     """
-    unit = "session(s)" if exact else "fire(s)"
-    try:
-        d = (date.today() - date.fromisoformat(first_seen)).days
-    except Exception:
-        return f"unchanged for {n} {unit}"
-    if d <= 0:
-        return f"unchanged, {n} {unit} today"
-    return f"unchanged for {d}d / {n} {unit}"
+    if not first_seen:
+        return "unchanged"
+    return f"unchanged since {first_seen}"
 
 
 def report(key: str, full: str, summary: str, session_id: str | None = None) -> str:
