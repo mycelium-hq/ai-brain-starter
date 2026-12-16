@@ -19,6 +19,7 @@
 # so Claude can tell the student what to do while `wait` watches for the result.
 # Refs mycelium-hq/tickets#8444.
 
+# exit-contract: NOT-A-CHECKER -- connects GitHub; exit codes: 0 connected or code shown, 1 failed, 4 still waiting
 set -u
 
 ACTION="all"

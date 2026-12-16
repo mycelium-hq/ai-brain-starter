@@ -15,6 +15,8 @@
 # device flow (no questions, no Enter), and this script copies the code and opens
 # the page itself. Refs mycelium-hq/tickets#8444.
 
+# exit-contract: NOT-A-CHECKER -- connects GitHub; exit codes: 0 connected or code shown, 1 failed, 4 still waiting
+
 param(
     [Parameter(Position = 0)]
     [ValidateSet("all", "start", "wait", "status", "switch")]
