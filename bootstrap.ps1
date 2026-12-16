@@ -1137,19 +1137,20 @@ if (Have gh) {
             Write-Host "  Do you have a GitHub account?"
             Write-Host "     YES      -> press Enter, a browser window opens, log in, done."
             Write-Host "     NO       -> press Ctrl+C right now to skip. Everything else still works."
-            Write-Host "     NOT SURE -> press Ctrl+C to skip. You can come back later with: gh auth login"
+            Write-Host "     NOT SURE -> press Ctrl+C to skip. Later, ask Claude: /connect-github"
             Write-Host ""
-            Write-Host "  (If you press Enter, you'll see options like 'GitHub.com -> HTTPS ->"
-            Write-Host "   Login with web browser.' Just pick those defaults, they're fine.)"
+            Write-Host "  (If you press Enter, a GitHub page opens with a code already copied:"
+            Write-Host "   paste it, click Continue, then the green Authorize button.)"
             Write-Host ""
             [void](Read-Host "  Press Enter to log in, or Ctrl+C to skip")
             $eapSaved = $ErrorActionPreference
             $ErrorActionPreference = "SilentlyContinue"
-            gh auth login
+            # --web with host and protocol set: no menus to answer (tickets#8444).
+            gh auth login --web --hostname github.com --git-protocol https
             $ErrorActionPreference = $eapSaved
-            if ($LASTEXITCODE -ne 0) { Warn "gh auth skipped or failed, run 'gh auth login' later if you want issue filing" }
+            if ($LASTEXITCODE -ne 0) { Warn "gh auth skipped or failed, ask Claude for /connect-github later if you want issue filing" }
         } else {
-            Warn "Non-interactive shell: skipping optional GitHub login (run 'gh auth login' later to enable issue filing)"
+            Warn "Non-interactive shell: skipping optional GitHub login (ask Claude for /connect-github later to enable issue filing)"
         }
 
         # Re-check after a possible login attempt (still crash-guarded).
@@ -1161,7 +1162,7 @@ if (Have gh) {
     }
 
     if ($ghAuthed) { Ok "gh authenticated" }
-    else { Warn "gh not authenticated (issue filing disabled until you run: gh auth login)" }
+    else { Warn "gh not authenticated (issue filing disabled until you ask Claude for /connect-github)" }
 }
 
 # ─── Obsidian, REQUIRED, the entire setup writes notes into an Obsidian vault.

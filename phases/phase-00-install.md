@@ -183,9 +183,9 @@ The nano-banana skill folder is synced by bootstrap so `/nano-banana` is discove
 
 ---
 
-### Step 0.5. GitHub — no action needed
+### Step 0.5. GitHub — only when they want it
 
-Bootstrap installs `gh` silently but does NOT prompt for auth. Connecting GitHub is never required. If the user asks about it later, say: "If you ever want it, just run `gh auth login` once and it'll wire up automatically." Don't mention it proactively.
+Bootstrap installs `gh` silently but does NOT prompt for auth. Connecting GitHub is never required, so don't ask about it cold. When the student wants it (to publish or launch a prototype, to save code on GitHub, or they ask to connect GitHub), run the guided step in [`commands/connect-github.md`](../commands/connect-github.md) for them: it copies the one-time code and opens the GitHub sign-in in their browser, so they only click. Never send them to type `gh auth login` in a terminal. Students who installed earlier get the same step with `/connect-github`.
 
 ---
 

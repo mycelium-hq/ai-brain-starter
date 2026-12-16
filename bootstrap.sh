@@ -1524,7 +1524,8 @@ have pipx && ok "pipx $(pipx --version 2>/dev/null || echo installed)"
 # ───────────────────────────────────────────────────────────────────────────────
 # gh (GitHub CLI) — installed silently, NO auth prompt
 # Auth is never required for the core setup. If the user wants to log in
-# later (for issue filing), they can run: gh auth login
+# later (for issue filing or publishing), Claude runs the guided /connect-github
+# step for them (scripts/connect-github.sh): no typing in Terminal.
 # ───────────────────────────────────────────────────────────────────────────────
 
 if ! have gh && [[ $DRY_RUN -eq 1 ]]; then

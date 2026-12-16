@@ -87,7 +87,7 @@ gh issue create --repo <MAINTAINER_REPO> \
 
 Where `<MAINTAINER_REPO>` is the GitHub repo that maintains the AI brain setup. Check the user's CLAUDE.md for a `MAINTAINER_REPO` field. If none exists, default to `mycelium-hq/ai-brain-starter`.
 
-**If `gh` isn't authenticated** (first time), tell the user: *"Quick one-time setup: run `gh auth login` in a terminal and follow the prompts (pick GitHub.com, then HTTPS, then login with a web browser). Once that's done, I can file issues automatically forever after. Want to do that now or later?"*
+**If `gh` isn't authenticated** (first time), tell the user: *"Quick one-time setup: I can connect your GitHub now. A GitHub page opens in your browser with the code already copied, and you just click. Once that's done, I can file issues automatically forever after. Want to do that now or later?"* If they say yes, run the `/connect-github` steps (`commands/connect-github.md`) for them.
 
 **If they say no / not now:**
 
