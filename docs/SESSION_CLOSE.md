@@ -204,7 +204,11 @@ Most users never need this section. It documents the engineering that keeps the 
 
 ### Worktree invariant (issue #65)
 
-When the Stop hook runs from inside a git worktree's own checkout of `session-end-hook.sh`, the `VAULT` variable resolves against the MAIN vault path, not the worktree path. The commit lands on `master`, never on `claude/<slug>`. The companion `scripts/worktree-prune.sh` refuses to delete any `claude/*` branch carrying commits not reachable from master, and points to `scripts/recover-orphan-claude-branches.py` for recovery. Both layers must hold simultaneously; `tests/integration/test_worktree_session_close.sh` enforces this on every PR. If session files ever appear to vanish after a worktree archive, run the recovery script — branches with orphan commits remain in `git for-each-ref refs/heads/claude/*` until `worktree-prune.sh` runs.
+The Stop hook resolves the main vault before it writes a session from a worktree. The prune script keeps branches whose commits it cannot confirm as merged. The startup check separately looks for an exact squash of a linear branch in the last 256 first-parent commits. It compares paths, file modes and before-and-after Git object IDs. Older history, uncertain matches and scans over 1,024 distinct branch commits stay visible for review.
+
+Use the read-only command in the startup message to inspect a branch. It includes the installed helper and the vault path. Running the helper without flags also previews. An exact historical match means the changes landed together, even if someone edited the files later. If main has since undone any of those changes, the branch stays visible.
+
+Review the diff and check with anyone using the branch before recovery. Only an explicit `--apply claude/topic` can fast-forward one branch. Use it from a clean main or master checkout. An attached branch, diverged history or failed read blocks recovery. Nothing deletes the branch.
 
 ### Resource-aware close (mature vaults)
 

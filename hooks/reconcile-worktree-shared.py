@@ -64,6 +64,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from _lib.orphan_branches import preview_command
+
 # Glob patterns of shared-canonical files (relative to worktree root).
 # Add patterns matching your own worktree-edit-discipline rules.
 SHARED_PATTERNS = [
@@ -239,7 +241,6 @@ def main() -> None:
     ff_result = subprocess.run(
         ["git", "-C", str(wt), "merge", "--ff-only", "--no-edit", main_branch],
         capture_output=True,
-        text=True,
     )
 
     if ff_result.returncode == 0:
@@ -277,8 +278,8 @@ def main() -> None:
                 "systemMessage": (
                     f"[reconcile-worktree-shared] FF to {main_branch} not "
                     f"possible; committed {len(reconciled)} file(s) on "
-                    f"worktree branch instead. Branch will need recovery "
-                    f"via scripts/recover-orphan-claude-branches.py."
+                    f"worktree branch instead. Inspect without changing anything: "
+                    f"`{preview_command(main_vault)}`"
                 )
             }))
 

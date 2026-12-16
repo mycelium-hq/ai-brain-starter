@@ -23,6 +23,15 @@ Now:
 
 ---
 
+## 2026-12-15: A branch warning you can check safely
+
+When Git combines several commits into one, the startup check now recognizes
+recent exact matches. Other branches stay visible for review. The suggested
+command works from the vault and only shows what it found. Moving the base
+branch requires choosing one branch explicitly with `--apply`.
+
+---
+
 ## 2026-12-15: A notice that has not changed stops coming back when you resume
 
 Claude Code leaves out a start-up notice it already gave the conversation, but only when
