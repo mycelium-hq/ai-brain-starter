@@ -59,8 +59,7 @@ OUT="$(run git_clone_safe "$O" "$TMP/d" "fixture" "main" 2>&1)"
 echo "$OUT" | grep -q 'SOFT_ERR' || fail "4: branch name accepted as a pin"
 [ ! -e "$TMP/d" ] || fail "4: cloned with a bad pin"
 
-# 5. every third-party clone in bootstrap.sh carries a pin
-for n in lean-ctx rich-elicitation vercel-labs/agent-skills; do
-  grep -A1 "\"$n clone\"" "$BOOTSTRAP" | grep -Eq '"[0-9a-f]{40}"' || fail "5: $n clone has no pin"
-done
+# 5. every git_clone_safe call outside mycelium-hq/* carries a 40-hex pin
+BAD="$(awk '/git_clone_safe "https/{c=$0; getline a; getline b; getline d; if (c !~ /mycelium-hq\// && (c a b d) !~ /"[0-9a-f]{40}"/) print c}' "$BOOTSTRAP")"
+[ -z "$BAD" ] || fail "5: unpinned third-party clone: $BAD"
 echo "PASS: pinned clones"

@@ -1046,7 +1046,8 @@ hgit_own() { hgit_argv https:ssh; "${HGIT[@]}" "$@"; }
 # Runs under the hermetic env above and never recurses into submodules.
 # Optional 4th arg = a full 40-hex commit. Third-party clones always pass one:
 # the clone is checked out at it, re-read, and deleted if it does not match.
-# Moving a pin is a reviewed diff here, never drift (tickets#8101).
+# Moving a pin is a reviewed diff here, never drift (tickets#8101). New installs
+# only: a copy that already exists on disk is left as the member has it.
 GIT_CLONE_TIMEOUT_SECS="${GIT_CLONE_TIMEOUT_SECS:-60}"
 git_clone_safe() {
   local url="$1"
@@ -1069,8 +1070,10 @@ git_clone_safe() {
   run_with_timeout "$GIT_CLONE_TIMEOUT_SECS" "${HGIT[@]}" clone --quiet --no-recurse-submodules "$url" "$dest" 2>/dev/null || ec=$?
   if [[ "$ec" == "124" ]]; then
     soft_err "$desc — clone exceeded ${GIT_CLONE_TIMEOUT_SECS}s timeout. Skipping; re-run later."
+    [[ -n "$pin" ]] && rm -rf "$dest"
   elif [[ "$ec" -ne 0 ]]; then
     soft_err "$desc — clone failed (exit $ec)"
+    [[ -n "$pin" ]] && rm -rf "$dest"   # never leave a half-finished unpinned copy
   elif [[ -n "$pin" ]]; then
     # Fail closed: land on the reviewed commit and re-read it, or remove the clone.
     local got=""
@@ -2065,7 +2068,8 @@ if [[ ! -d "$HOME/.claude/skills/superpowers" ]]; then
   hdr "Installing obra/superpowers (engineering-discipline skills)"
   git_clone_safe "https://github.com/obra/superpowers.git" \
                  "$HOME/.claude/skills/superpowers" \
-                 "superpowers clone"
+                 "superpowers clone" \
+                 "522986dabe61efd8bee711a6ffe30df679cf6195"
 fi
 if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/superpowers" ]]; then
   ok "superpowers skills installed"
