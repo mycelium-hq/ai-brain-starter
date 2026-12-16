@@ -1044,16 +1044,24 @@ hgit_own() { hgit_argv https:ssh; "${HGIT[@]}" "$@"; }
 # git_clone_safe URL DEST [DESCRIPTION] — respects DRY_RUN, enforces a 60s
 # timeout via run_with_timeout so a hanging clone doesn't stall indefinitely.
 # Runs under the hermetic env above and never recurses into submodules.
+# Optional 4th arg = a full 40-hex commit. Third-party clones always pass one:
+# the clone is checked out at it, re-read, and deleted if it does not match.
+# Moving a pin is a reviewed diff here, never drift (tickets#8101).
 GIT_CLONE_TIMEOUT_SECS="${GIT_CLONE_TIMEOUT_SECS:-60}"
 git_clone_safe() {
   local url="$1"
   local dest="$2"
   local desc="${3:-clone $url}"
+  local pin="${4:-}"   # optional 40-hex commit: install exactly this, or nothing
   if [[ $DRY_RUN -eq 1 ]]; then
-    dry "would: $desc ($url) → $dest"
+    dry "would: $desc ($url) → $dest${pin:+ at commit ${pin:0:12}}"
     return 0
   fi
   if [[ -d "$dest/.git" ]]; then
+    return 0
+  fi
+  if [[ -n "$pin" && ! "$pin" =~ ^[0-9a-f]{40}$ ]]; then
+    soft_err "$desc — not installed: its pinned version is not a full 40-character commit id (bug in the installer)"
     return 0
   fi
   local ec=0
@@ -1063,6 +1071,18 @@ git_clone_safe() {
     soft_err "$desc — clone exceeded ${GIT_CLONE_TIMEOUT_SECS}s timeout. Skipping; re-run later."
   elif [[ "$ec" -ne 0 ]]; then
     soft_err "$desc — clone failed (exit $ec)"
+  elif [[ -n "$pin" ]]; then
+    # Fail closed: land on the reviewed commit and re-read it, or remove the clone.
+    local got=""
+    if ! "${HGIT[@]}" -C "$dest" cat-file -e "$pin^{commit}" 2>/dev/null; then
+      run_with_timeout "$GIT_CLONE_TIMEOUT_SECS" "${HGIT[@]}" -C "$dest" fetch --quiet --no-recurse-submodules origin "$pin" 2>/dev/null || true
+    fi
+    "${HGIT[@]}" -C "$dest" checkout --quiet --detach "$pin" 2>/dev/null || true
+    got="$("${HGIT[@]}" -C "$dest" rev-parse HEAD 2>/dev/null || true)"
+    if [[ "$got" != "$pin" ]]; then
+      rm -rf "$dest"
+      soft_err "$desc — NOT installed: the copy online no longer matches the version we reviewed (${pin:0:12}). Nothing was added to your computer. Tell the Mycelium team."
+    fi
   fi
   return 0
 }
@@ -2147,7 +2167,8 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
     hdr "Installing yvgude/lean-ctx (Apache 2.0, manual cherry-pick)"
     git_clone_safe "https://github.com/yvgude/lean-ctx.git" \
                    "$HOME/.claude/skills/lean-ctx" \
-                   "lean-ctx clone"
+                   "lean-ctx clone" \
+                   "0ec3c71370b814818fd837bbc53ab08a82e08aa8"
   fi
   if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/lean-ctx" ]] && [[ ! -L "$HOME/.claude/skills/lean-ctx/SKILL.md" ]] && [[ -f "$HOME/.claude/skills/lean-ctx/skills/lean-ctx/SKILL.md" ]]; then
     ln -sf "$HOME/.claude/skills/lean-ctx/skills/lean-ctx/SKILL.md" "$HOME/.claude/skills/lean-ctx/SKILL.md"
@@ -2173,7 +2194,8 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
     hdr "Installing CyberZenithX/Rich-Elicitation-Skill (MIT)"
     git_clone_safe "https://github.com/CyberZenithX/Rich-Elicitation-Skill.git" \
                    "$HOME/.claude/skills/rich-elicitation" \
-                   "rich-elicitation clone"
+                   "rich-elicitation clone" \
+                   "b3cc200139b79eaeec4372968ff5bf2b29b7ae1a"
   fi
   if [[ $DRY_RUN -eq 0 && -f "$HOME/.claude/skills/rich-elicitation/SKILL.md" ]]; then
     ok "rich-elicitation installed (top-level SKILL.md auto-discoverable)"
@@ -2191,7 +2213,8 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
     hdr "Cloning vercel-labs/agent-skills (NO LICENSE — read-only reference)"
     git_clone_safe "https://github.com/vercel-labs/agent-skills.git" \
                    "$HOME/.claude/skills/vercel-agent-skills" \
-                   "vercel-labs/agent-skills clone"
+                   "vercel-labs/agent-skills clone" \
+                   "18e8440f8e9eebe072fe1617bf19af957e942a97"
   fi
   if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/vercel-agent-skills" ]]; then
     ok "vercel-agent-skills cloned (read-only reference; no auto-load)"
