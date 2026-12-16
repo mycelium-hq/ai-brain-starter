@@ -9,11 +9,12 @@ Talk to them in their language, one plain sentence per step, no technical words.
 The script is in the starter's folder:
 
 - Mac or Linux: `bash ~/.claude/skills/ai-brain-starter/scripts/connect-github.sh <step> --lang <en|es>`
-- Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\connect-github.ps1" <step> -Lang <en|es>`
+- Windows, from the Bash tool (Git Bash): `powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME/.claude/skills/ai-brain-starter/scripts/connect-github.ps1" <step> -Lang <en|es>`
+- Windows, from PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\connect-github.ps1" <step> -Lang <en|es>`
 
 Steps:
 
-1. Run `start` (or `switch` if they said the connected account is the wrong one, or asked to connect a different account). It installs the GitHub tool if missing, copies a one-time code, opens the GitHub page in their browser, and returns at once.
+1. Run `start` with a 10-minute timeout (`timeout: 600000`), since installing the GitHub tool can take a few minutes (or `switch` if they said the connected account is the wrong one, or asked to connect a different account). It installs the GitHub tool if missing, copies a one-time code, opens the GitHub page in their browser, and returns at once.
    - If it says they are already connected, tell them which account and stop.
    - Otherwise tell them what it printed, in their words: the page that opened, paste the code (it is already copied), click Continue, then the green Authorize button. Tell them the code too, in case the paste does not work. Say: if the page shows someone else's GitHub account, click the picture at the top right, sign out, sign in with theirs, and paste the code again.
 2. Right after, run `wait` with a 10-minute timeout (`timeout: 600000`). It finishes as soon as they click Authorize.

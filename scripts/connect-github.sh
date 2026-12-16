@@ -141,7 +141,10 @@ do_start() {
 
   mkdir -p "$STATE_DIR"
   local old_pid; old_pid="$(cat "$STATE_DIR/pid" 2>/dev/null || true)"
-  pid_running "$old_pid" && kill "$old_pid" 2>/dev/null
+  # Only our own earlier sign-in, never a process that reused the id.
+  if pid_running "$old_pid" && ps -p "$old_pid" -o command= 2>/dev/null | grep -q "auth login"; then
+    kill "$old_pid" 2>/dev/null
+  fi
   rm -f "$STATE_DIR/pid" "$STATE_DIR/log"
 
   # No questions, no Enter: --web asks GitHub for a device code and then waits

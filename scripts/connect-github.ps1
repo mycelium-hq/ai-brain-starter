@@ -115,16 +115,23 @@ function Do-Start([bool]$Force) {
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     if (Test-Path $PidFile) {
         $old = Get-Content $PidFile -ErrorAction SilentlyContinue
-        if (Test-Running $old) { Stop-Process -Id $old -Force -ErrorAction SilentlyContinue }
+        $proc = $null
+        if ($old) { $proc = Get-Process -Id $old -ErrorAction SilentlyContinue }
+        # Only our own earlier sign-in (cmd running gh), never a process that reused the id.
+        if ($proc -and $proc.ProcessName -eq "cmd") { & taskkill /T /F /PID $old *> $null }
     }
     Remove-Item $PidFile, $ErrLog, $OutLog -ErrorAction SilentlyContinue
 
     # No questions, no Enter: --web asks GitHub for a device code, then waits
     # hidden in the background until the student approves it in the browser.
+    # Start-Process WITHOUT -RedirectStandard*: with them, Windows PowerShell 5.1
+    # lets gh inherit this script's output pipe, and whoever called `start` (Claude)
+    # would wait on that pipe until the sign-in ends. Here cmd.exe does the
+    # redirecting, and the process starts through the shell with no inherited
+    # handles, so `start` returns at once. cmd lives exactly as long as gh does.
     $ghPath = (Get-Command gh).Source
-    $p = Start-Process -FilePath $ghPath -PassThru -WindowStyle Hidden `
-        -ArgumentList @("auth", "login", "--web", "--hostname", "github.com", "--git-protocol", "https") `
-        -RedirectStandardError $ErrLog -RedirectStandardOutput $OutLog
+    $cmdLine = "/d /s /c `"`"$ghPath`" auth login --web --hostname github.com --git-protocol https < nul > `"$OutLog`" 2> `"$ErrLog`"`""
+    $p = Start-Process -FilePath "cmd.exe" -ArgumentList $cmdLine -PassThru -WindowStyle Hidden
     Set-Content -Path $PidFile -Value $p.Id
 
     $code = ""
