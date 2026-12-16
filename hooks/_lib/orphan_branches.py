@@ -101,10 +101,44 @@ def _match_squashes(vault: Path, scan: Scan) -> None:
             branch.landed = next((sha for sha in commits
                                   if positions[sha] < positions[branch.fork]
                                   and changes[sha] == delta), None)
+    _drop_undone(vault, scan, changes)
+
+
+def _drop_undone(vault: Path, scan: Scan, changes: dict) -> None:
+    """A squash later reverted on the base is not landed: keep the branch visible.
+
+    One call compares the base head with every matched tip. A path where the
+    head still holds the branch's starting object (or still lacks a file the
+    branch added) means the change was undone. Later edits stay landed.
+    """
+    landed = [b for b in scan.branches if b.landed]
+    if not landed:
+        return
+    tips = list(dict.fromkeys(b.tip for b in landed))
+    raw = git(vault, "diff-tree", "--stdin", "--always", "--raw", "--no-abbrev",
+              "--no-renames", "-r", lines=[tip + b" " + scan.head for tip in tips])
+    drift = {}
+    current = None
+    for line in raw.split(b"\n"):
+        if line.startswith(b":") and current is not None:
+            meta, path = line.split(b"\t", 1)
+            drift[current][path] = meta.split()[2]
+        elif line:
+            current = line
+            drift[current] = {}
+    if list(drift) != tips:
+        raise ValueError("Incomplete tree comparison.")
+    for branch in landed:
+        head_now = drift[branch.tip]
+        for line in changes[branch.tip]:
+            meta, path = line.split(b"\t", 1)
+            if head_now.get(path) == meta.split()[2]:
+                branch.landed = None
+                break
 
 
 def inspect_branches(vault: Path) -> Scan:
-    """At most five Git calls regardless of branch count (MYC-2361)."""
+    """At most six Git calls regardless of branch count (MYC-2361)."""
     base, head = _base(vault)
     refs = git(vault, "for-each-ref", "--no-merged=" + head.decode("ascii"),
                "--format=%(refname) %(objectname) %(if)%(worktreepath)%(then)y%(else)n%(end)",

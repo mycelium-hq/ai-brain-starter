@@ -206,7 +206,7 @@ Most users never need this section. It documents the engineering that keeps the 
 
 The Stop hook resolves the main vault before it writes a session from a worktree. The prune script keeps branches whose commits it cannot confirm as merged. The startup check separately looks for an exact squash of a linear branch in the last 256 first-parent commits. It compares paths, file modes and before-and-after Git object IDs. Older history, uncertain matches and scans over 1,024 distinct branch commits stay visible for review.
 
-Use the read-only command in the startup message to inspect a branch. It includes the installed helper and the vault path. Running the helper without flags also previews. An exact historical match means the changes landed together, even if someone edited the files later.
+Use the read-only command in the startup message to inspect a branch. It includes the installed helper and the vault path. Running the helper without flags also previews. An exact historical match means the changes landed together, even if someone edited the files later. If main has since undone any of those changes, the branch stays visible.
 
 Review the diff and check with anyone using the branch before recovery. Only an explicit `--apply claude/topic` can fast-forward one branch. Use it from a clean main or master checkout. An attached branch, diverged history or failed read blocks recovery. Nothing deletes the branch.
 

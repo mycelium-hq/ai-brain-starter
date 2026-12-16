@@ -70,6 +70,12 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn("claude/topic", result.stdout)
         self.assertEqual(self.git("rev-parse", "claude/topic"), self.tip)
 
+    def test_reverted_squash_stays_visible(self):
+        landed = self.squash()
+        self.git("revert", "--no-edit", landed)
+        self.assertIn("claude/topic", json.loads(self.hook())["systemMessage"])
+        self.assertNotIn("No replay needed", self.tool("--dry-run").stdout)
+
     def test_partial_match_and_new_work_remain_visible(self):
         # Distinct ancestry even when all commits have the same timestamp.
         self.commit("unrelated", "unrelated edit before partial integration")
