@@ -308,6 +308,7 @@ INTEGRATION_TESTS=(
   # tickets#92: bootstrap's git runs with no system/global gitconfig, a scrubbed
   # env and https only, so a hostile gitconfig on a client machine runs nothing.
   test_bootstrap_hermetic_git
+  test_bootstrap_pinned_clones
   test_bootstrap_ps1_hermetic_git
   test_bootstrap_brew_terminal_step
   test_bootstrap_intel_no_homebrew
