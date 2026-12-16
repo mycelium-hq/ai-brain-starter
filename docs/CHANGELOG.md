@@ -9,6 +9,12 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-16: Connect GitHub with a few clicks, no Terminal
+
+Connecting GitHub used to mean opening Terminal, typing `gh auth login`, answering its questions and copying a code by hand, because Claude's own terminal can't take your typing. Now type `/connect-github` (or just ask Claude to connect GitHub). Claude installs the GitHub tool if you don't have it, copies a one-time code for you and opens the GitHub page in your browser: you paste the code, click Continue, then Authorize. Claude then tells you which GitHub account is connected, and if it's the wrong one, it says how to switch. Works on Mac and Windows, in English and Spanish. Connecting GitHub is still optional.
+
+---
+
 ## 2026-12-15: New installs get a release, not whatever main holds that minute
 
 **Who this affects:** anyone installing the kit for the first time. Existing installs are unchanged.
