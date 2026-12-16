@@ -43,7 +43,7 @@ Configure your default in CLAUDE.md (e.g. "Default timezone: -05:00 year-round")
 
 ## Verification step (always)
 
-After every `cal_create_event` or `cal_update_event`, immediately call `cal_list_events` with a narrow window around the event and confirm the returned `start` matches what was requested. Bugs in the MCP return path have masked failures before, list-after-write is the only reliable check.
+After every event create or update (`create_event` / `update_event`, or `cal_create_event` / `cal_update_event` on older installs), immediately list events (`list_events`, or `cal_list_events`) with a narrow window around the event and confirm the returned `start` matches what was requested. Bugs in the MCP return path have masked failures before, list-after-write is the only reliable check.
 
 ## Bypass
 

@@ -295,7 +295,7 @@ This step is non-skippable. Even one line counts. If the user resists, log the r
 
 ### Step 8: Calendar — today's overview
 
-If `calendar: on` and the Google Workspace MCP is connected, call `cal_list_events` for today 00:00 to 23:59. If `calendar_accounts: []`, pull primary only. Otherwise pull across all listed accounts, union, dedupe by event ID.
+If `calendar: on` and a calendar tool is connected (Claude's Google Calendar connector or Google's Calendar MCP from Phase 11), list today's events, 00:00 to 23:59 (`list_events` on Google's Calendar MCP; `cal_list_events` on older installs). If `calendar_accounts: []`, pull primary only. Otherwise pull across all listed accounts, union, dedupe by event ID.
 
 Format:
 

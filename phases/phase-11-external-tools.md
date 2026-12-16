@@ -8,7 +8,7 @@
 
 ### Email & Calendar
 
-**First check what they said in Phase 4 question 3 (the tools answer).** If they named Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets, or Google Meet anywhere in that answer, don't ask again whether they use it. Ask whether to connect it:
+**First check what they said in Phase 4 question 3 (the tools answer).** If they named Gmail, Google Calendar, Google Drive, Google Docs, or Google Sheets anywhere in that answer, don't ask again whether they use it. Ask whether to connect it:
 
 > "You mentioned [Gmail / Google Calendar / etc.] back in the tools section. Want me to connect it? Claude has its own Gmail, Google Calendar and Google Drive connectors: you sign in to Google once and nothing gets installed on your computer."
 
@@ -16,7 +16,7 @@
 
 Using Google is not a yes to connecting it. Connectors are the one thing the install screen leaves out, so ask once. On yes, connect Google one of the two ways below. **Never install `google-workspace-mcp`** (the kit's old Google connector): from 1 February 2027 Google's terms say an AI agent reaching Gmail, Calendar or Drive must go through a Google MCP, and that one calls Google directly.
 
-Both ways need a paid Claude plan (Pro, Max, Team or Enterprise), with Claude Code signed in to that same Claude account. If they are on a free plan or sign in to Claude Code with an API key, skip Google for now and say so; everything else in the brain works without it.
+Both ways connect through claude.ai, so Claude Code must be signed in to that same Claude account (not an API key). Way 2 needs a paid Claude plan (Pro, Max, Team or Enterprise). If Google won't connect on their plan, skip it for now and say so; everything else in the brain works without it.
 
 #### Way 1 (start here): Claude's own Google connectors
 
@@ -27,13 +27,12 @@ No Google Cloud, no files to download. Walk them through it:
 3. Back here, have them type `/mcp`. The three connectors show up in the list as claude.ai connectors. If they don't, quit Claude Code and open it again.
 4. Test it: ask Claude for their newest email subject line and their next calendar event. Both should come back. If one fails, open that connector in claude.ai and click **Connect** again.
 
-One Google account per connector. If they need a second account (work and personal), use Way 2 for it.
 
 #### Way 2 (for more control): Google's own Workspace MCP servers
 
-Use this when they want Docs, Sheets, Slides, Tasks or Chat too, a second Google account, or their company's IT asks for it. It takes about 15 minutes in Google Cloud, so stay with them on every screen and use the Visual Reassurance Protocol throughout; this is where people give up.
+Use this when they want Docs or Sheets too, or their company's IT asks for it. It is a few screens in Google Cloud, so stay with them on every screen and use the Visual Reassurance Protocol throughout; this is where people give up.
 
-1. Open Google's personal setup page (Google Cloud console → **Google Auth Platform**, the "personal mode" onboarding in Google's guide: https://developers.google.com/workspace/guides/configure-mcp-servers). Pick or create a project.
+1. Open Google's guide, https://developers.google.com/workspace/guides/configure-mcp-servers, and in **Quick setup for personal use** click **Set up personal mode**. Click **Select Project** and pick or create a project. This client works for their own Google account only.
 2. Choose **Web application**, give the client a name, and add this redirect URI:
    ```
    https://claude.ai/api/mcp/auth_callback
@@ -48,7 +47,7 @@ Use this when they want Docs, Sheets, Slides, Tasks or Chat too, a second Google
    - Google Sheets: `https://sheetsmcp.googleapis.com/mcp/v1`
 6. Check and test the same way as Way 1, steps 3 and 4.
 
-If Google says the app isn't verified, that's expected for their own personal client: click **Continue** (on some screens **Advanced → Go to [their app name]**). If their company account blocks creating a project, Way 1 is the route; their IT admin decides the rest.
+If their company account blocks creating a project, Way 1 is the route; their IT admin decides the rest.
 
 #### Already have `google-workspace-mcp` from an older install?
 
@@ -64,7 +63,7 @@ If `google-workspace` is in that list:
 claude mcp remove google-workspace
 ```
 
-If Claude Code asks which scope, run it again with the scope it names, for example `claude mcp remove google-workspace -s user`. The folder `~/.claude/google-workspace-mcp` can then be deleted.
+If Claude Code asks which scope, run it again with the scope it names, for example `claude mcp remove google-workspace --scope user`. The folder `~/.claude/google-workspace-mcp` can then be deleted.
 
 **If they use Outlook / Microsoft 365 instead:** "Go to Settings → Connectors and connect Microsoft 365. Once connected, I can search your email, draft replies with full context, check your schedule, and create events."
 

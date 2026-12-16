@@ -82,7 +82,7 @@ The flow:
 
 5. **Render the workout** using the template below. Cite `why_today` verbatim.
 
-6. **Optionally drop to calendar** if `profile.calendar_drop: true`. Use the google-workspace MCP `calendar_create_event` tool with the user's `preferred_workout_clock` time on the calendar named `calendar_name`. Event title: today's workout summary. Description: full workout block.
+6. **Optionally drop to calendar** if `profile.calendar_drop: true`. Use the connected calendar's create-event tool (`create_event` on Google's Calendar MCP or Claude's Google Calendar connector; local time with no offset, see the calendar rule) with the user's `preferred_workout_clock` time on the calendar named `calendar_name`. Event title: today's workout summary. Description: full workout block.
 
 7. **Surface the prescription** to the user in chat.
 
@@ -195,14 +195,14 @@ Direct, motivating, no fluff. Match the user's language (English / Spanish).
 
 ## Calendar integration
 
-If `google-workspace` MCP is connected and `calendar_drop: true`:
+If a Google Calendar tool (Claude's Google Calendar connector or Google's Calendar MCP, set up in Phase 11) is connected and `calendar_drop: true`:
 
 - Daily: write one event at `preferred_workout_clock` with title `[Workout type]: [duration]min · [body focus]` and the full workout block in the description.
 - Weekly: write 7 events at once for the next week's plan.
 - Color: use a consistent calendar color (e.g., the user's existing "Health" or "Movement" calendar).
 - Title pattern: `🏋️ [Type] · [duration]min` so it stands out from meetings.
 
-If google-workspace MCP is NOT connected: surface the workout in chat only, plus a note: "Set up Google Calendar via the google-workspace MCP to get workouts dropped automatically."
+If no Google Calendar tool is connected: surface the workout in chat only, plus a note: "Connect Google Calendar (claude.ai → Settings → Connectors) to get workouts dropped automatically."
 
 ## Daily auto-run
 
@@ -221,5 +221,5 @@ Once the user runs `/coach` successfully, suggest setting up a scheduled task vi
 ## Privacy
 
 - Profile lives at `<vault>/Meta/coach-profile.yaml` — local-only, never committed if vault is in git (the user controls).
-- No prescription is shared anywhere unless `calendar_drop: true` AND google-workspace MCP is connected, in which case the workout is in their own Google Calendar (their account, their data).
+- No prescription is shared anywhere unless `calendar_drop: true` AND a Google Calendar tool is connected, in which case the workout is in their own Google Calendar (their account, their data).
 - The coach never sends anything to Anthropic or third parties beyond what the user already does via their existing tools.

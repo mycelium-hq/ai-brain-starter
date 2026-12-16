@@ -53,7 +53,7 @@ Red if the Stop hook (`coach-auto-prescribe-on-journal.py`) is not in settings.j
 
 Reads `<VAULT_ROOT>/Meta/coach-profile.yaml`:
 - Profile exists? Last updated?
-- `calendar_drop: true` AND google-workspace MCP connected? (calendar drop won't fire otherwise)
+- `calendar_drop: true` AND a Google Calendar tool connected (Claude's connector or Google's Calendar MCP)? (calendar drop won't fire otherwise)
 - `preferred_workout_clock` set?
 - `days_per_week` reasonable for `level`?
 - `started_iso` set? (used by deload-week computation)
@@ -111,7 +111,7 @@ Example:
 
 ## 🟢 Coach profile
 - /vault/Meta/coach-profile.yaml updated 2026-05-09
-- calendar_drop: true (google-workspace MCP connected ✓)
+- calendar_drop: true (Google Calendar tool connected ✓)
 - preferred_workout_clock: 07:00
 - days_per_week: 4, level: intermediate, started_iso: 2026-05-09
 

@@ -17,8 +17,9 @@ From 1 February 2027, Google's terms say an AI agent that reads Gmail, Calendar 
 
 Now:
 - Phase 11 starts with Claude's own Gmail, Google Calendar and Google Drive connectors (claude.ai → Settings → Connectors). No Google Cloud setup, nothing installed on your computer.
-- For Docs, Sheets, a second Google account or a company that asks for it, Phase 11 walks you through Google's own Workspace MCP servers, added as custom connectors in claude.ai.
-- Both need a paid Claude plan, with Claude Code signed in to the same Claude account.
+- For Docs, Sheets or a company that asks for it, Phase 11 walks you through Google's own Workspace MCP servers, added as custom connectors in claude.ai.
+- Claude Code must be signed in to the same Claude account; Google's own servers need a paid Claude plan.
+- The journal, /rise, /coach and the meeting workflow now look for these Google tools instead of the old server's.
 - **Already have `google-workspace-mcp`?** Connect Google the new way, check it reads your newest email and next event, then run `claude mcp list` and `claude mcp remove google-workspace`. Phase 11 has the steps.
 - The calendar rule template says how Google's own Calendar MCP wants times: local time with no offset, plus the timezone name when you give one. The timezone hook still checks only the old tools.
 
