@@ -549,6 +549,11 @@ jobs:
       - name: hookify capability gate negative controls
         run: bash tests/integration/test_hookify_template_capabilities.sh
 
+      # /connect-github: the guided GitHub sign-in, run against a fake gh so no
+      # real login, clipboard or browser is touched (tickets#8444).
+      - name: connect-github guided sign-in
+        run: bash tests/integration/test_connect_github.sh
+
       # ---- heavier toolchains (still preinstalled on the runner) ------------
 
       - name: PowerShell parse (.ps1)
