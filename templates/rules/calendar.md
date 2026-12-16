@@ -18,6 +18,10 @@ Every `start` and `end` field passed to `cal_create_event` or `cal_update_event`
 
 **Not enough:** the separate `time_zone: "America/Lima"` parameter. The MCP silently accepts naive times and Google treats them as UTC. A "10 AM local" request without the offset lands as 10:00 UTC, which can be five hours off in the Americas, eight hours off in East Asia.
 
+## Google's own Calendar MCP
+
+The rule above is for the old `cal_create_event` / `cal_update_event` tools, and the hook only checks those. Google's own Calendar MCP (`create_event` / `update_event`, the one Phase 11 now connects) asks for the opposite: `startTime` and `endTime` as local time with **no** offset, and the IANA name in `timeZone` (for example `America/Bogota`) whenever the user names a timezone. Google then works out the timezone itself. Follow the tool's own field descriptions there, and with Claude's Google Calendar connector too. The travel checklist below still applies: say the timezone in chat before creating the event.
+
 ## Why this matters
 
 Naive datetimes in calendar APIs are a known footgun. The MCP layer accepts them, the calendar layer silently reinterprets them as UTC, and the event lands at the wrong hour. The error compounds: invitees get the wrong slot, reminders fire at the wrong time, and the original requester usually only catches it after the meeting was missed. The fix is a one-line discipline (always include the offset) plus a hook that enforces it.

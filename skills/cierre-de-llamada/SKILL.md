@@ -129,7 +129,7 @@ Any connector not covered by a step below: place it in the tier table above and 
 
 ## Step 4.6. If a calendar connector exists, offer to book the reminder
 
-Block 5 already computed the next touch. If a calendar create tool is available (`create_event` from google-workspace-mcp, `mscal_create_event` from microsoft-365-mcp, or equivalent), offer to put it on the calendar:
+Block 5 already computed the next touch. If a calendar create tool is available (`create_event` from Google's Calendar MCP or Claude's Google Calendar connector, `mscal_create_event` from microsoft-365-mcp, or equivalent), offer to put it on the calendar:
 
 > Want me to drop the follow-up on your calendar for Friday at 10am, with the context in the invite?
 
