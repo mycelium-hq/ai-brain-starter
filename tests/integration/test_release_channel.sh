@@ -28,7 +28,7 @@ git -C "$SEED" remote add origin "$ORIGIN"
 git -C "$SEED" push -q origin main main:stable
 
 status_of() { # status_of HOME_DIR -> the STATUS line of update-check.sh
-  HOME="$1" bash "$CHECK" --force 2>/dev/null | sed -n 's/^STATUS: //p' | head -1
+  HOME="$1" USERPROFILE="$1" bash "$CHECK" --force 2>/dev/null | sed -n 's/^STATUS: //p' | head -1
 }
 channel_of() { # channel_of CLONE -> what the auto-updater would follow
   python3 - "$REPO_ROOT/scripts" "$1" <<'PY'
