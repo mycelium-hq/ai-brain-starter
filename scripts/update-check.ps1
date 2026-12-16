@@ -33,7 +33,11 @@ if (-not (Test-Path "$RepoDir\.git")) {
 Push-Location $RepoDir
 
 try {
-    git fetch --quiet origin main 2>$null
+    # Release channel (tickets#6581): new installs track `stable`, older
+    # clones `main`. Follow whichever of the two this clone tracks.
+    $channel = "$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>$null)".Trim() -replace '^origin/', ''
+    if ($channel -ne 'stable') { $channel = 'main' }
+    git fetch --quiet origin $channel 2>$null
     if ($LASTEXITCODE -ne 0) {
         Write-Output "STATUS: ERROR"
         Write-Output "REASON: git fetch failed (network down, or repo unreachable)"
@@ -43,11 +47,11 @@ try {
     }
 
     $current = (git rev-parse HEAD 2>$null).Trim()
-    $latest  = (git rev-parse origin/main 2>$null).Trim()
+    $latest  = (git rev-parse "origin/$channel" 2>$null).Trim()
 
     if (-not $current -or -not $latest) {
         Write-Output "STATUS: ERROR"
-        Write-Output "REASON: could not read HEAD or origin/main"
+        Write-Output "REASON: could not read HEAD or origin/$channel"
         Set-Content -Path $CheckFile -Value $Today
         Pop-Location
         exit 0
@@ -70,8 +74,8 @@ try {
     Write-Output "LATEST_HEAD: $((git rev-parse --short $latest).Trim())"
     Write-Output "---CHANGELOG_NEW---"
 
-    $newChangelog = git show "origin/main:docs/CHANGELOG.md" 2>$null
-    if (-not $newChangelog) { $newChangelog = git show "origin/main:CHANGELOG.md" 2>$null }
+    $newChangelog = git show "origin/${channel}:docs/CHANGELOG.md" 2>$null
+    if (-not $newChangelog) { $newChangelog = git show "origin/${channel}:CHANGELOG.md" 2>$null }
     $currentChangelogContent = if (Test-Path "docs/CHANGELOG.md") { Get-Content "docs/CHANGELOG.md" -Raw } elseif (Test-Path "CHANGELOG.md") { Get-Content "CHANGELOG.md" -Raw } else { "" }
 
     if ($newChangelog -and $currentChangelogContent) {

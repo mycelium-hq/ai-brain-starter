@@ -170,9 +170,13 @@ jobs:
               ai-brain-starter.tar.gz.sha256 \
               --clobber
           else
+            # Written notes win (docs/release-notes/<tag>.md); otherwise
+            # GitHub lists the PRs merged since the previous tag.
+            NOTES=(--generate-notes)
+            [ -f "docs/release-notes/$TAG.md" ] && NOTES=(--notes-file "docs/release-notes/$TAG.md")
             gh release create "$TAG" \
               --title "$TAG" \
-              --generate-notes \
+              "${NOTES[@]}" \
               ai-brain-starter.zip \
               ai-brain-starter.zip.sha256 \
               ai-brain-starter.tar.gz \

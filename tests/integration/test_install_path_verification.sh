@@ -105,7 +105,7 @@ echo "$OUT" | grep -q "FAIL.*hook(s) — script not on disk" || \
     fail "expected FAIL line in output. Got:\n$OUT"
 echo "$OUT" | grep -qF "$MISSING_SCRIPT" || \
     fail "expected missing path '$MISSING_SCRIPT' in output. Got:\n$OUT"
-echo "$OUT" | grep -q "git pull --rebase origin main" || \
+echo "$OUT" | grep -q "git pull --rebase" || \
     fail "expected git pull --rebase recovery hint in output. Got:\n$OUT"
 # Gated script (lint-vault-frontmatter.py with `[ -f X ] &&`) must NOT
 # appear in the FAIL block; the SKIP block is where it belongs.

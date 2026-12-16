@@ -7,7 +7,7 @@ If you say yes, this stays on your computer:
   Skills in ~/.claude/skills, slash commands in ~/.claude/commands.
   Plugin marketplaces: kepano/obsidian-skills
   Plugins switched on: obsidian, context7, playwright
-  Skills copied from GitHub: adelaidasofia/humanizer
+  Skills copied from GitHub: mycelium-hq/humanizer
   MCP servers in ~/.claude/.mcp.json, both remote:
     granola (mcp.granola.ai): receives conversation content when used
     chatprd (app.chatprd.ai): receives conversation content when used

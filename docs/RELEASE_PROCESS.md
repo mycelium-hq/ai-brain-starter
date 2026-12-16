@@ -16,25 +16,21 @@ The `--plugin-url` path requires a published GitHub release with a `.zip` artifa
 
 ## Cut a release
 
-```bash
-# 1. Bump version in BOTH manifests
-#    .claude-plugin/plugin.json      "version": "X.Y.Z"
-#    .claude-plugin/marketplace.json "version": "X.Y.Z" (inside plugins[0])
-# 2. Add a CHANGELOG entry at the top of docs/CHANGELOG.md
-# 3. Add a user-facing entry at the top of docs/RELEASES.md
-# 4. Commit on main
-git add .claude-plugin/plugin.json .claude-plugin/marketplace.json docs/CHANGELOG.md docs/RELEASES.md
-git commit -m "chore: bump to vX.Y.Z"
-git push origin main
+New installs download the release tag the README names, then follow the `stable` branch; their updater follows it too. So nothing reaches a new person until a release is cut. Clones from before v1.6.0 track `main` and keep doing so.
 
-# 5. Tag and push
-git tag -a vX.Y.Z -m "vX.Y.Z — short summary"
-git push origin vX.Y.Z
+```bash
+# 1. In a PR: set the version (both manifests + every README install link)
+python3 scripts/set-release-version.py X.Y.Z
+# 2. Write the user-facing notes: docs/release-notes/vX.Y.Z.md
+#    (plain English; release.yml publishes this file as the release notes)
+# 3. Add an entry at the top of docs/CHANGELOG.md and docs/RELEASES.md
+# 4. Land the PR through the gate, then right away:
+bash scripts/cut-release.sh X.Y.Z
 ```
 
-The tag push triggers `.github/workflows/release.yml`. Ships in seconds. GitHub release publishes with auto-generated notes from PRs merged since the previous tag.
+`cut-release.sh` checks main carries the version, README pins and notes, then pushes the tag and moves `stable` to it in one atomic push, with your own credentials (the Actions token may not move a branch past workflow-file changes). The tag push runs `.github/workflows/release.yml`, which builds the archives and publishes the release with the notes file. Run it right after the PR merges: until the tag exists, the README's install links point at a tag that is not there yet.
 
-Semver: `vX.Y.0` for new features, `vX.Y.Z` for fixes, `vN.0.0` for breaking install-path or schema changes.
+Never reuse a version number. Semver: `vX.Y.0` for new features, `vX.Y.Z` for fixes, `vN.0.0` for breaking install-path or schema changes.
 
 ## What `release.yml` does
 
@@ -43,7 +39,8 @@ Semver: `vX.Y.0` for new features, `vX.Y.Z` for fixes, `vN.0.0` for breaking ins
 3. **Build staged tree** — `rsync` to `/tmp/ai-brain-starter`, excluding `.git`, `.github`, `node_modules`, `__pycache__`, `.venv`, `*.bak`, `.DS_Store`, secrets (`.env`, `.env.*`, `*.key`, `*.pem`, `*.pfx`, `*.p12`, `secrets.json`, `.zsh_secrets`), per-vault state (`.claude/settings.local.json`, `.promote-state.json`, `.driftignore`). `.env.example` explicitly included.
 4. **Archive** — `zip -rq` produces `ai-brain-starter.zip`; `tar czf` produces `ai-brain-starter.tar.gz`. Both archives have the `ai-brain-starter` directory at root, which is what `--plugin-url` expects.
 5. **Sign** — `sha256sum` produces `.sha256` files alongside both archives.
-6. **Publish** — `gh release create $TAG --generate-notes` creates the release. `--clobber` upload on workflow_dispatch re-runs.
+6. **Publish** — `gh release create $TAG` with `docs/release-notes/$TAG.md` as the notes (auto-generated notes when that file is missing). `--clobber` upload on workflow_dispatch re-runs.
+`stable` is moved by `scripts/cut-release.sh`, not by this workflow.
 
 ## Artifacts
 
