@@ -614,7 +614,7 @@ After the cascade completes, run a self-verification check before saying goodbye
 - ⚙️ Meta/ folder and subfolders created
 - Required skills landed in ~/.claude/skills/
 - Required slash commands landed in ~/.claude/commands/
-- MCPs registered (granola, chatprd, google-workspace if applicable)
+- MCPs registered (granola, chatprd, Google only if they chose to connect it in Phase 11, as Claude connectors or Google's own MCP servers)
 - Hooks installed (session-start-context, post-tool-use-learnings, etc.)
 - session-end-hook.sh present and executable
 - No .ps1 BOM issues (Windows only)
