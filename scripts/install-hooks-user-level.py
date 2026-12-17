@@ -223,6 +223,8 @@ ABS_FINGERPRINTS = [
     # documented an enforcement that did nothing on every install
     # (ARTIFACT-WITHOUT-ACTIVATION).
     "ai-brain-starter/hooks/validate-handoff-frontmatter.py",
+    # Write-time template-purity guard (MYC-1765). Retired 2026-12-17 (tickets#42); kept here so uninstall still knows it.
+    "ai-brain-starter/hooks/block-populated-public-skill.py",
     # Write-time reusable-workflow permission guard. A callee asking for a scope
     # its caller never grants makes GitHub refuse to START the run:
     # startup_failure, zero jobs, no annotation, no check-run. Single-file
@@ -320,6 +322,7 @@ ABS_OWNED_BASENAMES = {
     "block-secret-in-note.py", "block-skip-prefix-in-vault-write.py",
     "context-budget-measure.py",
     "validate-handoff-frontmatter.py",
+    "block-populated-public-skill.py",
     "warn-workflow-call-permission-elevation.py",
     "warn-vault-session-in-worktree.py", "warn-learning-to-tool-private-memory.py",
     "warn-stale-dev-checkout.py", "dev-hub-refresh-on-session-start.py",
@@ -489,9 +492,13 @@ ABS_RETIRED_FINGERPRINTS = [
     # missed skills Claude runs itself. Claude Code's /skill-doctor shows unused
     # skills and their context cost, so the starter keeps no logger of its own.
     "ai-brain-starter/hooks/log-skill-usage.py",
+    # Retired 2026-12-17 (tickets#42): the template-purity guard had no proven catch (every recent CI run passed and the
+    # hook wrote no log). Ade chose to remove it on 2026-12-11; the name-scrub stays.
+    "ai-brain-starter/hooks/block-populated-public-skill.py",
 ]
 ABS_RETIRED_BASENAMES = {
     "log-skill-usage.py",
+    "block-populated-public-skill.py",
     "email-gate-hook.py",
     "migrate-to-user-level.py",
     "ai-brain-auto-update.sh",
