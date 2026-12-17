@@ -493,7 +493,7 @@ ABS_RETIRED_FINGERPRINTS = [
     # skills and their context cost, so the starter keeps no logger of its own.
     "ai-brain-starter/hooks/log-skill-usage.py",
     # Retired 2026-12-17 (tickets#42): the template-purity guard had no proven catch (every recent CI run passed and the
-    # hook wrote no log). Ade chose to remove it on 2026-12-11; the name-scrub stays.
+    # hook wrote no log). The maintainer chose to remove it on 2026-12-11; the name-scrub stays.
     "ai-brain-starter/hooks/block-populated-public-skill.py",
 ]
 ABS_RETIRED_BASENAMES = {
