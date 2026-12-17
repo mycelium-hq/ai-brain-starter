@@ -72,8 +72,14 @@ fi
 
 cd "$REPO_DIR" || { echo "STATUS: ERROR"; echo "REASON: cannot enter $REPO_DIR"; exit 0; }
 
+# Release channel (tickets#6581): new installs track `stable`, older clones
+# `main`. Follow whichever of the two this clone tracks.
+CHANNEL="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"
+CHANNEL="${CHANNEL#origin/}"
+case "$CHANNEL" in stable|main) ;; *) CHANNEL=main ;; esac
+
 # Fetch quietly. If network is down or auth fails, treat as ERROR but don't crash.
-if ! git fetch --quiet origin main 2>/dev/null; then
+if ! git fetch --quiet origin "$CHANNEL" 2>/dev/null; then
   echo "STATUS: ERROR"
   echo "REASON: git fetch failed (network down, or repo unreachable)"
   echo "$TODAY" > "$CHECK_FILE"
@@ -81,11 +87,11 @@ if ! git fetch --quiet origin main 2>/dev/null; then
 fi
 
 CURRENT="$(git rev-parse HEAD 2>/dev/null)"
-LATEST="$(git rev-parse origin/main 2>/dev/null)"
+LATEST="$(git rev-parse "origin/$CHANNEL" 2>/dev/null)"
 
 if [[ -z "$CURRENT" || -z "$LATEST" ]]; then
   echo "STATUS: ERROR"
-  echo "REASON: could not read HEAD or origin/main"
+  echo "REASON: could not read HEAD or origin/$CHANNEL"
   echo "$TODAY" > "$CHECK_FILE"
   exit 0
 fi
@@ -125,7 +131,7 @@ echo "---CHANGELOG_NEW---"
 # current CHANGELOG.md (i.e. an entry they already have). Print everything
 # above that line — those are the new entries.
 
-NEW_CHANGELOG="$(git show origin/main:docs/CHANGELOG.md 2>/dev/null || git show origin/main:CHANGELOG.md 2>/dev/null || echo '')"
+NEW_CHANGELOG="$(git show "origin/$CHANNEL:docs/CHANGELOG.md" 2>/dev/null || git show "origin/$CHANNEL:CHANGELOG.md" 2>/dev/null || echo '')"
 CURRENT_CHANGELOG="$(cat docs/CHANGELOG.md 2>/dev/null || cat CHANGELOG.md 2>/dev/null || echo '')"
 
 if [[ -n "$NEW_CHANGELOG" && -n "$CURRENT_CHANGELOG" ]]; then

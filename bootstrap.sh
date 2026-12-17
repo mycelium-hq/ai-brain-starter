@@ -11,7 +11,7 @@
 #     Code and paste the setup prompt. Detection is via $CLAUDE_CODE_ENTRYPOINT.
 #
 # Usage (clone the repo first, then run the local script; do not curl-pipe):
-#     git clone https://github.com/mycelium-hq/ai-brain-starter ~/.claude/skills/ai-brain-starter
+#     git clone --branch stable https://github.com/mycelium-hq/ai-brain-starter ~/.claude/skills/ai-brain-starter
 #     bash ~/.claude/skills/ai-brain-starter/bootstrap.sh
 #
 # What it installs:
@@ -118,6 +118,12 @@ set -euo pipefail
 
 REPO_URL="https://github.com/mycelium-hq/ai-brain-starter.git"
 SKILL_DIR="$HOME/.claude/skills/ai-brain-starter"
+# Release channel (tickets#6581): new installs track `stable`, the branch a
+# release moves forward, so a new person gets a version someone decided to
+# ship. Clones already on `main` stay on `main`. ABS_CHANNEL=main opts in to
+# unreleased changes.
+ABS_CHANNEL="${ABS_CHANNEL:-stable}"
+case "$ABS_CHANNEL" in stable|main) ;; *) ABS_CHANNEL=stable ;; esac
 
 # === Python interpreter ===
 # `python3` is only ever the FIRST match on PATH, and on macOS that is
@@ -1038,16 +1044,25 @@ hgit_own() { hgit_argv https:ssh; "${HGIT[@]}" "$@"; }
 # git_clone_safe URL DEST [DESCRIPTION] — respects DRY_RUN, enforces a 60s
 # timeout via run_with_timeout so a hanging clone doesn't stall indefinitely.
 # Runs under the hermetic env above and never recurses into submodules.
+# Optional 4th arg = a full 40-hex commit. Third-party clones always pass one:
+# the clone is checked out at it, re-read, and deleted if it does not match.
+# Moving a pin is a reviewed diff here, never drift (tickets#8101). New installs
+# only: a copy that already exists on disk is left as the member has it.
 GIT_CLONE_TIMEOUT_SECS="${GIT_CLONE_TIMEOUT_SECS:-60}"
 git_clone_safe() {
   local url="$1"
   local dest="$2"
   local desc="${3:-clone $url}"
+  local pin="${4:-}"   # optional 40-hex commit: install exactly this, or nothing
   if [[ $DRY_RUN -eq 1 ]]; then
-    dry "would: $desc ($url) → $dest"
+    dry "would: $desc ($url) → $dest${pin:+ at commit ${pin:0:12}}"
     return 0
   fi
   if [[ -d "$dest/.git" ]]; then
+    return 0
+  fi
+  if [[ -n "$pin" && ! "$pin" =~ ^[0-9a-f]{40}$ ]]; then
+    soft_err "$desc — not installed: its pinned version is not a full 40-character commit id (bug in the installer)"
     return 0
   fi
   local ec=0
@@ -1055,8 +1070,22 @@ git_clone_safe() {
   run_with_timeout "$GIT_CLONE_TIMEOUT_SECS" "${HGIT[@]}" clone --quiet --no-recurse-submodules "$url" "$dest" 2>/dev/null || ec=$?
   if [[ "$ec" == "124" ]]; then
     soft_err "$desc — clone exceeded ${GIT_CLONE_TIMEOUT_SECS}s timeout. Skipping; re-run later."
+    [[ -n "$pin" ]] && rm -rf "$dest"
   elif [[ "$ec" -ne 0 ]]; then
     soft_err "$desc — clone failed (exit $ec)"
+    [[ -n "$pin" ]] && rm -rf "$dest"   # never leave a half-finished unpinned copy
+  elif [[ -n "$pin" ]]; then
+    # Fail closed: land on the reviewed commit and re-read it, or remove the clone.
+    local got=""
+    if ! "${HGIT[@]}" -C "$dest" cat-file -e "$pin^{commit}" 2>/dev/null; then
+      run_with_timeout "$GIT_CLONE_TIMEOUT_SECS" "${HGIT[@]}" -C "$dest" fetch --quiet --no-recurse-submodules origin "$pin" 2>/dev/null || true
+    fi
+    "${HGIT[@]}" -C "$dest" checkout --quiet --detach "$pin" 2>/dev/null || true
+    got="$("${HGIT[@]}" -C "$dest" rev-parse HEAD 2>/dev/null || true)"
+    if [[ "$got" != "$pin" ]]; then
+      rm -rf "$dest"
+      soft_err "$desc — NOT installed: the copy online no longer matches the version we reviewed (${pin:0:12}). Nothing was added to your computer. Tell the Mycelium team."
+    fi
   fi
   return 0
 }
@@ -1334,16 +1363,20 @@ adopt_archive_install() {
   hgit init -q || return 1
   hgit remote remove origin 2>/dev/null || true
   hgit remote add origin "$repo_url" || return 1
-  hgit fetch --quiet origin main || return 1
+  local channel="${ABS_CHANNEL:-stable}"
+  local rc=0
+  hgit ls-remote --exit-code --heads origin "$channel" >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 2 ]]; then channel=main; elif [[ "$rc" -ne 0 ]]; then return 1; fi
+  hgit fetch --quiet origin "$channel" || return 1
   hgit add -A 2>/dev/null || true
-  if ! hgit diff --cached --quiet origin/main 2>/dev/null; then
+  if ! hgit diff --cached --quiet "origin/$channel" 2>/dev/null; then
     shelved="$dir.bak-$(date +%Y-%m-%d-%H%M)"
     cp -R "$dir" "$shelved" || return 1
     printf '%s\n' "$shelved" > "$dir/.adopt-backup-path" 2>/dev/null || true
   fi
-  hgit reset --hard --quiet origin/main || return 1
-  hgit branch -q -M main 2>/dev/null || true
-  hgit branch -q --set-upstream-to=origin/main main 2>/dev/null || true
+  hgit reset --hard --quiet "origin/$channel" || return 1
+  hgit branch -q -M "$channel" 2>/dev/null || true
+  hgit branch -q --set-upstream-to="origin/$channel" "$channel" 2>/dev/null || true
   return 0
 }
 
@@ -1514,7 +1547,8 @@ have pipx && ok "pipx $(pipx --version 2>/dev/null || echo installed)"
 # ───────────────────────────────────────────────────────────────────────────────
 # gh (GitHub CLI) — installed silently, NO auth prompt
 # Auth is never required for the core setup. If the user wants to log in
-# later (for issue filing), they can run: gh auth login
+# later (for issue filing or publishing), Claude runs the guided /connect-github
+# step for them (scripts/connect-github.sh): no typing in Terminal.
 # ───────────────────────────────────────────────────────────────────────────────
 
 if ! have gh && [[ $DRY_RUN -eq 1 ]]; then
@@ -1692,8 +1726,8 @@ if [[ -d "$SKILL_DIR/.git" ]]; then
   if [[ "$AHEAD" -gt 0 && "$BEHIND" -gt 0 ]]; then
     # Divergent fork — refuse to pull
     warn "DIVERGENT FORK DETECTED at $SKILL_DIR"
-    warn "  Your local clone has $AHEAD commit(s) NOT on origin/main"
-    warn "  AND origin/main has $BEHIND commit(s) NOT on your clone"
+    warn "  Your local clone has $AHEAD commit(s) NOT on its upstream branch"
+    warn "  AND the upstream branch has $BEHIND commit(s) NOT on your clone"
     warn "  Refusing to pull. Your fork is preserved unchanged."
     warn "  To merge manually: cd $SKILL_DIR && git pull --rebase (or your preferred merge strategy)"
     SKIPPED+=("ai-brain-starter clone (divergent fork — manual merge required)")
@@ -1765,7 +1799,20 @@ elif [[ -f "$SKILL_DIR/bootstrap.sh" ]]; then
     fi
   fi
 else
-  do_cmd "clone ai-brain-starter to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules "$REPO_URL" "$SKILL_DIR" || err "ai-brain-starter clone failed"
+  # Fall back to the default branch only when the repository has no such
+  # branch (ls-remote --exit-code returns 2), never on a network error.
+  CHANNEL_RC=0
+  [[ $DRY_RUN -eq 1 ]] || { hgit ls-remote --exit-code --heads "$REPO_URL" "$ABS_CHANNEL" >/dev/null 2>&1 || CHANNEL_RC=$?; }
+  if [[ "$CHANNEL_RC" -eq 0 ]]; then
+    do_cmd "clone ai-brain-starter ($ABS_CHANNEL) to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules --branch "$ABS_CHANNEL" "$REPO_URL" "$SKILL_DIR" \
+      || err "ai-brain-starter clone failed"
+  elif [[ "$CHANNEL_RC" -eq 2 ]]; then
+    warn "The repository has no '$ABS_CHANNEL' branch yet; installing its default branch."
+    do_cmd "clone ai-brain-starter to $SKILL_DIR" hgit clone --quiet --no-recurse-submodules "$REPO_URL" "$SKILL_DIR" \
+      || err "ai-brain-starter clone failed"
+  else
+    err "ai-brain-starter clone failed (could not reach the repository)"
+  fi
   INSTALLED+=("ai-brain-starter clone")
 fi
 [[ -f "$SKILL_DIR/SKILL.md" || $DRY_RUN -eq 1 ]] && ok "ai-brain-starter skill at $SKILL_DIR"
@@ -2000,7 +2047,7 @@ fi
 
 if [[ ! -d "$HOME/.claude/skills/humanizer" ]]; then
   hdr "Installing humanizer (de-AI writing pass)"
-  git_clone_safe "https://github.com/adelaidasofia/humanizer.git" \
+  git_clone_safe "https://github.com/mycelium-hq/humanizer.git" \
                  "$HOME/.claude/skills/humanizer" \
                  "humanizer clone"
 fi
@@ -2021,7 +2068,8 @@ if [[ ! -d "$HOME/.claude/skills/superpowers" ]]; then
   hdr "Installing obra/superpowers (engineering-discipline skills)"
   git_clone_safe "https://github.com/obra/superpowers.git" \
                  "$HOME/.claude/skills/superpowers" \
-                 "superpowers clone"
+                 "superpowers clone" \
+                 "522986dabe61efd8bee711a6ffe30df679cf6195"
 fi
 if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/superpowers" ]]; then
   ok "superpowers skills installed"
@@ -2123,7 +2171,8 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
     hdr "Installing yvgude/lean-ctx (Apache 2.0, manual cherry-pick)"
     git_clone_safe "https://github.com/yvgude/lean-ctx.git" \
                    "$HOME/.claude/skills/lean-ctx" \
-                   "lean-ctx clone"
+                   "lean-ctx clone" \
+                   "0ec3c71370b814818fd837bbc53ab08a82e08aa8"
   fi
   if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/lean-ctx" ]] && [[ ! -L "$HOME/.claude/skills/lean-ctx/SKILL.md" ]] && [[ -f "$HOME/.claude/skills/lean-ctx/skills/lean-ctx/SKILL.md" ]]; then
     ln -sf "$HOME/.claude/skills/lean-ctx/skills/lean-ctx/SKILL.md" "$HOME/.claude/skills/lean-ctx/SKILL.md"
@@ -2149,7 +2198,8 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
     hdr "Installing CyberZenithX/Rich-Elicitation-Skill (MIT)"
     git_clone_safe "https://github.com/CyberZenithX/Rich-Elicitation-Skill.git" \
                    "$HOME/.claude/skills/rich-elicitation" \
-                   "rich-elicitation clone"
+                   "rich-elicitation clone" \
+                   "b3cc200139b79eaeec4372968ff5bf2b29b7ae1a"
   fi
   if [[ $DRY_RUN -eq 0 && -f "$HOME/.claude/skills/rich-elicitation/SKILL.md" ]]; then
     ok "rich-elicitation installed (top-level SKILL.md auto-discoverable)"
@@ -2167,7 +2217,8 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
     hdr "Cloning vercel-labs/agent-skills (NO LICENSE — read-only reference)"
     git_clone_safe "https://github.com/vercel-labs/agent-skills.git" \
                    "$HOME/.claude/skills/vercel-agent-skills" \
-                   "vercel-labs/agent-skills clone"
+                   "vercel-labs/agent-skills clone" \
+                   "18e8440f8e9eebe072fe1617bf19af957e942a97"
   fi
   if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/vercel-agent-skills" ]]; then
     ok "vercel-agent-skills cloned (read-only reference; no auto-load)"
@@ -2473,7 +2524,7 @@ if [[ -f "$USER_HOOK_INSTALLER" ]] && [[ "$DRY_RUN" -eq 0 ]]; then
   if [[ "$rc" -eq 0 ]]; then
     ok "User-level hooks installed (~/.claude/settings.json)"
   elif [[ "$rc" -eq 1 ]]; then
-    err "User-level hook verification FAILED — settings.json references scripts not on disk. Most likely your local ai-brain-starter clone is on a divergent fork that the pull step skipped. See log above for the missing paths. Recover: cd $SKILL_DIR && git pull --rebase origin main && python3 $USER_HOOK_INSTALLER"
+    err "User-level hook verification FAILED — settings.json references scripts not on disk. Most likely your local ai-brain-starter clone is on a divergent fork that the pull step skipped. See log above for the missing paths. Recover: cd $SKILL_DIR && git pull --rebase && python3 $USER_HOOK_INSTALLER"
   else
     err "User-level hook install FAILED — the hooks on the install screen, the meeting trigger among them, WILL NOT FIRE until resolved. See $BOOTSTRAP_LOG. Re-run manually: python3 $USER_HOOK_INSTALLER"
   fi
@@ -2672,7 +2723,7 @@ Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ) · Profile: corporate (hardened) · Ho
   meeting-todos, second-brain-mapping, …). Ship in-repo — no per-skill network fetch.
 
 ## Skill repos copied from GitHub (newest at install, then no auto-update)
-- adelaidasofia/humanizer, obra/superpowers (the superpowers skills folder; its marketplace stays excluded)
+- mycelium-hq/humanizer, obra/superpowers (the superpowers skills folder; its marketplace stays excluded)
 
 ## EXCLUDED by this profile (reason)
 - Third-party marketplaces : sentry, stripe, cloudflare, claude-seo, superpowers, marketingskills (dev/marketing, not knowledge-worker)

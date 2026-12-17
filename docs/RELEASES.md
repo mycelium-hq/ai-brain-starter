@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-15: v1.6.0: new installs get a tested release
+
+The first release since 1.3.0. The README's install commands now download this exact release, and new installs follow the `stable` branch, which moves only when a release is published. Already installed? Nothing changes for you. Notes: [`release-notes/v1.6.0.md`](release-notes/v1.6.0.md).
+
+---
+
 ## 2026-12-11: Repair synced caches without adding Git
 
 Plain-folder notes stay without Git when you repair cloud-synced caches. Only explicitly marked caches move, after a verified backup. Sessions, snapshots, logs, and other untagged records stay where they are.

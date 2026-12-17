@@ -121,7 +121,7 @@ Do NOT try to install Homebrew yourself, do NOT "work around" it by skipping Obs
 **The same Terminal relay applies when the HARNESS is what's blocking.** Claude Code's own command-safety layer sometimes declines to execute the bootstrap command, and that block can persist even after the user re-approves — retrying the same command in-chat is not the fix and you should not keep trying. Hand the user the same one-line Terminal path instead:
 
 > "Claude Code declined to run this step, so it is yours to run in Terminal — one line, takes a couple minutes. Open Terminal (`Cmd+Space`, type 'terminal', Return) and paste this:
-> `git clone https://github.com/mycelium-hq/ai-brain-starter.git ~/.claude/skills/ai-brain-starter 2>/dev/null; bash ~/.claude/skills/ai-brain-starter/bootstrap.sh`
+> `git clone --branch stable https://github.com/mycelium-hq/ai-brain-starter.git ~/.claude/skills/ai-brain-starter 2>/dev/null; bash ~/.claude/skills/ai-brain-starter/bootstrap.sh`
 > Tell me when it says it's done and we'll pick up right where we left off."
 
 Then resume at the setup interview the moment they confirm. One honest note if they ask about previewing first: `--dry-run` shows what WOULD be installed without changing anything.
@@ -183,9 +183,9 @@ The nano-banana skill folder is synced by bootstrap so `/nano-banana` is discove
 
 ---
 
-### Step 0.5. GitHub — no action needed
+### Step 0.5. GitHub — only when they want it
 
-Bootstrap installs `gh` silently but does NOT prompt for auth. Connecting GitHub is never required. If the user asks about it later, say: "If you ever want it, just run `gh auth login` once and it'll wire up automatically." Don't mention it proactively.
+Bootstrap installs `gh` silently but does NOT prompt for auth. Connecting GitHub is never required, so don't ask about it cold. When the student wants it (to publish or launch a prototype, to save code on GitHub, or they ask to connect GitHub), run the guided step in [`commands/connect-github.md`](../commands/connect-github.md) for them: it copies the one-time code and opens the GitHub sign-in in their browser, so they only click. Never send them to type `gh auth login` in a terminal. Students who installed earlier get the same step with `/connect-github`.
 
 ---
 

@@ -213,8 +213,8 @@ python3 "⚙️ Meta/scripts/journal-preflight.py"
 
 **Pull each source below whose toggle is on in `journal-config.md` (read it first: 0-pre), for the whole window since the last entry — make EVERY one that is on:**
 
-1. **Calendar** (only if `calendar: on`) — `cal_list_events(time_min, time_max)` for the window; fold meetings + attendees into `## Today`.
-2. **Email (fresh, relational)** (only if `email: on`) — `gmail_search` each account since the last entry; surface FAMILY / friends / commitments, not just the (often stale) triage digest<!-- vault-only --> the preflight already read<!-- /vault-only -->.
+1. **Calendar** (only if `calendar: on`) — list the window's events with the connected calendar tool (`list_events` on Google's Calendar MCP, or whatever list tool Claude's Google Calendar connector or Microsoft 365 offers; `cal_list_events` on older installs); fold meetings + attendees into `## Today`.
+2. **Email (fresh, relational)** (only if `email: on`) — search each connected email account since the last entry (`search_threads` on Google's Gmail MCP, or the search tool of Claude's Gmail or Microsoft 365 connector); surface FAMILY / friends / commitments, not just the (often stale) triage digest<!-- vault-only --> the preflight already read<!-- /vault-only -->.
 3. **Slack (fresh)** (only if `slack: on`) — `slack` search/read recent DMs + #daily-updates since the last entry.
 4. **Health** (only if `body_health: on`) — latest `🏠 Home/Health Pattern Report *.md` + yesterday's `## Body track`, or what the member's health tools give<!-- vault-only -->; or run `regenerate-health-pattern-report.py` if the phone synced<!-- /vault-only -->.
 

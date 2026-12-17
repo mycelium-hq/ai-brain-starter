@@ -8,7 +8,7 @@ If you say yes, this stays on your computer:
   Skills in ~/.claude/skills, slash commands in ~/.claude/commands.
   Plugin marketplaces: kepano/obsidian-skills
   Plugins switched on: obsidian, context7
-  Skills copied from GitHub: adelaidasofia/humanizer
+  Skills copied from GitHub: mycelium-hq/humanizer
   Tools, if missing: pipx, gh, Claude Code, graphify, fastmcp
   Left for your IT team, if missing: git, Python, Node, Obsidian
   Updates and telemetry: off, set in ~/.claude/settings.json.

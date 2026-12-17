@@ -183,4 +183,23 @@ CLONE_LINE="$( { grep -n 'clone ai-brain-starter to \$SKILL_DIR' "$BOOTSTRAP" ||
 [ "$ADOPT_LINE" -lt "$CLONE_LINE" ] \
   || fail "6: a non-empty dir reaches 'git clone' (line $CLONE_LINE) before adopt (line $ADOPT_LINE) — the clone fails on a non-empty target and lands in the red FAILED list"
 
-echo "PASS: test_bootstrap_archive_entry (6 checks, 2 negative controls)"
+# ── 7. a repository with a `stable` branch: the archive install follows it ──
+# (tickets#6581) New installs follow the release branch, not main. Check 3 is
+# the negative control: with no `stable` on origin, adopt falls back to main.
+git -C "$SEED" push -q origin main:stable                  # the release
+printf 'unreleased change\n' >> "$SEED/README.md"
+git -C "$SEED" commit -qam "unreleased"
+git -C "$SEED" push -q origin main                         # main moves past it
+REL="$TMP/release"
+mkdir -p "$REL"
+git -C "$ORIGIN" archive stable | tar x -C "$REL"
+OUT="$(run_adopt "$REL" "$ORIGIN")"
+echo "$OUT" | grep -q 'RC=0' || fail "7: adopt with a stable branch failed ($OUT)"
+[ "$(git -C "$REL" rev-parse HEAD)" = "$(git -C "$ORIGIN" rev-parse stable)" ] \
+  || fail "7: adopted clone is not at origin/stable (it took unreleased main)"
+[ "$(git -C "$REL" rev-parse --abbrev-ref '@{u}')" = "origin/stable" ] \
+  || fail "7: adopted clone does not track origin/stable, so updates would pull main"
+compgen -G "$REL.bak-*" >/dev/null \
+  && fail "7: the release's own archive must NOT produce a backup copy"
+
+echo "PASS: test_bootstrap_archive_entry (7 checks, 2 negative controls)"

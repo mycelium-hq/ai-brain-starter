@@ -10,7 +10,7 @@
 #
 # Usage (clone the repo first, then run the local script; do not curl-pipe).
 # Run from PowerShell, NOT cmd.exe:
-#     git clone https://github.com/mycelium-hq/ai-brain-starter "$env:USERPROFILE\.claude\skills\ai-brain-starter"
+#     git clone --branch stable https://github.com/mycelium-hq/ai-brain-starter "$env:USERPROFILE\.claude\skills\ai-brain-starter"
 #     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\bootstrap.ps1"
 #
 # Dry run (preview changes without making them):
@@ -34,6 +34,10 @@ param([switch]$DryRun, [string]$Profile = "")
 
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/mycelium-hq/ai-brain-starter.git"
+# Release channel (tickets#6581): new installs track `stable`, the branch a
+# release moves forward. Clones already on `main` stay on `main`.
+# ABS_CHANNEL=main opts in to unreleased changes.
+$AbsChannel = if ($env:ABS_CHANNEL -eq 'main') { 'main' } else { 'stable' }
 $SkillDir = "$env:USERPROFILE\.claude\skills\ai-brain-starter"
 $Failed    = @()
 $Installed = @()
@@ -1133,19 +1137,20 @@ if (Have gh) {
             Write-Host "  Do you have a GitHub account?"
             Write-Host "     YES      -> press Enter, a browser window opens, log in, done."
             Write-Host "     NO       -> press Ctrl+C right now to skip. Everything else still works."
-            Write-Host "     NOT SURE -> press Ctrl+C to skip. You can come back later with: gh auth login"
+            Write-Host "     NOT SURE -> press Ctrl+C to skip. Later, ask Claude: /connect-github"
             Write-Host ""
-            Write-Host "  (If you press Enter, you'll see options like 'GitHub.com -> HTTPS ->"
-            Write-Host "   Login with web browser.' Just pick those defaults, they're fine.)"
+            Write-Host "  (If you press Enter, a GitHub page opens with a code already copied:"
+            Write-Host "   paste it, click Continue, then the green Authorize button.)"
             Write-Host ""
             [void](Read-Host "  Press Enter to log in, or Ctrl+C to skip")
             $eapSaved = $ErrorActionPreference
             $ErrorActionPreference = "SilentlyContinue"
-            gh auth login
+            # --web with host and protocol set: no menus to answer (tickets#8444).
+            gh auth login --web --hostname github.com --git-protocol https
             $ErrorActionPreference = $eapSaved
-            if ($LASTEXITCODE -ne 0) { Warn "gh auth skipped or failed, run 'gh auth login' later if you want issue filing" }
+            if ($LASTEXITCODE -ne 0) { Warn "gh auth skipped or failed, ask Claude for /connect-github later if you want issue filing" }
         } else {
-            Warn "Non-interactive shell: skipping optional GitHub login (run 'gh auth login' later to enable issue filing)"
+            Warn "Non-interactive shell: skipping optional GitHub login (ask Claude for /connect-github later to enable issue filing)"
         }
 
         # Re-check after a possible login attempt (still crash-guarded).
@@ -1157,7 +1162,7 @@ if (Have gh) {
     }
 
     if ($ghAuthed) { Ok "gh authenticated" }
-    else { Warn "gh not authenticated (issue filing disabled until you run: gh auth login)" }
+    else { Warn "gh not authenticated (issue filing disabled until you ask Claude for /connect-github)" }
 }
 
 # ─── Obsidian, REQUIRED, the entire setup writes notes into an Obsidian vault.
@@ -1321,18 +1326,22 @@ function Adopt-ArchiveInstall {
         hgit init -q 2>$null;                       if ($LASTEXITCODE -ne 0) { return $false }
         hgit remote remove origin 2>$null | Out-Null
         hgit remote add origin $RepoUrl 2>$null;    if ($LASTEXITCODE -ne 0) { return $false }
-        hgit fetch --quiet origin main 2>$null;     if ($LASTEXITCODE -ne 0) { return $false }
+        $channel = $AbsChannel
+        # Fall back to main only when origin has no such branch (exit 2), never on a network error.
+        hgit ls-remote --exit-code --heads origin $channel 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 2) { $channel = 'main' } elseif ($LASTEXITCODE -ne 0) { return $false }
+        hgit fetch --quiet origin $channel 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
         hgit add -A 2>$null | Out-Null
-        hgit diff --cached --quiet origin/main 2>$null
+        hgit diff --cached --quiet "origin/$channel" 2>$null
         if ($LASTEXITCODE -ne 0) {
             $shelved = "$Dir.bak-$(Get-Date -Format 'yyyy-MM-dd-HHmm')"
             Copy-Item -LiteralPath $Dir -Destination $shelved -Recurse -Force
             if (-not (Test-Path -LiteralPath $shelved)) { return $false }
             Set-Content -LiteralPath "$Dir\.adopt-backup-path" -Value $shelved
         }
-        hgit reset --hard --quiet origin/main 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
-        hgit branch -q -M main 2>$null | Out-Null
-        hgit branch -q --set-upstream-to=origin/main main 2>$null | Out-Null
+        hgit reset --hard --quiet "origin/$channel" 2>$null; if ($LASTEXITCODE -ne 0) { return $false }
+        hgit branch -q -M $channel 2>$null | Out-Null
+        hgit branch -q "--set-upstream-to=origin/$channel" $channel 2>$null | Out-Null
         return $true
     } finally {
         Pop-Location
@@ -1364,8 +1373,8 @@ if (Test-Path "$SkillDir\.git") {
 
     if ($ahead -gt 0 -and $behind -gt 0) {
         Warn "DIVERGENT FORK DETECTED at $SkillDir"
-        Warn "  Your local clone has $ahead commit(s) NOT on origin/main"
-        Warn "  AND origin/main has $behind commit(s) NOT on your clone"
+        Warn "  Your local clone has $ahead commit(s) NOT on its upstream branch"
+        Warn "  AND the upstream branch has $behind commit(s) NOT on your clone"
         Warn "  Refusing to pull. Your fork is preserved unchanged."
         Warn "  To merge manually: cd $SkillDir; git pull --rebase"
         $script:Skipped += "ai-brain-starter clone (divergent fork - manual merge required)"
@@ -1437,7 +1446,18 @@ if (Test-Path "$SkillDir\.git") {
     }
 } else {
     if ($DryRun) { Dry "would: git clone $RepoUrl -> $SkillDir" }
-    elseif (-not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+    else {
+        # Fall back to the default branch only when the repository has no such
+        # branch (ls-remote --exit-code returns 2), never on a network error.
+        [void](Run-Native { hgit ls-remote --exit-code --heads $RepoUrl $AbsChannel | Out-Null })
+        $channelRc = $LASTEXITCODE
+        if ($channelRc -eq 0) {
+            if (-not (Run-Native { hgit clone --quiet --no-recurse-submodules --branch $AbsChannel $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+        } elseif ($channelRc -eq 2) {
+            Warn "The repository has no '$AbsChannel' branch yet; installing its default branch."
+            if (-not (Run-Native { hgit clone --quiet --no-recurse-submodules $RepoUrl $SkillDir })) { Err "ai-brain-starter clone failed (git exit $LASTEXITCODE)" }
+        } else { Err "ai-brain-starter clone failed (could not reach the repository)" }
+    }
     $script:Installed += "ai-brain-starter clone"
 }
 if ((Test-Path "$SkillDir\SKILL.md") -or $DryRun) { Ok "ai-brain-starter at $SkillDir" } else { Err "ai-brain-starter clone failed" }
@@ -1650,7 +1670,7 @@ if (-not (Test-Path $humDir) -and $DryRun) {
     Dry "would: git clone humanizer -> $humDir"
 } elseif (-not (Test-Path $humDir)) {
     Hdr "Installing humanizer"
-    [void](Run-Native { hgit clone --quiet --no-recurse-submodules https://github.com/adelaidasofia/humanizer.git $humDir })
+    [void](Run-Native { hgit clone --quiet --no-recurse-submodules https://github.com/mycelium-hq/humanizer.git $humDir })
 }
 if (Test-Path $humDir) { Ok "humanizer skill installed" } else { Err "humanizer clone failed" }
 
@@ -2008,7 +2028,7 @@ Generated: $stamp | Profile: corporate (hardened) | Host: Windows $([System.Envi
   meeting-todos, second-brain-mapping, ...). Ship in-repo - no per-skill network fetch.
 
 ## Skill repos copied from GitHub (newest at install, then no auto-update)
-- adelaidasofia/humanizer
+- mycelium-hq/humanizer
 
 ## EXCLUDED by this profile (reason)
 - Third-party marketplaces : sentry, stripe, cloudflare, claude-seo, superpowers, marketingskills (dev/marketing)

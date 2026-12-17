@@ -304,9 +304,11 @@ INTEGRATION_TESTS=(
   test_memory_routing_guard
   test_bootstrap_omits_vault_hooks
   test_bootstrap_archive_entry
+  test_release_channel
   # tickets#92: bootstrap's git runs with no system/global gitconfig, a scrubbed
   # env and https only, so a hostile gitconfig on a client machine runs nothing.
   test_bootstrap_hermetic_git
+  test_bootstrap_pinned_clones
   test_bootstrap_ps1_hermetic_git
   test_bootstrap_brew_terminal_step
   test_bootstrap_intel_no_homebrew
@@ -705,6 +707,9 @@ INTEGRATION_TESTS=(
   # untracked entries carrying this machine's digest are served, and the
   # cache is bounded.
   test_sdd_cache_out_of_tree
+  # tickets#8444: /connect-github, the guided GitHub sign-in, run against a fake
+  # gh so no real login, clipboard or browser is touched.
+  test_connect_github
 )
 # ---- Gate-coverage invariant -------------------------------------------------
 # The list above is an explicit allow-list, and allow-lists rot: a new

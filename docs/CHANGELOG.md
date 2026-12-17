@@ -9,6 +9,61 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-16: Google connects through Claude's connectors or Google's own MCP
+
+**Who this affects:** anyone who connects Gmail, Google Calendar or Google Drive in Phase 11, and anyone who already has `google-workspace-mcp` from an older install.
+
+From 1 February 2027, Google's terms say an AI agent that reads Gmail, Calendar or Drive must go through a Google MCP. The kit's old connector, `google-workspace-mcp`, called Google directly, so Phase 11 stops installing it.
+
+Now:
+- Phase 11 starts with Claude's own Gmail, Google Calendar and Google Drive connectors (claude.ai → Settings → Connectors). No Google Cloud setup, nothing installed on your computer.
+- For Docs, Sheets or a company that asks for it, Phase 11 walks you through Google's own Workspace MCP servers, added as custom connectors in claude.ai.
+- Claude Code must be signed in to the same Claude account; Google's own servers need a paid Claude plan.
+- The journal, /rise, /coach and the meeting workflow now look for these Google tools instead of the old server's.
+- **Already have `google-workspace-mcp`?** Connect Google the new way, check it reads your newest email and next event, then run `claude mcp list` and `claude mcp remove google-workspace`. Phase 11 has the steps.
+- The calendar rule template says how Google's own Calendar MCP wants times: local time with no offset, plus the timezone name when you give one. The timezone hook still checks only the old tools.
+
+---
+
+## 2026-12-16: Connect GitHub with a few clicks, no Terminal
+
+Connecting GitHub used to mean opening Terminal, typing `gh auth login`, answering its questions and copying a code by hand, because Claude's own terminal can't take your typing. Now type `/connect-github` (or just ask Claude to connect GitHub). Claude installs the GitHub tool if you don't have it, copies a one-time code for you and opens the GitHub page in your browser: you paste the code, click Continue, then Authorize. Claude then tells you which GitHub account is connected, and if it's the wrong one, it says how to switch. Works on Mac and Windows, in English and Spanish. Connecting GitHub is still optional.
+
+---
+
+## 2026-12-15: New installs get a release, not whatever main holds that minute
+
+**Who this affects:** anyone installing the kit for the first time. Existing installs are unchanged.
+
+The install commands downloaded the newest `main`, and the installer then set every copy to follow `main`, so a new person got whatever had merged that minute. The last release was 1.3.0 in May.
+
+Now:
+- The README's install and pre-check commands download the tag v1.6.0, and the consent screens are read at that tag.
+- The installer sets a new copy to follow the `stable` branch, which `scripts/cut-release.sh` moves to each new release together with its tag. If the repository is unreachable the install stops instead of quietly falling back to `main`. The automatic updater and the update check follow whichever branch a copy already tracks, so copies on `main` keep updating from `main`.
+- `ABS_CHANNEL=main` installs from `main` on purpose.
+- `scripts/set-release-version.py X.Y.Z` sets the version in both manifests and every README install link, a release's notes come from `docs/release-notes/vX.Y.Z.md`, and `scripts/cut-release.sh X.Y.Z` tags it.
+
+---
+
+## 2026-12-15: A branch warning you can check safely
+
+When Git combines several commits into one, the startup check now recognizes
+recent exact matches. Other branches stay visible for review. The suggested
+command works from the vault and only shows what it found. Moving the base
+branch requires choosing one branch explicitly with `--apply`.
+
+---
+
+## 2026-12-15: A notice that has not changed stops coming back when you resume
+
+Claude Code leaves out a start-up notice it already gave the conversation, but only when
+the text is exactly the same. The short "nothing changed" line ended with a running count
+("unchanged for 1d / 578 fire(s)"), so it was new text every time and came back at every
+resume. It now says since when nothing changed ("unchanged since 2026-12-14"), which stays
+the same until the finding itself changes.
+
+---
+
 ## 2026-12-15: The meeting steps start only when you say a meeting ended
 
 The meeting hook also fired on ordinary work talk («save notes for later», «the session

@@ -1,13 +1,17 @@
 ---
 type: rule
-tags: [calendar, timezone, google-workspace, mcp, hook]
+tags: [calendar, timezone, google-calendar, mcp, hook]
 ---
 
 # Calendar Rule
 
-One hard rule, enforced by a PreToolUse hook.
+## Google's own Calendar MCP
 
-## The rule
+Phase 11 connects Google's own Calendar MCP (`create_event` / `update_event`). It asks for `startTime` and `endTime` as local time with **no** offset, and the IANA name in `timeZone` (for example `America/New_York`) whenever the user names a timezone. Google then works out the timezone itself. Follow the tool's own field descriptions there, and with Claude's Google Calendar connector too. The travel checklist below applies: say the timezone in chat before creating the event.
+
+## Older installs: the `cal_*` tools (hook-enforced)
+
+This part is only for `google-workspace-mcp`, the kit's old Google server. The hook checks only these two tools.
 
 Every `start` and `end` field passed to `cal_create_event` or `cal_update_event` MUST end with an explicit timezone marker:
 
@@ -39,7 +43,7 @@ Configure your default in CLAUDE.md (e.g. "Default timezone: -05:00 year-round")
 
 ## Verification step (always)
 
-After every `cal_create_event` or `cal_update_event`, immediately call `cal_list_events` with a narrow window around the event and confirm the returned `start` matches what was requested. Bugs in the MCP return path have masked failures before, list-after-write is the only reliable check.
+After every event create or update (`create_event` / `update_event`, or `cal_create_event` / `cal_update_event` on older installs), immediately list events (`list_events`, or `cal_list_events`) with a narrow window around the event and confirm the returned `start` matches what was requested. Bugs in the MCP return path have masked failures before, list-after-write is the only reliable check.
 
 ## Bypass
 
