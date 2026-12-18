@@ -61,7 +61,7 @@ Why: most people open `/journal`, type what happened, and leave. If the entry on
 
 2. **Enrich (opt-in, in place).** If the user keeps going, run Steps 2–9 at the natural pauses of the conversation (see "Conversation, not checklist") — follow-ups, gratitude, accountability, finalize the floor, run the full panel (it replaces the first take) — and **update the same file** (Step 7 is now an in-place update, not a fresh create). Never create a second file.
 
-**Graceful exit — applies at every step after the first save.** If the user signals done ("that's it," "save it," "I'm good"), goes quiet, or declines to continue at any point: **finalize the existing file in place and stop.** Flush any messages they typed since the last save into the verbatim appendix, do a quick floor re-check on the fuller picture, run the light idea/to-do scans (Steps 8/8.5) and Step 9 (<!-- vault-only -->index rebuild, <!-- /vault-only -->panel dissent log) on whatever exists, and confirm what you saved. Never hold the entry hostage to any later step. This session's first take is already in the file; if it somehow is not, write it into the file and put its full text in your final message (Step 6), unless the user declined the panel this session or the crisis protocol is active. Re-prompt at most once. The entry already exists — your job from here is only to keep it current and let them go.
+**Graceful exit — applies at every step after the first save.** If the user signals done ("that's it," "save it," "I'm good"), goes quiet, or declines to continue at any point: **finalize the existing file in place and stop.** Flush any messages they typed since the last save into the verbatim appendix, do a quick floor re-check on the fuller picture, run the light idea/to-do scans (Steps 8/8.5) and Step 9 (<!-- vault-only -->index rebuild, <!-- /vault-only -->panel dissent log) on whatever exists, and confirm what you saved with Step 9's receipt. Never hold the entry hostage to any later step. This session's first take is already in the file; if it somehow is not, write it into the file and put its full text in your final message (Step 6), unless the user declined the panel this session or the crisis protocol is active. Re-prompt at most once. The entry already exists — your job from here is only to keep it current and let them go.
 
 **Panel-Always Rule.** Every entry carries a `## Panel dialogue` section, and every session that saves to the entry adds its own block there.
 - **Blocks are append-only.** A session writes and edits only its own block, never an earlier session's. On a resumed day each new block opens with an italic session label in the entry's language (`*Later session, HH:MM:*`), and the label stays when the full panel replaces the first take.
@@ -896,7 +896,16 @@ wrong.
 <!-- /vault-only -->
 
 
-Tell them the file name and floor. If relevant, connect it to a pattern from their data:
+**End the entry's final message with the receipt**, after the panel and anything else you tell them, as its last lines: one line each, separated by plain line breaks, with no blank lines, bullets, trailing backslash or double space (Studio shows those double-spaced). First line: "Saved. Tonight: [Floor]." Then only the lines that really happened this session, in this order, and never a line with nothing behind it:
+
+**Habits:** Exercise, Reading
+**People:** Dani updated, Marta added
+**Filed:** "Send Marta the new launch date" in Get to-dos
+**Tomorrow:** call Mom before 10.
+
+Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do filed (Step 8.5) with where it went, Tomorrow the door (Step 6.5). On a Low floor night the receipt is only "Saved." In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** (actualizada / agregada), **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
+
+Before the receipt, if relevant, connect the entry to a pattern from their data:
 - "This is your 3rd Courage entry this month — you're on a streak."
 - "Last time that person triggered you, you stayed on Anger for 3 entries. This time you moved to Acceptance same day. That's growth."
 - "You mentioned money stress + a new idea in the same breath. That's the pre-pivot cocktail. Just flagging it."
