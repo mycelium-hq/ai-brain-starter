@@ -61,7 +61,7 @@ Why: most people open `/journal`, type what happened, and leave. If the entry on
 
 2. **Enrich (opt-in, in place).** If the user keeps going, run Steps 2–9 at the natural pauses of the conversation (see "Conversation, not checklist") — follow-ups, gratitude, accountability, finalize the floor, run the full panel (it replaces the first take) — and **update the same file** (Step 7 is now an in-place update, not a fresh create). Never create a second file.
 
-**Graceful exit — applies at every step after the first save.** If the user signals done ("that's it," "save it," "I'm good"), goes quiet, or declines to continue at any point: **finalize the existing file in place and stop.** Flush any messages they typed since the last save into the verbatim appendix, do a quick floor re-check on the fuller picture, run the light idea/to-do scans (Steps 8/8.5) and Step 9 (<!-- vault-only -->index rebuild, <!-- /vault-only -->panel dissent log) on whatever exists, and confirm what you saved. Never hold the entry hostage to any later step. This session's first take is already in the file; if it somehow is not, write it into the file and put its full text in your final message (Step 6), unless the user declined the panel this session or the crisis protocol is active. Re-prompt at most once. The entry already exists — your job from here is only to keep it current and let them go.
+**Graceful exit — applies at every step after the first save.** If the user signals done ("that's it," "save it," "I'm good"), goes quiet, or declines to continue at any point: **finalize the existing file in place and stop.** Flush any messages they typed since the last save into the verbatim appendix, do a quick floor re-check on the fuller picture, run the light idea/to-do scans (Steps 8/8.5) and Step 9 (<!-- vault-only -->index rebuild, <!-- /vault-only -->panel dissent log) on whatever exists, and confirm what you saved with Step 9's receipt. Never hold the entry hostage to any later step. This session's first take is already in the file; if it somehow is not, write it into the file and put its full text in your final message (Step 6), unless the user declined the panel this session or the crisis protocol is active. Re-prompt at most once. The entry already exists — your job from here is only to keep it current and let them go.
 
 **Panel-Always Rule.** Every entry carries a `## Panel dialogue` section, and every session that saves to the entry adds its own block there.
 - **Blocks are append-only.** A session writes and edits only its own block, never an earlier session's. On a resumed day each new block opens with an italic session label in the entry's language (`*Later session, HH:MM:*`), and the label stays when the full panel replaces the first take.
@@ -95,6 +95,36 @@ The journal is a thinking conversation. Steps 2–6.5 are beats for natural paus
 - **Thinking it through:** a new angle, idea or plan, a question, pushback on a voice, building on one. Keep the panel going.
 - **Going down a black hole:** the same point again with nothing new, distress rising reply over reply, global statements about themselves or their life ("I always ruin things"), replaying one scene late at night. Save their latest words to the entry as usual (verbatim appendix, no new panel lines), pause the panel and every other beat (gratitude, accountability, the floor, the door), and bring them to the body: say what you see in one warm sentence, then offer one thing that fits the hour (a few slow breaths together right now, a walk, water, or sleep). No lecture, no list of options. When they come back with something new, the panel is back on; if they say they're done, take the graceful exit.
 - If you can't tell thinking from a spiral, run the round and read the next reply. If their words reach the crisis protocol's language, or you can't tell a spiral from it, that protocol runs instead of everything here.
+
+## What they want to be held to, and what they did (standing rule)
+
+**Their accountability note.** `About me/Accountability.md` holds what the user wants the journal to ask about or hold them to, in their own words. Read it once per session, after the capture-first save (never before it). Step 3 asks about what it lists.
+
+- **No note yet: ask.** At the first natural pause of a session (after the capture and its first take, never before), ask in their language: "Is there anything you want me to ask about or hold you accountable to?" Save their answer as the note, as a list in their words, and say in one line that it's saved and that they can change it anytime by telling you. If they say "nothing" or "no", save the note with no items and the line `Asked YYYY-MM-DD. Nothing yet.`, say the same one line, and don't ask again. If the question went unanswered (they left, or talked about something else), save the note with no items and the line `Asked YYYY-MM-DD. No answer yet.`, and ask once more on the next night you can; if that one goes unanswered too, change the line to `Asked YYYY-MM-DD. Nothing yet.` and don't ask again. A note that says `No answer yet.` counts as no note in Step 3. Don't ask on a Low-floor night, in a spiral or under the crisis protocol: wait for a night that isn't one.
+- **They change it by telling you.** "Hold me to reading", "stop asking about the gym": update the note right then, keep their other lines, and confirm in one line.
+- Keep the heading and the first line in English in every language, so the journal finds the note whatever language the entry is in. The items are in their words:
+
+  ```markdown
+  # Accountability
+
+  What I want my journal to ask about or hold me to.
+
+  - Gym 4 times a week
+  - Meditate
+  ```
+
+**Floor first.** Read tonight's floor (your provisional read until Step 4) before any accountability beat. On a Low floor (1–18), don't push: no accountability questions, no counts or streaks, no "when are you going tomorrow?"; be with them. What stays on a Low floor: logging what they say they did (one line, no counts), data a source already shows (RescueTime, the Deep Work Chain, the entry's fields), the checks under Step 3's "Active behavior changes", and the Step 1 door check and Step 3.5 morning check as plain data, asked once without a push. On a Middle or High floor, ask as Step 3 says.
+
+**Log the habits they say they did.** Whenever the user says they did one of their habits on a specific day ("I went to the gym and meditated", "I ran yesterday"), at any point in the session, log it for that day (the entry's day unless they name another one, counted from the entry's day) and say so in one line: "Logged Exercise for today." A count, a routine or a plan names no day ("three times this week", "I usually meditate", "I'll go tomorrow"): log nothing; note the count in the entry, or ask which days (not on a Low floor). Where it goes:
+1. A habits tool among their connected tools (one that logs a habit's day): use it.
+2. Otherwise a habits folder in the notes folder (`⚙️ Habits/` or `⚙️ Hábitos/`, one note per habit, as Mycelium Studio keeps them). A habit is a note there with `type: habit` and a `habit_id`; its name is its `# ` title (else the file name). Add the day the way its other days are written, `- YYYY-MM-DD`, keeping the days newest first (above the first older day; at the end if none is older), and leave any other text in the note as it is. A habit with a `unit:` counts an amount: add `- YYYY-MM-DD: <amount> <unit>` only when they said the amount (otherwise ask for it once), with the unit exactly as its `unit:` says, or the number alone, and nothing else on the line: Studio ignores a line with any other words. A `- YYYY-MM-DD: 0` line for that day means "marked not done": replace it. A habit with `marks_itself: journal` marks itself; leave it alone.
+3. Otherwise there is no habit tracker: set the entry's own fields (`gym`, `meditation`) and say nothing about logging.
+
+Match their words to a habit by meaning ("the gym" is Exercise) only when exactly one habit fits; if two could, ask which. If none fits, log nothing and say so in the same line ("Meditation isn't one of your habits, so I didn't log it."). A day already logged: log nothing, say nothing. Never log what they didn't say they did. Still set the entry's `gym` and `meditation` fields. In a spiral, keep logging and checking off but say nothing about either until they come back.
+
+**Check off what they finished.** When they say they finished something on one of their to-do lists ("I finally sent Ana the proposal"), their saying so is the request: mark that to-do done right away, the same as ticking it by hand, with the to-do tool of the list it's on (their personal to-dos or a company's), or in the personal to-do file (`- [ ]` to `- [x]`). Do it only when their words clearly name one open to-do; "I was supposed to send it" or "I'll send it tomorrow" checks nothing off. Say it in one line with the way back: "Checked off «Send Ana the proposal». Say undo to reopen it." (in the file, undo turns `[x]` back into `[ ]`). If their words match no open to-do, or more than one, or the list could only be read in part, check nothing off and ask which.
+
+While the crisis protocol is active, none of this runs: no question, no logging, no checking off.
 
 ## Standing Rules — Panel Behavior (applies throughout the interview)
 
@@ -375,13 +405,15 @@ Based on their answer, ask follow-up questions, and keep asking while they keep 
 
 ### Step 3: Behavior Accountability Check
 
-After the emotional check-in, run through these accountability items. Be direct but not nagging — like a coach, not a parent.
+After the emotional check-in, ask about what their accountability note lists (standing rule above). Floor first: on a Low floor, ask none of the questions below and push nothing; the data a source shows and the "Active behavior changes" checks still run. Be direct but not nagging — like a coach, not a parent.
+
+The routine items below (gym, sleep, scroll and focus, meditation) are how to ask about the common ones: ask only about those their note lists, in its words, plus anything else the note lists. With no note yet (they haven't been asked), ask them all, as written. Whatever a data source already shows (RescueTime, deep work) stays inferred, never asked. "Active behavior changes" are not routine items: they fire on what the user says, note or no note.
 
 **Gym (4x/week minimum):**
 - "Did you hit the gym today?" or "How many gym days this week so far?"
 - If less than 4x pace: "You're at [X] for the week. The data is clear — gym is infrastructure, not optional. When are you going tomorrow?"
 - If on track: "Nice. That's [X] this week. The streak is building."
-- Track the count in the entry. Note it. Exercise appears in nearly every productive streak and is absent from every crash.
+- Track the count in the entry, and log the day if they say they went today (standing rule). Exercise appears in nearly every productive streak and is absent from every crash.
 
 **Sleep:**
 - "What time did you go to bed last night?"
@@ -400,7 +432,7 @@ After the emotional check-in, run through these accountability items. Be direct 
 
 **Meditation:**
 - "Did you meditate today?"
-- If yes: "Nice. How long, and what kind?" (guided, silent, breathwork, etc.) Note it in the entry.
+- If yes: "Nice. How long, and what kind?" (guided, silent, breathwork, etc.) Note it in the entry and log the day (standing rule).
 - If no, don't push hard — just note it. Meditation is an invitation, not infrastructure. But if they've been missing it for a week+, gently flag: "That's [X] days without sitting. Even 5 minutes counts."
 - Track in the entry line alongside gym/sleep.
 
@@ -815,6 +847,8 @@ After saving the journal entry, scan the full conversation for any **action item
 
 **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->. Do this first, even when it is the only item.
 
+Something they said they finished was checked off when they said it (standing rule): never file it here as a to-do.
+
 If you find any other items:
 1. Read the personal to-do file (check CLAUDE.md for the path) to check for duplicates
 2. Add a new section at the top (after frontmatter):
@@ -862,12 +896,21 @@ wrong.
 <!-- /vault-only -->
 
 
-Tell them the file name and floor. If relevant, connect it to a pattern from their data:
+**End the entry's final message with the receipt**, after the panel and anything else you tell them, as its last lines: one line each, separated by plain line breaks, with no blank lines, bullets, trailing backslash or double space (Studio shows those double-spaced). First line: "Saved. Tonight: [Floor]." Then only the lines that really happened this session, in this order, and never a line with nothing behind it:
+
+**Habits:** Exercise, Reading
+**People:** Dani updated, Marta added
+**Filed:** "Send Marta the new launch date" in Get to-dos
+**Tomorrow:** call Mom before 10.
+
+Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do filed (Step 8.5) with where it went, Tomorrow the door (Step 6.5). On a Low floor night, or under the crisis protocol, the receipt is only "Saved." In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** nota de Dani actualizada, nota de Marta agregada, **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
+
+Before the receipt, if relevant, connect the entry to a pattern from their data:
 - "This is your 3rd Courage entry this month — you're on a streak."
 - "Last time that person triggered you, you stayed on Anger for 3 entries. This time you moved to Acceptance same day. That's growth."
 - "You mentioned money stress + a new idea in the same breath. That's the pre-pivot cocktail. Just flagging it."
 - If an idea was quarantined: "Parked [idea] in Idea Quarantine. Main priority first. But it's saved."
-- Gym count: "You're at [X]/4 this week. [Encouragement or push as appropriate.]"
+- Gym count, only when their note lists the gym (or they have no note yet) and the floor is not Low: "You're at [X]/4 this week. [Encouragement or push as appropriate.]"
 
 **Auto-log panel dissents and omissions:**
 Log only this session's panel, one log entry per session: Step 1.5b appends the first take's lines, the full panel updates that same entry in place right after it is written (Step 6), and each round adds its dissent to it as `**Round N dissent:**`. Whenever this session's panel changes after it was logged (a swap, an added or cut voice, a decline), update this session's log entry to match; if nothing was logged yet, append one only when there is a dissent or omission to log. If CLAUDE.md names no log path, use `Home/Panel Feedback Log.md` under the vault root (`🏠 Home/` in an emoji-folder vault), creating the folder and the file, with a one-line header saying it collects synthetic panel reactions, if they are missing. If this session's panel surfaced a dissent or an omission flag that is not logged yet, automatically append it to the Panel Feedback Log (check CLAUDE.md for the path, e.g. `🏠 Home/Panel Feedback Log.md`) under the synthetic panel reactions section. Use this format:
