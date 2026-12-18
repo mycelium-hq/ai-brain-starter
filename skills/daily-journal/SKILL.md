@@ -96,6 +96,36 @@ The journal is a thinking conversation. Steps 2–6.5 are beats for natural paus
 - **Going down a black hole:** the same point again with nothing new, distress rising reply over reply, global statements about themselves or their life ("I always ruin things"), replaying one scene late at night. Save their latest words to the entry as usual (verbatim appendix, no new panel lines), pause the panel and every other beat (gratitude, accountability, the floor, the door), and bring them to the body: say what you see in one warm sentence, then offer one thing that fits the hour (a few slow breaths together right now, a walk, water, or sleep). No lecture, no list of options. When they come back with something new, the panel is back on; if they say they're done, take the graceful exit.
 - If you can't tell thinking from a spiral, run the round and read the next reply. If their words reach the crisis protocol's language, or you can't tell a spiral from it, that protocol runs instead of everything here.
 
+## What they want to be held to, and what they did (standing rule)
+
+**Their accountability note.** `About me/Accountability.md` holds what the user wants the journal to ask about or hold them to, in their own words. Read it at the start of every session, with their About Me note. Step 3 asks about what it lists.
+
+- **No note yet: ask once.** At the first natural pause of a session (after the capture and its first take, never before), ask in their language: "Is there anything you want me to ask about or hold you accountable to?" Save their answer as the note, as a list in their words, and say in one line that it's saved and that they can change it anytime by telling you. If they say "nothing" or let the question pass, save the note anyway with no items and the line `Asked YYYY-MM-DD. Nothing yet.`, so they are never asked again. Don't ask on a Low-floor night, in a spiral or under the crisis protocol: ask on the next night that isn't one.
+- **They change it by telling you.** "Hold me to reading", "stop asking about the gym": update the note right then, keep their other lines, and confirm in one line.
+- Keep the heading and the first line in English in every language, so the app can read them. The items are in their words:
+
+  ```markdown
+  # Accountability
+
+  What I want my journal to ask about or hold me to.
+
+  - Gym 4 times a week
+  - Meditate
+  ```
+
+**Floor first.** Read tonight's floor (your provisional read until Step 4) before any accountability beat. On a Low floor (1–18), don't push: no accountability questions, no counts, no "when are you going tomorrow?"; be with them. Habits they say they did are still logged, quietly. On a Middle or High floor, ask as Step 3 says.
+
+**Log the habits they say they did.** Whenever the user says they did one of their habits ("I went to the gym and meditated"), at any point in the session, log it for that day (the day they name, else the entry's day) and say so in one line: "Logged Exercise for today." Where it goes:
+1. A habits tool among their connected tools (one that logs a habit's day): use it.
+2. Otherwise a habits folder in the notes folder (`⚙️ Habits/` or `⚙️ Hábitos/`, one note per habit, as Mycelium Studio keeps them): add the day to that habit's note the way its other days are written, `- YYYY-MM-DD`, newest first, under the title. A habit with a `unit:` counts an amount: add `- YYYY-MM-DD: <amount> <unit>` only when they said the amount, otherwise ask for it once. A `- YYYY-MM-DD: 0` line for that day means "marked not done": replace it. A habit with `marks_itself: journal` marks itself; leave it alone.
+3. Otherwise only the entry's own fields (`gym`, `meditation`), as below.
+
+Match their words to a habit by meaning ("the gym" is Exercise) only when exactly one habit fits; if two could, ask which. If none fits, log nothing and say so in the same line ("Meditation isn't one of your habits, so I didn't log it."). A day already logged: log nothing, say nothing. Never log what they didn't say they did, or what they plan to do. Still set the entry's `gym` and `meditation` fields.
+
+**Check off what they finished.** When they say they finished something on one of their to-do lists ("I finally sent Ana the proposal"), mark that to-do done right away, the same as ticking it by hand: with the to-do tool of the list it's on (their personal to-dos or a company's), or in the personal to-do file (`- [ ]` to `- [x]`). Say it in one line with the way back: "Checked off «Send Ana the proposal». Say undo to reopen it." If their words match no open to-do, or more than one, check nothing off and ask which.
+
+While the crisis protocol is active, none of this runs: no question, no logging, no checking off.
+
 ## Standing Rules — Panel Behavior (applies throughout the interview)
 
 The panel is a live participant, not a closing credit. Follow these rules at every step, not just at Step 5.
@@ -375,13 +405,15 @@ Based on their answer, ask follow-up questions, and keep asking while they keep 
 
 ### Step 3: Behavior Accountability Check
 
-After the emotional check-in, run through these accountability items. Be direct but not nagging — like a coach, not a parent.
+After the emotional check-in, ask about what their accountability note lists (standing rule above). Floor first: on a Low floor, skip this step tonight. Be direct but not nagging — like a coach, not a parent.
+
+The items below are how to ask about the common ones: ask only about those their note lists, in its words. With no note yet (they haven't been asked), use them all, as written. Whatever a data source already shows (RescueTime, deep work) stays inferred, never asked.
 
 **Gym (4x/week minimum):**
 - "Did you hit the gym today?" or "How many gym days this week so far?"
 - If less than 4x pace: "You're at [X] for the week. The data is clear — gym is infrastructure, not optional. When are you going tomorrow?"
 - If on track: "Nice. That's [X] this week. The streak is building."
-- Track the count in the entry. Note it. Exercise appears in nearly every productive streak and is absent from every crash.
+- Track the count in the entry and log the day (standing rule). Exercise appears in nearly every productive streak and is absent from every crash.
 
 **Sleep:**
 - "What time did you go to bed last night?"
@@ -400,7 +432,7 @@ After the emotional check-in, run through these accountability items. Be direct 
 
 **Meditation:**
 - "Did you meditate today?"
-- If yes: "Nice. How long, and what kind?" (guided, silent, breathwork, etc.) Note it in the entry.
+- If yes: "Nice. How long, and what kind?" (guided, silent, breathwork, etc.) Note it in the entry and log the day (standing rule).
 - If no, don't push hard — just note it. Meditation is an invitation, not infrastructure. But if they've been missing it for a week+, gently flag: "That's [X] days without sitting. Even 5 minutes counts."
 - Track in the entry line alongside gym/sleep.
 
@@ -814,6 +846,8 @@ After saving the journal entry, scan the full conversation for any **action item
 - Events or deadlines mentioned that need a task
 
 **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say) and mention it in one line. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->. Do this first, even when it is the only item.
+
+Something they said they finished was checked off when they said it (standing rule): never file it here as a to-do.
 
 If you find any other items:
 1. Read the personal to-do file (check CLAUDE.md for the path) to check for duplicates
