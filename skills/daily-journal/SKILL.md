@@ -903,7 +903,7 @@ wrong.
 **Filed:** "Send Marta the new launch date" in Get to-dos
 **Tomorrow:** call Mom before 10.
 
-Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do filed (Step 8.5) with where it went, Tomorrow the door (Step 6.5). On a Low floor night the receipt is only "Saved." In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** (actualizada / agregada), **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
+Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do filed (Step 8.5) with where it went, Tomorrow the door (Step 6.5). On a Low floor night, or under the crisis protocol, the receipt is only "Saved." In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** nota de Dani actualizada, nota de Marta agregada, **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
 
 Before the receipt, if relevant, connect the entry to a pattern from their data:
 - "This is your 3rd Courage entry this month — you're on a streak."
