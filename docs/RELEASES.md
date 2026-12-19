@@ -13,7 +13,7 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ## 2026-12-20: The journal asks what to hold you to, and logs what you did
 
-`/journal` asks once what you want to be held accountable to, then asks about that instead of a fixed list. Tell it you went to the gym or finished a to-do and it logs the habit or checks the to-do off, in one line. On a hard night it doesn't push. Every entry ends with a short receipt of what was saved. Nothing to set up.
+`/journal` asks once what you want to be held accountable to, then asks about that instead of a fixed list. Tell it you finished a to-do and it checks it off; tell it you went to the gym and, if you keep a habit tracker, it logs the day. On a hard night it doesn't push. Every entry ends with a short receipt of what was saved. Nothing to set up.
 
 ---
 

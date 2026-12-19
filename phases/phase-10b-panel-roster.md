@@ -32,7 +32,7 @@ Skip the panel only when the user explicitly declines it this session or the cri
 creationDate: YYYY-MM-DDTHH:MM
 floor: [Floor name]
 floor_level: [low/middle/high]
-[any habit fields they requested, e.g. exercise_count: 3, sleep_time: 11pm, reading_mins: 30]
+[any habit fields they requested, e.g. exercise_count: 3, sleep_time: 11pm, reading_mins: 30. ONLY what they said tonight or a source shows: leave out every one nobody mentioned. A missing field means "not known"; `false` or 0 means they said they didn't.]
 ---
 
 ## Journal — [User's first name]'s voice
@@ -41,7 +41,7 @@ floor_level: [low/middle/high]
 [If they opted into the gratitude check-in, include the abundance/gratitude note naturally woven in.]
 
 [Accountability tracking line, e.g.:]
-[Whatever they chose to track, e.g.:]
+[Whatever they chose to track and talked about tonight; leave out the rest, and the whole line if nothing is left: never "0/4" or "no" for something nobody mentioned. E.g.:]
 **Sleep:** [time to bed] · **Reading:** [X] min · **Exercise:** [X]/[target] this week
 
 ---
