@@ -86,12 +86,12 @@ If you find any:
 ```
 
 4. Update `updated:` in frontmatter to today
-5. Tell the user: "I also pulled [X] to-dos from the journal and added them to your list."
+5. The receipt's **Filed** line (Step 8) tells them; don't announce it separately.
 
 If no clear action items came up, skip silently — don't force it.
 
 #### Step 8: After saving
-Tell them the file name and floor. Connect to patterns when possible:
+End the message that finalizes the entry with the receipt (copied from the bundled skill, see the Capture-First Contract in Phase 10a), as its last lines. Before it, never on a Low floor or under the crisis protocol, connect to patterns when possible:
 - "This is your 3rd Courage entry this month — you're on a streak."
 - "Last time that person came up, you were on Anger. Today it's Acceptance. That's movement."
 - "You mentioned money stress + a new idea in the same breath. Classic escape pattern. Just flagging it."
