@@ -9,6 +9,18 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-20: The journal asks what to hold you to, and logs what you did
+
+**Who this affects:** anyone who uses `/journal`.
+
+- **It asks once** what you want it to ask about or hold you accountable to, and keeps your answer in `About me/Accountability.md`. It then asks about what that note lists instead of a fixed list. Change it any time by telling the journal ("hold me to reading", "stop asking about the gym"). From now on, setup saves your answer there too.
+- **It logs the habits you say you did** ("I went to the gym") in your habit tracker if you have one, and says so in one line. It never logs what you didn't say, and never writes down a habit nobody mentioned as not done.
+- **It checks off a to-do you say you finished**, in one line. Say "undo" to reopen it.
+- **On a hard night it doesn't push.** When your floor is Low it doesn't ask about your habits or mention counts and streaks, and the panel doesn't push on a missed one.
+- **Every entry ends with a short receipt:** the floor, then only what really happened (habits logged, people's notes, to-dos filed, tomorrow's one small step). On a hard night it is just "Saved."
+
+---
+
 ## 2026-12-16: Google connects through Claude's connectors or Google's own MCP
 
 **Who this affects:** anyone who connects Gmail, Google Calendar or Google Drive in Phase 11, and anyone who already has `google-workspace-mcp` from an older install.

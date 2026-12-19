@@ -32,7 +32,7 @@ Skip the panel only when the user explicitly declines it this session or the cri
 creationDate: YYYY-MM-DDTHH:MM
 floor: [Floor name]
 floor_level: [low/middle/high]
-[any habit fields they requested, e.g. exercise_count: 3, sleep_time: 11pm, reading_mins: 30]
+[any habit fields they requested, e.g. exercise_count: 3, sleep_time: 11pm, reading_mins: 30. ONLY what they said tonight or a source shows: leave out every one nobody mentioned. A missing field means "not known"; `false` or 0 means they said they didn't.]
 ---
 
 ## Journal — [User's first name]'s voice
@@ -41,7 +41,7 @@ floor_level: [low/middle/high]
 [If they opted into the gratitude check-in, include the abundance/gratitude note naturally woven in.]
 
 [Accountability tracking line, e.g.:]
-[Whatever they chose to track, e.g.:]
+[Whatever they chose to track and talked about tonight; leave out the rest, and the whole line if nothing is left: never "0/4" or "no" for something nobody mentioned. E.g.:]
 **Sleep:** [time to bed] · **Reading:** [X] min · **Exercise:** [X]/[target] this week
 
 ---
@@ -86,12 +86,12 @@ If you find any:
 ```
 
 4. Update `updated:` in frontmatter to today
-5. Tell the user: "I also pulled [X] to-dos from the journal and added them to your list."
+5. The receipt's **Filed** line (Step 8) tells them; don't announce it separately.
 
 If no clear action items came up, skip silently — don't force it.
 
 #### Step 8: After saving
-Tell them the file name and floor. Connect to patterns when possible:
+End the message that finalizes the entry with the receipt (copied from the bundled skill, see the Capture-First Contract in Phase 10a), as its last lines. Before it, never on a Low floor or under the crisis protocol, connect to patterns when possible:
 - "This is your 3rd Courage entry this month — you're on a streak."
 - "Last time that person came up, you were on Anger. Today it's Acceptance. That's movement."
 - "You mentioned money stress + a new idea in the same breath. Classic escape pattern. Just flagging it."
