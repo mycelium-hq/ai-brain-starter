@@ -392,6 +392,8 @@ Based on what the user said they want to be held accountable on (question 5 from
 
 **The pattern:** What to ask, what a good answer looks like, what a bad answer looks like, and what to say for each.
 
+Also save their answer to question 5 as `About me/Accountability.md`, in the format the skill's standing rule "What they want to be held to" gives, so the journal doesn't ask them again. If they said no, save it with no items and the line `Asked YYYY-MM-DD. Nothing yet.`
+
 Build the accountability check from WHATEVER the user asked for in question 5. Don't assume gym, sleep, or any specific habit — use exactly what they said. For each item, follow this structure:
 
 1. **Ask** — a direct check-in question specific to their habit

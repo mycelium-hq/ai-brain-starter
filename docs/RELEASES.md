@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-20: The journal asks what to hold you to, and logs what you did
+
+`/journal` asks once what you want to be held accountable to, then asks about that instead of a fixed list. Tell it you went to the gym or finished a to-do and it logs the habit or checks the to-do off, in one line. On a hard night it doesn't push. Every entry ends with a short receipt of what was saved. Nothing to set up.
+
+---
+
 ## 2026-12-15: v1.6.0: new installs get a tested release
 
 The first release since 1.3.0. The README's install commands now download this exact release, and new installs follow the `stable` branch, which moves only when a release is published. Already installed? Nothing changes for you. Notes: [`release-notes/v1.6.0.md`](release-notes/v1.6.0.md).
