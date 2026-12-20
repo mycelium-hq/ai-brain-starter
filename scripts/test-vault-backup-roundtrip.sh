@@ -208,6 +208,30 @@ else wait "$rpid"; rc6f=$?
     || fail "run exited $rc6f when its snapshot record could not be written"; fi
 chmod 0700 "$RROOT/ro"
 
+# ---- 6g. runs that write the settings at the same time never lose another vault's (tickets#8787) ----
+# Every daily backup starts at 03:00 and all vaults share one settings file. Four rounds of eight vaults writing at
+# once: before the fix each round lost something about three times in four, and one in six emptied every vault's.
+race="$( CONF="$RROOT/race.conf"
+  eval "$(awk '/^conf_(set|write)\(\) \{/{on=1} on{print} on&&/^}/{on=0}' "$BACKUP")"
+  for v in $PAR; do conf_set "/v/$v" "dest=/d/$v"; done
+  for round in 1 2 3 4; do
+    for v in $PAR; do ( for i in 1 2 3 4 5; do conf_set "/v/$v" "last=$round$i" 2>/dev/null; done ) & done
+    wait
+    python3 - "$CONF" "${round}5" <<'PY'
+import json, sys
+try:
+    vaults = json.load(open(sys.argv[1]))["vaults"]
+except Exception as exc:
+    print("the settings cannot be read (%s)" % type(exc).__name__); raise SystemExit
+for key in ("/v/" + v for v in "CDEFGHIJ"):
+    e = vaults.get(key) or {}
+    if e.get("dest") != key.replace("/v/", "/d/") or str(e.get("last")) != sys.argv[2]:
+        print("%s=%s" % (key, e))
+PY
+  done )"
+[ -z "$race" ] && pass "eight vaults writing their settings at once each keep their own" \
+  || fail "settings lost when vaults write at once: $(printf '%s' "$race" | tr '\n' ' ' | cut -c1-300)"
+
 # ---- 7. encrypted round-trip (only if gpg or openssl is available) ----
 if command -v gpg >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1; then
   V2="$ROOT/Brain2"; DEST2="$ROOT/dest2"

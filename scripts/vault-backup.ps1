@@ -50,16 +50,36 @@ function Resolve-Vault {
   return (Resolve-Path -LiteralPath $v).Path
 }
 
+# The settings of every vault share one file, and every daily task starts at 03:00, so two runs do open it at the same
+# time (tickets#8787). One at a time reads or writes it: a run that read it half-written took it as empty and wrote
+# back only its own vault, and the other vaults' copies stopped. After 30 seconds a run goes on without its turn.
+function Lock-Conf {
+  $dir = Split-Path -Parent $Conf
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+  for ($i = 0; $i -lt 600; $i++) {
+    try { return [System.IO.File]::Open("$Conf.lock", "OpenOrCreate", "ReadWrite", "None") } catch { Start-Sleep -Milliseconds 50 }
+  }
+  return $null
+}
+
 function Read-Conf {
+  param([switch]$ToWrite)
   if (Test-Path -LiteralPath $Conf) {
-    try { return (Get-Content -Raw -LiteralPath $Conf | ConvertFrom-Json) } catch { return [pscustomobject]@{} }
+    $raw = Get-Content -Raw -LiteralPath $Conf  # a file that cannot be opened stops the run here
+    try { return ($raw | ConvertFrom-Json) } catch {
+      if ($ToWrite) {  # damaged: kept next to it, never written over
+        Move-Item -LiteralPath $Conf -Destination "$Conf.unreadable" -Force
+        Warn "the backup settings could not be read; kept as $Conf.unreadable"
+      }
+    }
   }
   return [pscustomobject]@{}
 }
 
 function Get-ConfEntry {
   param([string]$key)
-  $d = Read-Conf
+  $lock = Lock-Conf
+  try { $d = Read-Conf } finally { if ($lock) { $lock.Dispose() } }
   if ($d.PSObject.Properties.Name -contains "vaults" -and $d.vaults) {
     if ($d.vaults.PSObject.Properties.Name -contains $key) { return $d.vaults.$key }
   }
@@ -68,18 +88,21 @@ function Get-ConfEntry {
 
 function Set-ConfEntry {
   param([string]$key, [hashtable]$fields)
-  $d = Read-Conf
-  if (-not ($d.PSObject.Properties.Name -contains "vaults") -or -not $d.vaults) {
-    $d | Add-Member -NotePropertyName vaults -NotePropertyValue ([pscustomobject]@{}) -Force
-  }
-  $entry = if ($d.vaults.PSObject.Properties.Name -contains $key) { $d.vaults.$key } else { [pscustomobject]@{} }
-  foreach ($k in $fields.Keys) {
-    $entry | Add-Member -NotePropertyName $k -NotePropertyValue $fields[$k] -Force
-  }
-  $d.vaults | Add-Member -NotePropertyName $key -NotePropertyValue $entry -Force
-  $dir = Split-Path -Parent $Conf
-  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-  $d | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Conf -Encoding UTF8
+  $lock = Lock-Conf
+  try {
+    $d = Read-Conf -ToWrite
+    if (-not ($d.PSObject.Properties.Name -contains "vaults") -or -not $d.vaults) {
+      $d | Add-Member -NotePropertyName vaults -NotePropertyValue ([pscustomobject]@{}) -Force
+    }
+    $entry = if ($d.vaults.PSObject.Properties.Name -contains $key) { $d.vaults.$key } else { [pscustomobject]@{} }
+    foreach ($k in $fields.Keys) {
+      $entry | Add-Member -NotePropertyName $k -NotePropertyValue $fields[$k] -Force
+    }
+    $d.vaults | Add-Member -NotePropertyName $key -NotePropertyValue $entry -Force
+    $tmp = "$Conf.tmp.$PID"  # whole, then moved into place: a run cut short never leaves half a file
+    $d | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding UTF8
+    Move-Item -LiteralPath $tmp -Destination $Conf -Force
+  } finally { if ($lock) { $lock.Dispose() } }
 }
 
 function Slug-For { param([string]$p)

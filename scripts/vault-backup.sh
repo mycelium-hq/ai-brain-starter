@@ -108,32 +108,50 @@ print(v if v is not None else "")
 PY
 }
 
-conf_set() { # <vault-key> <field=value>...  (values are strings unless int/bool-looking)
-  local key="$1"; shift
-  python3 - "$CONF" "$key" "$@" <<'PY'
+# The settings of every vault share one file, and every daily backup starts at 03:00, so two runs do write it at the
+# same time (tickets#8787). One writer at a time, each with its own temporary file: sharing one, a run could read the
+# other's half-written file as empty and write back only its own vault, and the other vaults' copies stopped.
+conf_write() { # set <vault-key> <field=value>... | list <vault-key> <field> <entry>...
+  python3 - "$CONF" "$@" <<'PY'
 import json, os, sys
-conf_path, key = sys.argv[1], sys.argv[2]
-pairs = sys.argv[3:]
-try:
-    d = json.load(open(conf_path))
-except Exception:
-    d = {}
-d.setdefault("vaults", {})
-e = d["vaults"].get(key, {})
-for p in pairs:
-    f, _, v = p.partition("=")
-    if v in ("true", "false"):
-        e[f] = (v == "true")
-    elif v.isdigit():
-        e[f] = int(v)
-    else:
-        e[f] = v
-d["vaults"][key] = e
+conf_path, how, key, rest = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 os.makedirs(os.path.dirname(conf_path), exist_ok=True)
-tmp = conf_path + ".tmp"
-json.dump(d, open(tmp, "w"), indent=2)
+lock = open(conf_path + ".lock", "w")
+try:
+    import fcntl
+    fcntl.flock(lock, fcntl.LOCK_EX)
+except (ImportError, OSError):  # no file locks here: the temporary file still keeps the runs apart
+    pass
+try:
+    with open(conf_path) as f:
+        d = json.load(f)
+except FileNotFoundError:
+    d = {}
+except ValueError:  # not ours to guess at: kept next to it, never written over
+    os.replace(conf_path, conf_path + ".unreadable")
+    print("the backup settings could not be read; kept as %s.unreadable" % conf_path, file=sys.stderr)
+    d = {}
+e = d.setdefault("vaults", {}).setdefault(key, {})
+if how == "list":
+    e[rest[0]] = rest[1:]
+else:
+    for p in rest:
+        f, _, v = p.partition("=")
+        if v in ("true", "false"):
+            e[f] = (v == "true")
+        elif v.isdigit():
+            e[f] = int(v)
+        else:
+            e[f] = v
+tmp = "%s.tmp.%d" % (conf_path, os.getpid())
+with open(tmp, "w") as f:
+    json.dump(d, f, indent=2)
 os.replace(tmp, conf_path)
 PY
+}
+
+conf_set() { # <vault-key> <field=value>...  (values are strings unless int/bool-looking)
+  conf_write set "$@"
 }
 
 # Per-vault excludes: folders or files of THIS vault that stay out of every archive
@@ -155,20 +173,7 @@ PY
 }
 
 conf_set_excludes() { # <vault-key> <field> <entry>...  (replaces the saved list)
-  local key="$1" field="$2"; shift 2
-  python3 - "$CONF" "$key" "$field" "$@" <<'PY'
-import json, os, sys
-conf_path, key, field = sys.argv[1], sys.argv[2], sys.argv[3]
-try:
-    d = json.load(open(conf_path))
-except Exception:
-    d = {}
-d.setdefault("vaults", {}).setdefault(key, {})[field] = sys.argv[4:]
-os.makedirs(os.path.dirname(conf_path), exist_ok=True)
-tmp = conf_path + ".tmp"
-json.dump(d, open(tmp, "w"), indent=2)
-os.replace(tmp, conf_path)
-PY
+  conf_write list "$@"
 }
 
 # An exclude is a path under the vault root ("Big Folder", "Archive/2019"). Prints it
