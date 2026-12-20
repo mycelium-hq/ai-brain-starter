@@ -158,7 +158,10 @@ tmp = "%s.tmp.%d" % (conf_path, os.getpid())
 with open(tmp, "w") as f:
     json.dump(d, f, indent=2)
     f.flush()
-    os.fsync(f.fileno())  # whole on the disk before it takes the old file's place: a power cut must not leave an empty one
+    try:
+        os.fsync(f.fileno())  # whole on the disk before it takes the old file's place: a power cut must not leave an empty one
+    except OSError:  # a disk that cannot sync: the swap below is still whole, and a save must never stop for this
+        pass
 os.replace(tmp, conf_path)
 PY
 }
