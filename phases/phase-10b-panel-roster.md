@@ -65,33 +65,33 @@ floor_level: [low/middle/high]
 **CRITICAL — Post-save verification:**
 After writing the file, VERIFY it exists and is not empty. Use the Read tool to confirm the file was saved. If the save fails for any reason (wrong path, missing folder, permissions), TELL THE USER IMMEDIATELY. Say what failed and offer to retry. **Never let a journal entry be lost.**
 
-#### Step 7.5: To-Do Extraction
+#### Step 7.5: The review list (their yes before a to-do goes on their list)
 
-After saving the journal entry, scan the full conversation for **action items, follow-ups, or things the user said they need to do**. Look for:
+Scan the full conversation for **action items, follow-ups, or things the user said they need to do**. Look for:
 - "Remind me to..." / "I need to..." / "I should..." / "I have to..."
 - Follow-ups promised to people
 - Conversations they flagged as needed ("I need to have that hard talk with X")
 - Events or deadlines mentioned that need a task attached
 
-If you find any:
-1. Read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar)
-2. Check for duplicates before adding
-3. Add a new dated section near the top (after any urgent section):
+No to-do goes on their list without their yes. A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask. Everything else waits for one short review list, shown once when they're done, after the entry is final (Step 7) and Step 9's dissent log is written. First read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar) and leave out what's already on it. One line each, the task alone in their words, never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back»). End that message with the list instead of the receipt, and ask: "Add them? Change the words or leave any out."
+
+Then add only what they kept, with the words they changed:
+1. Add a new dated section near the top (after any urgent section):
 
 ```markdown
 ## 📋 From Journal — [YYYY-MM-DD]
 
-- [ ] [task 1 — specific, include context so future-you knows why]
+- [ ] [the task, in their words]
 - [ ] [task 2]
 ```
 
-4. Update `updated:` in frontmatter to today
-5. The receipt's **Filed** line (Step 8) tells them; don't announce it separately.
+2. Update `updated:` in frontmatter to today
+3. End that reply with the receipt (Step 8); its **Filed** line tells them, so don't announce it separately.
 
-If no clear action items came up, skip silently — don't force it.
+If they don't answer, add nothing, and don't write the lines anywhere: what they said stays in the entry as they said it. On a Low floor night or in a crisis, don't show the list; the receipt is only "Saved." On a Low floor night, if they ask what was saved, tell them and offer the list then. This list decides a journal session's to-dos: a session close in the same conversation files none of them. If no clear action items came up, skip the list silently — don't force it.
 
 #### Step 8: After saving
-End the message that finalizes the entry with the receipt (copied from the bundled skill, see the Capture-First Contract in Phase 10a), as its last lines. Before it, never on a Low floor or under the crisis protocol, connect to patterns when possible:
+End the message that finalizes the entry with the receipt (copied from the bundled skill, see the Capture-First Contract in Phase 10a), as its last lines; when that message shows the review list (Step 7.5), the receipt ends your reply to their answer instead. Before it, never on a Low floor or under the crisis protocol, connect to patterns when possible:
 - "This is your 3rd Courage entry this month — you're on a streak."
 - "Last time that person came up, you were on Anger. Today it's Acceptance. That's movement."
 - "You mentioned money stress + a new idea in the same breath. Classic escape pattern. Just flagging it."
