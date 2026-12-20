@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-21: `/humanizer` runs again
+
+`/humanizer` could go in circles without ever running the writing pass. The humanizer skill now loads on its own and shows once in the slash menu. Already installed? The next automatic update fixes it, and there is nothing to do.
+
+---
+
 ## 2026-12-21: The journal asks before it adds to your to-dos
 
 At the end of an entry, `/journal` shows the to-dos it found as one short list and asks once. Change the words or leave any out: only what you keep goes on your list. On a hard night it doesn't ask. Nothing to set up.

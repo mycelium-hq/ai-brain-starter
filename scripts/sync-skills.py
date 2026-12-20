@@ -425,17 +425,59 @@ def check_mode() -> int:
     return 0
 
 
-SKILLS_DIR_PLUGINS = ("ai-brain-starter@skills-dir", "humanizer@skills-dir")
+# Only the starter's own checkout. humanizer must NOT be here: a plugin that is
+# off takes its plain skill with it (see make_humanizer_plain, tickets#8789).
+SKILLS_DIR_PLUGINS = ("ai-brain-starter@skills-dir",)
+HUMANIZER_PLUGIN = "humanizer@skills-dir"
+
+
+def _read_settings(install: Path):
+    """The settings.json beside the skills dir, as (path, mtime_ns, data).
+
+    mtime_ns is None when there is no file yet. Returns None when the file
+    exists but is not a readable JSON object: never guess about a file we
+    cannot read.
+    """
+    settings = (install.parent / "settings.json").resolve()
+    try:
+        before = settings.stat().st_mtime_ns
+    except FileNotFoundError:
+        return settings, None, {}
+    except OSError:
+        return None
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return settings, before, data
+
+
+def _write_settings(settings: Path, data: dict, before: int) -> bool:
+    """Replace settings.json, unless someone else wrote it since we read it."""
+    tmp = settings.with_name(settings.name + ".sync-skills.tmp")
+    try:
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+                       encoding="utf-8")
+        if settings.stat().st_mtime_ns != before:
+            return False  # someone else just wrote it: try again next sync
+        os.replace(tmp, settings)
+        return True
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def hide_prefixed_copies(starter: Path, install: Path) -> str | None:
-    """Turn off the second, prefixed copy of every skill.
+    """Turn off the second, prefixed copy of the starter's own skills.
 
     A checkout in ~/.claude/skills with a .claude-plugin manifest is also
     loaded by Claude Code as a "skills-dir" plugin, so each skill shows twice
     in the slash menu (cierre + ai-brain-starter:cierre). The short copies this
     script installs are the ones people use. Only edits enabledPlugins, keeps
     every other key, and keeps a choice the user already made (tickets#6817).
+    humanizer is not handled here: it has no short copy to fall back on, so
+    turning its plugin off removes the skill. See make_humanizer_plain.
     """
     # Best effort: nothing here may break the sync or its exit code.
     try:
@@ -443,14 +485,10 @@ def hide_prefixed_copies(starter: Path, install: Path) -> str | None:
             return None  # not a clone install: nothing is loaded twice
         wanted = [p for p in SKILLS_DIR_PLUGINS
                   if (install / p.split("@")[0] / ".claude-plugin" / "plugin.json").is_file()]
-        settings = (install.parent / "settings.json").resolve()
-        try:
-            before = settings.stat().st_mtime_ns
-            data = json.loads(settings.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
+        loaded = _read_settings(install)
+        if loaded is None or loaded[1] is None:
             return None  # no settings or unreadable: never write a fresh one
-        if not isinstance(data, dict):
-            return None
+        settings, before, data = loaded
         plugins = data.setdefault("enabledPlugins", {})
         if not isinstance(plugins, dict):
             return None
@@ -459,14 +497,56 @@ def hide_prefixed_copies(starter: Path, install: Path) -> str | None:
             return None
         for p in added:
             plugins[p] = False
-        tmp = settings.with_name(settings.name + ".sync-skills.tmp")
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-                       encoding="utf-8")
-        if settings.stat().st_mtime_ns != before:
-            tmp.unlink()  # someone else just wrote it: try again next sync
+        if not _write_settings(settings, data, before):
             return None
-        os.replace(tmp, settings)
         return "Turned off duplicate prefixed skills: " + ", ".join(added)
+    except Exception:  # noqa: BLE001 - see the comment above
+        return None
+
+
+def make_humanizer_plain(install: Path) -> str | None:
+    """Make the humanizer clone one plain skill, so /humanizer loads (tickets#8789).
+
+    bootstrap clones mycelium-hq/humanizer into ~/.claude/skills/humanizer. The
+    repo ships a .claude-plugin manifest, so Claude Code loads the folder as the
+    "skills-dir" plugin humanizer@skills-dir and lists its skill twice
+    (humanizer and humanizer:humanizer). Turning that plugin off hides the
+    second copy and the first with it: nothing named humanizer is left but the
+    /humanizer command stub, which asks for the skill and gets the stub back.
+    Dropping the manifest leaves one plain skill and no plugin hooks.
+
+    Left alone: a linked folder (someone else's checkout), a folder with no root
+    SKILL.md (nothing plain to load), a plugin the user turned on themselves,
+    and a settings.json we cannot read (we cannot tell what they chose). A
+    missing settings.json is fine and none is created. The off-switch an older
+    sync left behind is removed too: if a later git checkout brings the
+    manifest back, the skill then shows twice instead of vanishing.
+    """
+    # Best effort: nothing here may break the sync or its exit code.
+    try:
+        folder = install / "humanizer"
+        manifest = folder / ".claude-plugin"
+        if not folder.is_dir() or folder.is_symlink():
+            return None
+        loaded = _read_settings(install)
+        if loaded is None:
+            return None
+        settings, before, data = loaded
+        plugins = data.get("enabledPlugins", {})
+        if not isinstance(plugins, dict):
+            return None
+        done = []
+        if ((manifest / "plugin.json").is_file() and (folder / "SKILL.md").is_file()
+                and plugins.get(HUMANIZER_PLUGIN) is not True):
+            shutil.rmtree(manifest)
+            done.append("dropped its plugin manifest")
+        if plugins.get(HUMANIZER_PLUGIN) is False and not (manifest / "plugin.json").is_file():
+            del plugins[HUMANIZER_PLUGIN]
+            if _write_settings(settings, data, before):
+                done.append("removed the stale plugin off-switch from settings.json")
+        if not done:
+            return None
+        return "Made humanizer a plain skill (" + " and ".join(done) + ")"
     except Exception:  # noqa: BLE001 - see the comment above
         return None
 
@@ -506,9 +586,9 @@ def main() -> int:
         *[f"  ! {f}" for f in r.errors],
         "",
     ]
-    note = hide_prefixed_copies(starter, install)
-    if note:
-        lines.insert(-1, note)
+    for note in (hide_prefixed_copies(starter, install), make_humanizer_plain(install)):
+        if note:
+            lines.insert(-1, note)
     summary = "\n".join(lines)
     print(summary)
     try:
