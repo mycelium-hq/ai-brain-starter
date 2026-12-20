@@ -620,8 +620,9 @@ cp "$LIST" "$WORK/c24.before"
 run apply >/dev/null
 rm -f "$AGENTS/whatsapp.md"
 OUT="$(run plan)"
-if grep -q "whatsapp: moved earlier, but its helper file is gone" <<<"$OUT" && grep -q "nothing this script made starts it" <<<"$OUT" && grep -q "restore whatsapp" <<<"$OUT" && ! grep -q "already a helper" <<<"$OUT" && ! grep -q "runs nowhere" <<<"$OUT"; then
+if grep -q "whatsapp: moved earlier, but its helper file is gone" <<<"$OUT" && grep -q "Claude Code's list, so nothing this script made starts it\. To bring it back" <<<"$OUT" && grep -q "restore whatsapp" <<<"$OUT" && ! grep -q "already a helper" <<<"$OUT" && ! grep -q "runs nowhere" <<<"$OUT"; then
   pass "plan does not call it a helper any more, does not claim it runs nowhere, and says how to bring it back"; else fail "plan hides a connector whose helper file is gone: $OUT"; fi
+grep -q "así que nada de lo que hizo este script lo inicia. Para devolverlo" <<<"$(PATH="$WORK/bin:$PATH" python3 "$SCRIPT" --lang es plan)" && pass "the same in Spanish" || fail "no Spanish for a connector whose helper file is gone"
 if python3 - "$(run plan --json)" <<'PY'
 import json, sys
 rows = {r["name"]: r["action"] for r in json.loads(sys.argv[1])}

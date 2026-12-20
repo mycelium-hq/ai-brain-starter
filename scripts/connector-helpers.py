@@ -139,7 +139,7 @@ TEXT = {
         "restore_orphan": "{name} is in Claude Code's list, and the helper file {path} was made by this script for an earlier "
                           "connector with the same name, so nothing was changed. To bring the earlier one back, rename or "
                           "remove the one in Claude Code's list first, then run: python3 connector-helpers.py restore {name}",
-        "lost": "moved earlier, but its helper file is gone (or was changed by hand) and it is not in Claude Code's list, so it "
+        "lost": "moved earlier, but its helper file is gone (or was changed by hand) and it is not in Claude Code's list, so "
                 "nothing this script made starts it. To bring it back: python3 connector-helpers.py restore {name}",
         "unsure": "Could not tell whether {name} was taken out of Claude Code's list, because the list could not be read. "
                   "Nothing was deleted. Backup: {backup}. To put it back: python3 \"{script}\" restore {name}",
