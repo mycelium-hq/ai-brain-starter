@@ -73,7 +73,7 @@ Scan the full conversation for **action items, follow-ups, or things the user sa
 - Conversations they flagged as needed ("I need to have that hard talk with X")
 - Events or deadlines mentioned that need a task attached
 
-No to-do goes on their list without their yes. A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask. Everything else waits for one short review list, shown once when they're done, after the entry is final (Step 7) and Step 9's dissent log is written. First read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar) and leave out what's already on it. One line each, the task alone in their words, never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back»). End that message with the list instead of the receipt, and ask: "Add them? Change the words or leave any out."
+No to-do goes on their list without their yes. A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask. Everything else waits for one short review list, shown once when they're done. Before you show it, finalize the entry (Step 7) and write the dissent log (run Step 9 now), so nothing waits on their answer. First read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar) and leave out what's already on it. One line each, the task alone in their words, never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back»). End that message with the list instead of the receipt, and ask: "Add them? Change the words or leave any out."
 
 Then add only what they kept, with the words they changed:
 1. Add a new dated section near the top (after any urgent section):
@@ -100,7 +100,7 @@ End the message that finalizes the entry with the receipt (copied from the bundl
 
 #### Step 9: Auto-log panel dissents and omissions to the panel feedback log
 
-Once per session: if it was already written (Step 7.5 writes it before the review list), skip this step. If this session's panel (first take or full) surfaced a **dissent** or an **omission flag**, automatically append it to a panel feedback log at `[VAULT_PATH]/Home/Panel Feedback Log.md` (or whichever path the user set up during Phase 4 for this log — check CLAUDE.md). If the file doesn't exist, create it with a short header explaining it's a cross-context log of every real and synthetic panel reaction.
+One log entry per session. If you already wrote it this session (Step 7.5 runs this step before the review list), don't add a second: update that entry in place only if the panel changed since (a new round, a swapped voice). If this session's panel (first take or full) surfaced a **dissent** or an **omission flag**, automatically append it to a panel feedback log at `[VAULT_PATH]/Home/Panel Feedback Log.md` (or whichever path the user set up during Phase 4 for this log — check CLAUDE.md). If the file doesn't exist, create it with a short header explaining it's a cross-context log of every real and synthetic panel reaction.
 
 Append format:
 
