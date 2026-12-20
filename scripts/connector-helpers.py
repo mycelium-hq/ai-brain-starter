@@ -13,17 +13,21 @@ tells Claude when to hand it a task. Any other connector that runs a program sta
 `apply --only NAME`: a connector you want in every conversation (a notes bridge, a browser) should not become a helper.
 
 WHAT STAYS. Cloud connectors (Granola, Gmail, Google, anything with a web address) run nothing on this computer and
-cost little, so they stay exactly where they are. So does any connector whose settings hold a key: a helper file is a
-plain file that gets shared and committed. Claude Code does NOT expand ${VARIABLE} inside a helper's connector
+cost little, so they stay exactly where they are. So does any connector whose settings hold a key (checked by the name of
+the setting, by how well-known keys start and by how a long random run of characters looks, and when in doubt it stays): a
+helper file is a plain file that gets shared and committed. So does a connector whose name differs from another's only by
+capital letters (a Mac keeps one file for both). Claude Code does NOT expand ${VARIABLE} inside a helper's connector
 settings (measured on 2.1.337 and 2.1.353: the program receives the literal text), but a program started by a helper
 does inherit the environment Claude Code runs in. So a setting that is only `NAME: "${NAME}"` is left out of the helper
 file (the program gets NAME from the environment, exactly as before), and a connector with any other ${...} reference
 stays.
 
 SAFETY. Reads ~/.claude.json, never writes it: every change goes through Claude Code's own command
-(`claude mcp remove` / `claude mcp add-json`). Before a connector moves, its entry is saved in
-~/.claude/connector-helpers-backup/ (readable only by you); `restore` puts it back exactly. An entry you added, a helper
-file you wrote and a connector that does not qualify are never touched. Nothing is moved without `apply`.
+(`claude mcp remove` / `claude mcp add-json`), and what happened is decided by reading the list again, never by the
+command's exit code. Before a connector moves, its entry is saved in ~/.claude/connector-helpers-backup/ (readable only by
+you, never overwritten) and the move is written in ~/.claude/connector-helpers.json; `restore` puts the connector back.
+A damaged record of moves is never written over. An entry you added, a helper file you wrote and a connector that does
+not qualify are never touched. Nothing is moved without `apply`.
 
 KNOWN LIMITS (Claude Code, measured): helpers do not start their connector when Claude Code runs in strict MCP mode
 (some apps and scripts start it that way), for helpers that come from a plugin, or when the connector is denied by
@@ -60,12 +64,18 @@ NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # Names Claude Code already uses for its own helpers: a file with one of them would shadow or be shadowed.
 RESERVED = {"claude", "explore", "plan", "general-purpose", "statusline-setup", "web-fetch"}
 SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL|COOKIE|AUTH|SESSION|BEARER|PRIVATE)", re.I)
+# How well-known keys start: Slack (every xox kind), Anthropic and OpenAI, Stripe, GitHub, GitLab, AWS, Google, a JWT, an
+# Authorization value, a password inside a web address. A kind of key not listed here is caught by looks_random().
 SECRET_VALUE = re.compile(
-    r"(xox[abprs]-|xapp-|sk-[A-Za-z0-9]|ghp_|gho_|github_pat_|AKIA[0-9A-Z]{8}|AIza[0-9A-Za-z_-]{20}|"
-    r"eyJ[A-Za-z0-9_-]{10,}\.|Bearer\s+\S)"
+    r"((?<![A-Za-z0-9])(xox[a-z][.-]|xapp-|sk-[A-Za-z0-9][A-Za-z0-9_-]{15}|[sr]k_(live|test)_|gh[pousr]_|github_pat_|"
+    r"glpat-|AKIA[0-9A-Z]{8}|ASIA[0-9A-Z]{8}|AIza[0-9A-Za-z_-]{20}|ya29\.)|eyJ[A-Za-z0-9_-]{10,}\.|(Bearer|Basic)\s+\S|"
+    r"://[^/\s:@]+:[^/\s@]+@)"
 )
-# A long mixed-case-and-digits run in an argument: how a key looks, unlike a package or folder name.
-LONG_RANDOM = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z0-9_+=/-]{32,}$")
+KEY_CHARS = re.compile(r"^[A-Za-z0-9_+=%/-]+$")
+WORD = re.compile(r"^[A-Za-z][a-z]{2,}$")
+# The characters YAML and JavaScript both end a line at, which JSON leaves as they are. Built from numbers, so this file
+# never holds one itself.
+LINE_ENDS = {0x2028: "\\" + "u2028", 0x2029: "\\" + "u2029", 0x85: "\\" + "u0085"}
 
 # What the model reads when it decides whether to hand a task to the helper.
 KNOWN = {
@@ -101,13 +111,23 @@ TEXT = {
         "dry": "Would move {name}: helper file {path}, entry kept in a backup.",
         "moved": "Moved {name}: it now starts only when a task needs it. Backup: {backup}. Undo: python3 \"{script}\" restore {name}",
         "failed": "Could not move {name} ({why}). It is exactly where it was.",
-        "why_remove": "Claude Code refused to take it out of its list",
+        "why_remove": "Claude Code did not take it out of its list",
         "why_write": "the helper file could not be written",
-        "why_check": "it was still in the list after the change",
+        "why_add": "Claude Code did not put it back in its list",
         "restored": "Restored {name}: back in Claude Code's list, helper file removed.",
-        "restore_exists": "{name} is already in Claude Code's list; its helper file was left as it is.",
+        "restore_exists": "{name} is already in Claude Code's list, so there is nothing to put back.",
         "restore_none": "{name} was not moved by this script, or its backup is missing.",
         "restore_failed": "Could not put {name} back ({why}). The backup is at {backup}.",
+        "restored_already": "{name} is already back in Claude Code's list. Its helper file was removed so it does not run twice.",
+        "twin": "another connector has the same name apart from capital letters, and this computer keeps one helper file for "
+                "both, so it stays",
+        "both": "it is in Claude Code's list and its helper file is still there, so it would run twice. To finish putting it "
+                "back: python3 connector-helpers.py restore {name}",
+        "unsure": "Could not tell whether {name} was taken out of Claude Code's list, because the list could not be read. "
+                  "Nothing was deleted. Backup: {backup}. To put it back: python3 \"{script}\" restore {name}",
+        "state_damaged": "The record of earlier moves ({path}) cannot be read, so nothing was changed and the file was left "
+                         "as it is. Fix or delete it. `restore` still works from the backups.",
+        "list_unreadable": "Claude Code's list ({path}) cannot be read right now, so nothing was changed.",
         "kept_file": "The helper file {path} was not made by this script and was left as it is.",
         "offer": "Some of your connectors run a program on your computer in every Claude Code conversation, used or not: "
                  "{names}. That adds up when you keep several conversations open. Claude can start each one only when a "
@@ -141,13 +161,24 @@ TEXT = {
         "dry": "Movería {name}: archivo de ayudante {path}, entrada guardada en una copia de seguridad.",
         "moved": "Se movió {name}: ahora se inicia solo cuando una tarea lo necesita. Copia: {backup}. Deshacer: python3 \"{script}\" restore {name}",
         "failed": "No se pudo mover {name} ({why}). Está exactamente donde estaba.",
-        "why_remove": "Claude Code se negó a quitarlo de su lista",
+        "why_remove": "Claude Code no lo quitó de su lista",
         "why_write": "no se pudo escribir el archivo de ayudante",
-        "why_check": "seguía en la lista después del cambio",
+        "why_add": "Claude Code no lo devolvió a su lista",
         "restored": "Se restauró {name}: de vuelta en la lista de Claude Code, archivo de ayudante eliminado.",
-        "restore_exists": "{name} ya está en la lista de Claude Code; su archivo de ayudante se dejó como estaba.",
+        "restore_exists": "{name} ya está en la lista de Claude Code, así que no hay nada que devolver.",
         "restore_none": "{name} no lo movió este script, o falta su copia de seguridad.",
         "restore_failed": "No se pudo devolver {name} ({why}). La copia está en {backup}.",
+        "restored_already": "{name} ya está de vuelta en la lista de Claude Code. Se quitó su archivo de ayudante para que no "
+                            "corra dos veces.",
+        "twin": "otro conector tiene el mismo nombre salvo por las mayúsculas, y este computador guarda un solo archivo de "
+                "ayudante para los dos, así que se queda",
+        "both": "está en la lista de Claude Code y su archivo de ayudante sigue ahí, así que correría dos veces. Para "
+                "terminar de devolverlo: python3 connector-helpers.py restore {name}",
+        "unsure": "No se pudo saber si {name} salió de la lista de Claude Code, porque la lista no se pudo leer. No se "
+                  "borró nada. Copia: {backup}. Para devolverlo: python3 \"{script}\" restore {name}",
+        "state_damaged": "No se puede leer el registro de movimientos anteriores ({path}), así que no se cambió nada y el "
+                         "archivo se dejó como estaba. Arréglalo o bórralo. `restore` sigue funcionando con las copias.",
+        "list_unreadable": "La lista de Claude Code ({path}) no se puede leer ahora, así que no se cambió nada.",
         "kept_file": "El archivo de ayudante {path} no lo hizo este script y se dejó como estaba.",
         "offer": "Algunos de tus conectores corren un programa en tu computador en cada conversación de Claude Code, se usen "
                  "o no: {names}. Eso suma cuando mantienes varias conversaciones abiertas. Claude puede iniciar cada uno "
@@ -209,30 +240,143 @@ def write_private(path, text):
     os.replace(str(tmp), str(path))
 
 
-def user_servers(place):
-    servers = read_json(place.claude_json, {}).get("mcpServers")
+def read_list(place):
+    """Claude Code's list of user connectors as a dict ({} when there is none yet), or None when it cannot be read. What
+    happened to a connector is decided by reading this again after each command, never by the command's exit code."""
+    try:
+        text = place.claude_json.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    servers = data.get("mcpServers")
     return servers if isinstance(servers, dict) else {}
+
+
+def user_servers(place):
+    return read_list(place) or {}
+
+
+def read_state(place):
+    """(state, damaged): the record of moves, and whether the file is there but cannot be read as one. A damaged record is
+    never written over."""
+    try:
+        text = place.state.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}, False
+    except (OSError, ValueError):
+        return {}, True
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {}, True
+    if not isinstance(data, dict) or not isinstance(data.get("moved", {}), dict):
+        return {}, True
+    return data, False
+
+
+def helper_status(path):
+    """'none' (no such file), 'ours' (made by this script) or 'other' (anything else there, or what cannot be read)."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return "none"
+    except OSError:
+        return "other"
+    return "ours" if MARK in text else "other"
+
+
+def helper_names(place):
+    """The names of the helper files in the agents folder that this script made."""
+    try:
+        files = sorted(place.agents.glob("*.md"))
+    except OSError:
+        return []
+    return [path.stem for path in files if NAME_OK.match(path.stem) and helper_status(path) == "ours"]
+
+
+def forget(path):
+    """Delete a file this script made; one that is already gone is fine."""
+    if path is None:
+        return
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def write_new(directory, stem, text):
+    """Create a new file only its owner can read, never replacing one: a name already taken gets a number."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for n in range(1000):
+        path = directory / "{0}{1}.json".format(stem, "" if n == 0 else "-" + str(n))
+        try:
+            fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        except (OSError, UnicodeError):
+            forget(path)
+            raise
+        return path
+    raise OSError("no free backup name")
+
+
+def env_of(entry):
+    env = entry.get("env")
+    return env if isinstance(env, dict) else {}
+
+
+def args_of(entry):
+    args = entry.get("args")
+    return args if isinstance(args, list) else []
 
 
 def strings_in(entry):
     """Every text the entry would pass to the program, with where it sits (never the value)."""
     found = [("command", entry.get("command"))]
-    for value in entry.get("args") or []:
+    for value in args_of(entry):
         found.append(("an argument", value))
-    for key, value in (entry.get("env") or {}).items():
-        found.append((key, value))
+    for setting, value in env_of(entry).items():
+        found.append((setting, value))
     return [(where, text) for where, text in found if isinstance(text, str)]
 
 
+def looks_random(text):
+    """A long run of letters and digits that is not a path and is not made of words: how a key looks. A package name made
+    of words ('slack-mcp-server-for-teams-v2') and a folder path are not."""
+    if len(text) < 32 or text.startswith("/") or not KEY_CHARS.match(text):
+        return False
+    if not (re.search(r"[A-Za-z]", text) and re.search(r"[0-9]", text)):
+        return False
+    pieces = [piece for piece in re.split(r"[-_]", text) if piece]
+    if len(pieces) < 2:
+        return True
+    words = sum(len(piece) for piece in pieces if WORD.match(piece))
+    return words * 10 < sum(len(piece) for piece in pieces) * 6
+
+
 def looks_like_a_key(entry):
-    """The place of the first value that looks like a key, or None. Values themselves are never printed."""
-    for key, value in (entry.get("env") or {}).items():
-        if isinstance(value, str) and value and SECRET_NAME.search(key) and not value.startswith("${"):
-            return key
+    """The place of the first value that looks like a key, or None. Values themselves are never printed. A doubtful
+    setting keeps the connector where it is, because a helper file is a plain file."""
+    for setting, value in env_of(entry).items():
+        if isinstance(value, str) and value and SECRET_NAME.search(str(setting)) and not value.startswith("${"):
+            return setting
+    for text in args_of(entry):  # `--token VALUE` and `--api-key=VALUE`: a setting named like a key is never copied
+        if isinstance(text, str) and text.startswith("-") and SECRET_NAME.search(text):
+            return "an argument"
     for where, text in strings_in(entry):
         if where == "command":
             continue
-        if SECRET_VALUE.search(text) or LONG_RANDOM.match(text):
+        if SECRET_VALUE.search(text) or looks_random(text):
             return where
     return None
 
@@ -242,7 +386,7 @@ def without_passthrough(entry):
     helper's program inherits that same environment, so the line adds nothing. Written into a helper file it would do
     harm: the helper does not expand it, so the program would receive the literal text instead of the value."""
     clean = dict(entry)
-    env = {k: v for k, v in (entry.get("env") or {}).items() if v != "${" + str(k) + "}"}
+    env = {k: v for k, v in env_of(entry).items() if v != "${" + str(k) + "}"}
     if env:
         clean["env"] = env
     else:
@@ -250,10 +394,12 @@ def without_passthrough(entry):
     return clean
 
 
-def classify(name, entry, place, moved, picked):
-    """(action, reason key, extra) for one connector in the user's list."""
-    if name in moved and place.helper(name).exists():
-        return "done", "done", {}
+def classify(name, entry, place, moved, picked, names):
+    """(action, reason key, extra) for one connector in the user's list. `names` is every name in the list or in the record
+    of moves: two that differ only by capitals share one file on a Mac."""
+    helper = helper_status(place.helper(name))
+    if name in moved and helper == "ours":  # back in the list while its helper file is still there: it would run twice
+        return "stay", "both", {"name": name}
     if not isinstance(entry, dict):
         return "stay", "nocommand", {}
     if entry.get("type") in ("http", "sse") or entry.get("url"):
@@ -264,14 +410,15 @@ def classify(name, entry, place, moved, picked):
         return "stay", "name", {}
     if name.lower() in RESERVED:
         return "stay", "reserved", {}
+    if sum(1 for other in names if other.lower() == name.lower()) > 1:
+        return "stay", "twin", {}
     clean = without_passthrough(entry)
     if any("${" in text for _, text in strings_in(clean)):
         return "stay", "refs", {}
     where = looks_like_a_key(clean)
     if where is not None:
         return "stay", "secret", {"where": where}
-    helper = place.helper(name)
-    if helper.exists() and MARK not in helper.read_text(encoding="utf-8", errors="replace"):
+    if helper == "other":
         return "stay", "clash", {"name": name}
     if name.lower() not in KNOWN and name not in picked:
         return "stay", "unknown", {"name": name}
@@ -279,14 +426,15 @@ def classify(name, entry, place, moved, picked):
 
 
 def plan_rows(place, picked=()):
-    state = read_json(place.state, {})
-    moved = state.get("moved") if isinstance(state.get("moved"), dict) else {}
+    moved = read_state(place)[0].get("moved") or {}
+    servers = user_servers(place)
+    names = list(servers) + [name for name in moved if name not in servers]
     rows = []
-    for name, entry in user_servers(place).items():
-        action, why, extra = classify(name, entry, place, moved, picked)
+    for name, entry in servers.items():
+        action, why, extra = classify(name, entry, place, moved, picked, names)
         rows.append({"name": name, "action": action, "why": why, "extra": extra})
     for name in moved:  # moved earlier: no longer in the list, still worth one line
-        if place.helper(name).exists() and all(r["name"] != name for r in rows):
+        if name not in servers and helper_status(place.helper(name)) == "ours":
             rows.append({"name": name, "action": "done", "why": "done", "extra": {}})
     return rows
 
@@ -296,7 +444,7 @@ def plan_rows(place, picked=()):
 
 def q(value):
     """A YAML double-quoted scalar (JSON strings are valid YAML), so no value ever needs escaping by hand."""
-    return json.dumps(value, ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False).translate(LINE_ENDS)
 
 
 def key(text):
@@ -308,7 +456,7 @@ def emit(value, indent):
     pad = " " * indent
     if isinstance(value, dict) and value and all(not isinstance(v, (dict, list)) for v in value.values()):
         return "".join("\n{0}{1}: {2}".format(pad, key(k), q(v)) for k, v in value.items())
-    return " " + q(value) if not isinstance(value, dict) else " " + json.dumps(value, ensure_ascii=False)
+    return " " + q(value)
 
 
 def render_helper(name, entry, script):
@@ -356,12 +504,44 @@ def save_state(place, state):
     write_private(place.state, json.dumps(state, indent=2, ensure_ascii=False) + "\n")
 
 
+def keep_state(place, state):
+    """Save the record of moves. A failure here never undoes a step that already worked."""
+    try:
+        save_state(place, state)
+    except OSError:
+        pass
+
+
+def find_backup(place, name, record):
+    """(path, saved entry file) of the backup to restore `name` from: the one its record names, else the newest one saved
+    for that name (a record that is gone). None when there is no usable backup."""
+    named = record.get("backup")
+    if isinstance(named, str):
+        candidates = [Path(named)]
+    else:
+        try:
+            candidates = sorted(place.backups.glob("*.json"))
+        except OSError:
+            candidates = []
+    found = []
+    for candidate in candidates:
+        saved = read_json(candidate, {})
+        if saved.get("name") == name and isinstance(saved.get("entry"), dict) and saved["entry"]:
+            found.append((str(saved.get("saved_at", "")), str(candidate), candidate, saved))
+    if not found:
+        return None
+    best = max(found)
+    return best[2], best[3]
+
+
 def cmd_plan(place, lang, as_json):
     rows = plan_rows(place)
     if as_json:
         print(json.dumps([{"name": r["name"], "action": r["action"], "why": say(lang, r["why"], **r["extra"])} for r in rows],
                          indent=2, ensure_ascii=False))
         return 0
+    if read_state(place)[1]:
+        print(say(lang, "state_damaged", path=place.state))
     if not rows:
         print(say(lang, "none"))
         return 0
@@ -373,9 +553,6 @@ def cmd_plan(place, lang, as_json):
 
 def cmd_apply(place, lang, only, dry_run):
     script = Path(__file__).resolve()
-    state = read_json(place.state, {})
-    moved = state.get("moved") if isinstance(state.get("moved"), dict) else {}
-    servers = user_servers(place)
     todo = [r["name"] for r in plan_rows(place, only) if r["action"] == "move" and (not only or r["name"] in only)]
     if not todo:
         print(say(lang, "nothing_to_move"))
@@ -384,89 +561,125 @@ def cmd_apply(place, lang, only, dry_run):
         for name in todo:
             print(say(lang, "dry", name=name, path=place.helper(name)))
         return 0
+    state, damaged = read_state(place)
+    if damaged:  # the record of earlier moves is never written over
+        print(say(lang, "state_damaged", path=place.state))
+        return 1
+    servers = read_list(place)
+    if servers is None:
+        print(say(lang, "list_unreadable", path=place.claude_json))
+        return 1
     if shutil.which("claude") is None:
         print(say(lang, "claude_missing"))
         return 2
+    moved = state.setdefault("moved", {})
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S")
     code = 0
     for name in todo:
-        entry = servers[name]
-        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S")
-        backup = place.backups / "{0}-{1}.json".format(name, stamp)
-        helper = place.helper(name)
+        entry, helper, backup = servers[name], place.helper(name), None
         try:
-            write_private(backup, json.dumps({"name": name, "scope": "user", "saved_at": now(), "entry": entry},
-                                             indent=2, ensure_ascii=False) + "\n")
+            backup = write_new(place.backups, "{0}-{1}".format(name, stamp), json.dumps(
+                {"name": name, "scope": "user", "saved_at": now(), "entry": entry}, indent=2, ensure_ascii=False) + "\n")
             write_private(helper, render_helper(name, entry, script))
-        except OSError:
+            moved[name] = {"helper": str(helper), "backup": str(backup), "moved_at": now()}
+            save_state(place, state)  # before the entry leaves the list: there is always a record to undo from
+        except (OSError, UnicodeError):
+            moved.pop(name, None)
+            forget(helper)
+            forget(backup)
             print(say(lang, "failed", name=name, why=say(lang, "why_write")))
             code = 1
             continue
-        result = claude("mcp", "remove", "--scope", "user", name)
-        if result is None or result.returncode != 0:
-            helper.unlink()
+        claude("mcp", "remove", "--scope", "user", name)  # what happened is read from the list, never from the exit code
+        listed = read_list(place)
+        if listed is None:  # cannot tell: keep the helper, the record and the backup, which can undo it
+            print(say(lang, "unsure", name=name, backup=backup, script=script))
+            return 1
+        if name in listed:  # it did not move: undo what this attempt made
+            moved.pop(name, None)
+            forget(helper)
+            forget(backup)
+            keep_state(place, state)
             print(say(lang, "failed", name=name, why=say(lang, "why_remove")))
             code = 1
             continue
-        if name in user_servers(place):  # confirmed by the list itself, not by the command's say-so
-            helper.unlink()
-            print(say(lang, "failed", name=name, why=say(lang, "why_check")))
-            code = 1
-            continue
-        moved[name] = {"helper": str(helper), "backup": str(backup), "moved_at": now()}
-        state["moved"] = moved
-        save_state(place, state)
         print(say(lang, "moved", name=name, backup=backup, script=script))
     return code
 
 
 def cmd_restore(place, lang, names, everything):
-    state = read_json(place.state, {})
-    moved = state.get("moved") if isinstance(state.get("moved"), dict) else {}
-    targets = list(moved) if everything else names
+    state, damaged = read_state(place)
+    moved = state.setdefault("moved", {})
+    targets = (list(moved) + [name for name in helper_names(place) if name not in moved]) if everything else list(names)
     if not targets:
         print(say(lang, "nothing_to_move"))
         return 0
     if shutil.which("claude") is None:
         print(say(lang, "claude_missing"))
         return 2
+    if damaged:  # the unreadable file stays beside the new record, never replaced by it
+        try:
+            os.replace(str(place.state), str(place.state) + ".damaged")
+        except OSError:
+            pass
     code = 0
     for name in targets:
-        record = moved.get(name)
-        saved = read_json(Path(record["backup"]), {}) if record else {}
-        if not saved.get("entry"):
+        listed = read_list(place)
+        if listed is None:
+            print(say(lang, "list_unreadable", path=place.claude_json))
+            return 1
+        if not NAME_OK.match(name):
             print(say(lang, "restore_none", name=name))
             code = 1
             continue
-        if name in user_servers(place):
-            print(say(lang, "restore_exists", name=name))
-            continue
-        result = claude("mcp", "add-json", "--scope", "user", name, json.dumps(saved["entry"], ensure_ascii=False))
-        if result is None or result.returncode != 0 or name not in user_servers(place):
-            print(say(lang, "restore_failed", name=name, why=say(lang, "why_remove"), backup=record["backup"]))
+        helper = place.helper(name)
+        mine = helper_status(helper)
+        record = moved.get(name) if isinstance(moved.get(name), dict) else {}
+        if name not in moved and mine != "ours":  # never moved by this script (a record that is gone leaves its helper file)
+            print(say(lang, "restore_none", name=name))
             code = 1
             continue
-        helper = place.helper(name)
-        if helper.exists() and MARK in helper.read_text(encoding="utf-8", errors="replace"):
-            helper.unlink()
-        elif helper.exists():
+        if name in listed:  # back already: by hand, or a move that stopped before it took the entry out
+            if mine == "ours":
+                forget(helper)
+                print(say(lang, "restored_already", name=name))
+            else:
+                print(say(lang, "restore_exists", name=name))
+            moved.pop(name, None)
+            keep_state(place, state)
+            continue
+        found = find_backup(place, name, record)
+        if found is None:
+            print(say(lang, "restore_none", name=name))
+            code = 1
+            continue
+        backup, saved = found
+        claude("mcp", "add-json", "--scope", "user", name, json.dumps(saved["entry"], ensure_ascii=False))
+        listed = read_list(place)
+        if listed is None or name not in listed:
+            print(say(lang, "restore_failed", name=name, why=say(lang, "why_add"), backup=backup))
+            code = 1
+            continue
+        if mine == "ours":
+            forget(helper)
+        elif mine == "other":
             print(say(lang, "kept_file", path=helper))
-        del moved[name]
-        state["moved"] = moved
-        save_state(place, state)
+        moved.pop(name, None)
+        keep_state(place, state)
         print(say(lang, "restored", name=name))
     return code
 
 
 def cmd_offer(place, lang):
-    state = read_json(place.state, {})
-    if state.get("offered_at"):
+    state, damaged = read_state(place)
+    if damaged or state.get("offered_at"):
         return 0
     names = sorted(r["name"] for r in plan_rows(place) if r["action"] == "move")
     if not names:
         return 0
     print(say(lang, "offer", names=", ".join(names), script=Path(__file__).resolve()))
     state["offered_at"] = now()
-    save_state(place, state)
+    keep_state(place, state)
     return 0
 
 

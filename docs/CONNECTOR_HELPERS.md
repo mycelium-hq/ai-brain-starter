@@ -11,10 +11,10 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/connector-helpers.py restore -
 ```
 
 - `plan` says what would move and why each of the others stays. It changes nothing.
-- `apply` moves them. Before each move, the connector's entry is saved in `~/.claude/connector-helpers-backup/` (only you can read it). `apply --dry-run` shows what it would do; `apply --only whatsapp,slack` moves just those.
-- `restore NAME` or `restore --all` puts connectors back exactly as they were and removes only the helper files this script made.
+- `apply` moves them. Before each move, the connector's entry is saved in `~/.claude/connector-helpers-backup/` (only you can read it; a backup is never overwritten) and the move is written in `~/.claude/connector-helpers.json`. `apply --dry-run` shows what it would do; `apply --only whatsapp,slack` moves just those.
+- `restore NAME` or `restore --all` puts connectors back with the settings they had and removes only the helper files this script made. It works from the backups even if the record of moves was lost.
 
-Nothing is moved unless you run `apply`. The script never edits `~/.claude.json` itself: it asks Claude Code to remove or add each connector, then checks the list.
+Nothing is moved unless you run `apply`. The script never edits `~/.claude.json` itself: it asks Claude Code to remove or add each connector, then reads the list again to see what really happened, whatever the command answered. If it cannot tell, it keeps the helper file, the backup and the record, and says how to put the connector back. If the record of moves is damaged, `apply` and the offer leave it alone and say so.
 
 ## What moves, and what stays
 
@@ -23,11 +23,12 @@ Nothing is moved unless you run `apply`. The script never edits `~/.claude.json`
 | WhatsApp, iMessage and Slack connectors that run a program on your computer | Cloud connectors (anything with a web address: Granola, Google, Gmail and so on). They run nothing on your computer. |
 | Any other program-based connector you name with `apply --only NAME` (you decide) | A connector whose settings hold a key. Keep the key in an environment variable the program reads, take it out of the connector's settings, and run `plan` again. |
 | | A connector you want in every conversation (a notes bridge, a browser): it is not on the list, so it stays unless you name it. |
+| | Two connectors whose names differ only by capital letters (a Mac keeps one file for both). |
 | | Connectors in a project's own `.mcp.json`, and a helper file you wrote yourself (it is never overwritten). |
 
 ## Keys and `${NAME}`
 
-A helper file is a plain file, so it never holds a key. Claude Code does not fill in `${NAME}` inside a helper's connector settings (the program would receive the literal text). It does give the helper's program the environment Claude Code itself runs in. So a setting that is only `NAME: "${NAME}"` is left out of the helper file, and the program reads `NAME` from the environment exactly as before. A connector with any other `${...}` reference stays where it is.
+A helper file is a plain file, so no connector with a key goes into one. The check looks at the name of each setting (a name with `KEY`, `TOKEN`, `SECRET`, `PASSWORD` and the like), at how well-known keys start (Slack, Anthropic, OpenAI, Stripe, GitHub, GitLab, AWS, Google, a password inside a web address), at flags named like a key, and at any long random-looking run of letters and digits. When in doubt the connector stays, and `plan` says where the doubt is (never the value). Claude Code does not fill in `${NAME}` inside a helper's connector settings (the program would receive the literal text). It does give the helper's program the environment Claude Code itself runs in. So a setting that is only `NAME: "${NAME}"` is left out of the helper file, and the program reads `NAME` from the environment exactly as before. A connector with any other `${...}` reference stays where it is.
 
 ## What to know
 

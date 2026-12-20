@@ -9,6 +9,8 @@ pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+# A developer's own CLAUDE_CONFIG_DIR must never be where this test writes: the sandbox has to drop it.
+export CLAUDE_CONFIG_DIR="$WORK/their-real-config"
 # shellcheck source=lib/sandbox_home.sh
 . "$ROOT/tests/integration/lib/sandbox_home.sh"
 sandbox_home "$WORK/home"; mkdir -p "$WORK/bin"
@@ -17,12 +19,20 @@ CALLS="$WORK/claude-calls"; export CALLS
 LIST="$HOME/.claude.json"
 AGENTS="$HOME/.claude/agents"
 STATE="$HOME/.claude/connector-helpers.json"
+BACKUPS="$HOME/.claude/connector-helpers-backup"
 
+if [ -z "${CLAUDE_CONFIG_DIR:-}" ] && [ ! -e "$WORK/their-real-config" ]; then pass "the sandbox drops CLAUDE_CONFIG_DIR, so nothing reaches a real config folder"
+else fail "CLAUDE_CONFIG_DIR survived the sandbox"; fi
+
+# The stand-in edits $HOME/.claude.json like Claude Code's own command. FAIL_* make it refuse before touching anything;
+# REMOVE_THEN_FAIL takes the entry out and then exits 1 (what a timeout can look like); REMOVE_NOOP exits 0 and does
+# nothing; REMOVE_CORRUPT takes the entry out and leaves the list unreadable.
 cat > "$WORK/bin/claude" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
 [ "${FAIL_REMOVE:-0}" = 1 ] && [ "$2" = remove ] && exit 1
 [ "${FAIL_ADD:-0}" = 1 ] && [ "$2" = add-json ] && exit 1
+[ "${REMOVE_NOOP:-0}" = 1 ] && [ "$2" = remove ] && exit 0
 python3 - "$@" <<'PY'
 import json, os, sys
 args = sys.argv[1:]
@@ -41,6 +51,10 @@ else:
     sys.exit(2)
 json.dump(data, open(path, "w"))
 PY
+rc=$?
+[ "$rc" = 0 ] && [ "${REMOVE_THEN_FAIL:-0}" = 1 ] && [ "$2" = remove ] && exit 1
+[ "$rc" = 0 ] && [ "${REMOVE_CORRUPT:-0}" = 1 ] && [ "$2" = remove ] && printf '{broken' > "$HOME/.claude.json"
+exit "$rc"
 STUB
 chmod +x "$WORK/bin/claude"
 
@@ -54,19 +68,27 @@ cat > "$LIST" <<'JSON'
   "imessage": {"command": "uv", "args": ["run", "imsg.py"], "env": {"OUT_DIR": "/tmp/out with spaces", "LANGUAGE": "es"}},
   "slack": {"type": "stdio", "command": "npx", "args": ["-y", "slack-mcp-server-for-teams-integration-v2"], "env": {"SLACK_TOKEN": "${SLACK_TOKEN}"}},
   "notes": {"command": "notes-mcp", "env": {"NOTES_API_KEY": "made-up-value-for-the-test"}},
-  "argkey": {"command": "x", "args": ["--t", "xoxb-FAKE-not-a-real-token-1234567890"]},
+  "argkey": {"command": "x", "args": ["--t", "@XOXB@"]},
   "tele": {"command": "tele", "args": ["--token", "${TELE}"]},
   "granola": {"type": "http", "url": "https://example.test/mcp"},
   "mine": {"command": "./my-own.sh", "args": ["--flag"]},
   "zed": {"command": "zed-mcp"}
  }}
 JSON
+# The shape of a Slack bot token, joined here so no scanner takes this file for a leak.
+python3 -c 'import sys; p = sys.argv[1]; t = open(p).read().replace("@XOXB@", "xox" + "b-FAKE-not-a-real-token-1234567890"); open(p, "w").write(t)' "$LIST"
 mkdir -p "$AGENTS"; printf -- '---\nname: zed\ndescription: written by hand\n---\nmine\n' > "$AGENTS/zed.md"
 cp "$AGENTS/zed.md" "$WORK/zed.before"
 cp "$LIST" "$WORK/list.before"
 
 keys() { python3 -c 'import json,sys; print(" ".join(sorted(json.load(open(sys.argv[1]))["mcpServers"])))' "$LIST"; }
 run() { PATH="$WORK/bin:$PATH" python3 "$SCRIPT" --lang en "$@"; }
+# A new throwaway home whose list is read from stdin.
+fresh() {
+  rm -rf "${WORK:?}/home"; sandbox_home "$WORK/home"
+  mkdir -p "$AGENTS"; rm -f "$CALLS"
+  cat > "$LIST"
+}
 ALL="argkey granola imessage mine notes slack tele whatsapp zed"
 
 echo "== case 1: the plan says what moves and why the rest stays, and changes nothing =="
@@ -84,7 +106,7 @@ if grep -q "looks like a key (NOTES_API_KEY)" <<<"$TEXT" && grep -q "looks like 
   pass "a key is named by where it sits, never by its value"; else fail "plan does not say where the keys are"; fi
 grep -q "apply --only mine" <<<"$TEXT" && pass "an unchecked connector says how to move it anyway" || fail "no --only hint for mine"
 grep -q "runs nothing on this computer" <<<"$TEXT" && pass "the cloud connector says why it stays" || fail "no cloud line"
-if ! grep -q "xoxb-FAKE\|made-up-value" <<<"$TEXT$PLAN"; then pass "no key value is printed"; else fail "a key value was printed"; fi
+if ! grep -q "b-FAKE-not-a-real\|made-up-value" <<<"$TEXT$PLAN"; then pass "no key value is printed"; else fail "a key value was printed"; fi
 if [ ! -e "$CALLS" ] && cmp -s "$LIST" "$WORK/list.before"; then pass "plan changed nothing"; else fail "plan changed something"; fi
 
 echo "== case 2: a dry run says what it would do and does it nowhere =="
@@ -117,11 +139,28 @@ grep -q 'OUT_DIR: "/tmp/out with spaces"' "$AGENTS/imessage.md" && pass "a value
 if ! grep -q 'env:\|SLACK_TOKEN' "$AGENTS/slack.md"; then pass "a NAME: \${NAME} setting is left out: the program inherits it"; else fail "pass-through setting was written"; fi
 grep -q 'slack-mcp-server-for-teams-integration-v2' "$AGENTS/slack.md" && pass "a long package name is not mistaken for a key" || fail "package name dropped or flagged"
 if ! grep -rq '\${' "$AGENTS"; then pass "no \${VARIABLE} reference is ever written to a helper file"; else fail "a variable reference was written"; fi
-if ! grep -rq 'xoxb-FAKE\|made-up-value' "$AGENTS" "$HOME/.claude/connector-helpers.json" "$HOME/.claude/connector-helpers-backup"; then pass "no key is in any helper file, backup or state"; else fail "a key leaked"; fi
+if ! grep -rq 'b-FAKE-not-a-real\|made-up-value' "$AGENTS" "$STATE" "$BACKUPS"; then pass "no key is in any helper file, backup or state"; else fail "a key leaked"; fi
 cmp -s "$AGENTS/zed.md" "$WORK/zed.before" && pass "a helper file the person wrote is untouched" || fail "zed.md changed"
-B="$(find "$HOME/.claude/connector-helpers-backup" -name 'whatsapp-*.json' | head -1)"
+B="$(find "$BACKUPS" -name 'whatsapp-*.json' | head -1)"
 if [ -n "$B" ] && [ "$(stat -c %a "$B" 2>/dev/null || stat -f %Lp "$B")" = 600 ]; then pass "the backup is readable only by its owner"; else fail "backup missing or readable by others"; fi
-grep -q '\${SLACK_TOKEN}' "$(find "$HOME/.claude/connector-helpers-backup" -name 'slack-*.json' | head -1)" && pass "the backup keeps the entry exactly as it was" || fail "backup changed the entry"
+if python3 - "$BACKUPS" "$WORK/list.before" <<'PY'
+import glob, json, os, sys
+before = json.load(open(sys.argv[2]))["mcpServers"]
+files = glob.glob(os.path.join(sys.argv[1], "*.json"))
+assert len(files) == 3, files
+for f in files:
+    saved = json.load(open(f))
+    assert saved["entry"] == before[saved["name"]], saved["name"]
+PY
+then pass "each backup keeps its entry exactly as it was, \${VARIABLE} references included"; else fail "a backup changed its entry"; fi
+if python3 - "$STATE" "$BACKUPS" <<'PY'
+import json, os, sys
+moved = json.load(open(sys.argv[1]))["moved"]
+assert sorted(moved) == ["imessage", "slack", "whatsapp"], moved
+for name, record in moved.items():
+    assert os.path.exists(record["backup"]) and os.path.exists(record["helper"]), name
+PY
+then pass "every move is recorded with its backup and its helper file"; else fail "the record of moves is wrong"; fi
 
 echo "== case 4: a second apply finds nothing to move; --only moves a connector that was not checked =="
 : > "$CALLS"
@@ -155,26 +194,32 @@ then pass "every entry is identical to the one that was there at the start"; els
 OUT="$(run restore whatsapp)"; rc=$?
 if [ "$rc" = 1 ] && grep -q "was not moved by this script" <<<"$OUT" && [ ! -s "$CALLS" ]; then pass "restoring one this script did not move asks Claude Code for nothing"; else fail "restore of an unmoved entry acted: $OUT"; fi
 
-echo "== case 5b: restore when the entry came back by hand, or Claude Code refuses, or the file is not ours =="
+echo "== case 5b: the entry came back by hand, Claude Code refuses to put it back, or the file is not ours =="
 run apply --only whatsapp >/dev/null
 python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["mcpServers"]["whatsapp"]={"command":"their-own"}; json.dump(d,open(p,"w"))' "$LIST"
+OUT="$(run plan --json)"
+if grep -q "would run twice" <<<"$OUT"; then pass "an entry back in the list beside its helper file is called out, not counted as done"; else fail "plan hides the double: $OUT"; fi
 OUT="$(run restore whatsapp)"
-if grep -q "already in Claude Code's list" <<<"$OUT" && [ -f "$AGENTS/whatsapp.md" ] && grep -q '"their-own"' "$LIST"; then
-  pass "an entry the person put back is never overwritten, and the helper file stays"; else fail "restore over a present entry: $OUT"; fi
-python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); del d["mcpServers"]["whatsapp"]; json.dump(d,open(p,"w"))' "$LIST"
+if grep -q "already back in Claude Code's list" <<<"$OUT" && [ ! -e "$AGENTS/whatsapp.md" ] && grep -q '"their-own"' "$LIST"; then
+  pass "the entry the person put back is never overwritten, and the helper file goes so it does not run twice"; else fail "restore over a present entry: $OUT"; fi
+cp "$WORK/list.before" "$LIST"
+run apply --only whatsapp >/dev/null
 OUT="$(FAIL_ADD=1 run restore whatsapp)"; rc=$?
-if [ "$rc" = 1 ] && grep -q "Could not put whatsapp back" <<<"$OUT" && grep -q "connector-helpers-backup" <<<"$OUT" && [ -f "$AGENTS/whatsapp.md" ]; then
-  pass "a refused restore says where the backup is and keeps the helper file"; else fail "refused restore unclear: $OUT"; fi
+if [ "$rc" = 1 ] && grep -q "Could not put whatsapp back" <<<"$OUT" && grep -q "did not put it back in its list" <<<"$OUT" && grep -q "connector-helpers-backup" <<<"$OUT" && [ -f "$AGENTS/whatsapp.md" ]; then
+  pass "a refused restore says what failed and where the backup is, and keeps the helper file"; else fail "refused restore unclear: $OUT"; fi
 printf -- '---\nname: whatsapp\n---\nwritten by hand later\n' > "$AGENTS/whatsapp.md"
 OUT="$(run restore whatsapp)"
 if grep -q "was not made by this script" <<<"$OUT" && grep -q 'written by hand later' "$AGENTS/whatsapp.md"; then pass "a helper file the person replaced is left alone"; else fail "restore touched a file that is not ours: $OUT"; fi
 rm -f "$AGENTS/whatsapp.md"
+cp "$WORK/list.before" "$LIST"; rm -f "$STATE"; rm -rf "$BACKUPS"
 
 echo "== case 6: Claude Code refuses the change: the connector stays exactly where it was =="
 : > "$CALLS"
 FAIL_REMOVE=1 run apply >/dev/null; rc=$?
 if [ "$rc" = 1 ] && [ "$(keys)" = "$ALL" ] && [ ! -e "$AGENTS/whatsapp.md" ] && [ ! -e "$AGENTS/imessage.md" ] && [ ! -e "$AGENTS/slack.md" ]; then
   pass "exit 1, list unchanged, no helper file left behind"; else fail "refused remove left a mess (rc=$rc, list $(keys))"; fi
+if [ -z "$(ls "$BACKUPS" 2>/dev/null)" ] && python3 -c 'import json,sys; assert not json.load(open(sys.argv[1])).get("moved"), "a move was recorded"' "$STATE"; then
+  pass "no backup and no record of a move that did not happen"; else fail "a failed move left a backup or a record"; fi
 
 echo "== case 7: no claude command: says so and changes nothing =="
 OUT="$(PATH="/usr/bin:/bin" python3 "$SCRIPT" --lang en apply)"; rc=$?
@@ -204,5 +249,202 @@ assert mod.main(["--lang", "en", "restore", "--all"]) == 2
 assert mod.main(["--lang", "en", "offer"]) == 0
 PY
 then pass "apply and restore refuse, offer stays silent"; else fail "Windows is not guarded"; fi
+
+echo "== case 11: a key hides in more places than its name: each keeps its connector where it is =="
+# Made up, joined here so no scanner takes this file for a leak: shapes of Slack browser tokens and of a long hex key.
+S1="xox""c-1111111111-2222222222"; S2="xox""d-3333333333-4444444444"; H40="0123456789abcdef0123456789abcdef01234567"
+fresh <<JSON
+{"mcpServers": {
+  "slack": {"command": "slack-mcp", "args": ["--t", "$S1"]},
+  "whatsapp": {"command": "uv", "args": ["--token", "short", "run", "x.py"]},
+  "imessage": {"command": "uv", "args": ["--t", "$H40", "run", "x.py"]},
+  "k4": {"command": "x", "env": {"SLACK_XOXD": "$S2"}},
+  "k5": {"command": "x", "args": ["--password=letmein"]},
+  "k6": {"command": "x", "args": ["postgres://user:pw12@db.example.test/x"]},
+  "k7": {"command": "x", "args": ["--t", "aB3-xK9_pQ2lM7nR5tY1uV8wZ4cD6eF0gH"]}
+}}
+JSON
+cp "$LIST" "$WORK/c11.before"
+PLAN="$(run plan --json)"
+if python3 - "$PLAN" <<'PY'
+import json, sys
+rows = json.loads(sys.argv[1])
+assert len(rows) == 7, rows
+for row in rows:
+    assert row["action"] == "stay" and "looks like a key" in row["why"], row
+PY
+then pass "a Slack browser token, a key flag, a long hex key, a token under an innocent name, a password flag, a password in a web address and a random run each keep the connector"; else fail "a key shape slipped through: $PLAN"; fi
+: > "$CALLS"; OUT="$(run apply)"
+if [ ! -s "$CALLS" ] && cmp -s "$LIST" "$WORK/c11.before" && [ -z "$(ls "$AGENTS")" ] && ! grep -q "$S1\|$S2\|$H40" <<<"$OUT$PLAN"; then
+  pass "apply moves none of them, copies none of them and prints none of them"; else fail "apply moved a connector that holds a key: $OUT"; fi
+fresh <<'JSON'
+{"mcpServers": {
+  "slack": {"command": "npx", "args": ["-y", "slack-mcp-server-for-teams-integration-v2"]},
+  "imessage": {"command": "uv", "args": ["--directory", "/Users/someone42/projects/imessage-mcp-server-checkout", "run", "main.py"]},
+  "whatsapp": {"command": "uv", "args": ["--disk-cache-size", "100"], "env": {"SLACK_TEAM_ID": "T0123ABCDE", "LANGUAGE": "es"}}
+}}
+JSON
+OUT="$(run plan --json)"
+if python3 - "$OUT" <<'PY'
+import json, sys
+assert {r["name"]: r["action"] for r in json.loads(sys.argv[1])} == {"slack": "move", "imessage": "move", "whatsapp": "move"}
+PY
+then pass "a package name made of words, a folder path with digits and short ids are not mistaken for keys"; else fail "a false alarm: $OUT"; fi
+
+echo "== case 12: two names that differ only by capitals share one file on a Mac: both stay =="
+fresh <<'JSON'
+{"mcpServers": {"WhatsApp": {"command": "wa-one"}, "whatsapp": {"command": "wa-two"}, "slack": {"command": "slack-mcp"}}}
+JSON
+cp "$LIST" "$WORK/c12.before"
+OUT="$(run plan)"
+if [ "$(grep -c "same name apart from capital letters" <<<"$OUT")" = 2 ]; then pass "plan says why each of the two stays"; else fail "twin lines missing: $OUT"; fi
+run apply >/dev/null; rc=$?
+if [ "$rc" = 0 ] && [ "$(keys)" = "WhatsApp whatsapp" ] && [ ! -e "$AGENTS/whatsapp.md" ] && [ ! -e "$AGENTS/WhatsApp.md" ] && [ -n "$(ls "$BACKUPS")" ] && python3 -c 'import os,sys; assert not [f for f in os.listdir(sys.argv[1]) if "whatsapp" in f.lower()]' "$BACKUPS"; then
+  pass "neither is moved, neither gets a helper file or a backup, slack still moves"; else fail "a twin was moved or lost (list $(keys))"; fi
+python3 - "$LIST" "$WORK/c12.before" <<'PY' && pass "both entries are exactly as they were" || fail "a twin entry changed"
+import json, sys
+now, before = (json.load(open(p))["mcpServers"] for p in sys.argv[1:3])
+assert now["WhatsApp"] == before["WhatsApp"] and now["whatsapp"] == before["whatsapp"]
+PY
+
+echo "== case 13: the remove took effect but Claude Code still exited with an error: nothing is lost =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}, "granola": {"type": "http", "url": "https://example.test/mcp"}}}
+JSON
+cp "$LIST" "$WORK/c13.before"
+OUT="$(REMOVE_THEN_FAIL=1 run apply)"; rc=$?
+if [ "$rc" = 0 ] && grep -q "Moved whatsapp" <<<"$OUT" && [ "$(keys)" = "granola" ] && [ -f "$AGENTS/whatsapp.md" ]; then
+  pass "the list says it is gone, so it is reported as moved and its helper file stays"; else fail "wrong after a remove with an error exit (rc=$rc): $OUT"; fi
+python3 -c 'import json,sys; assert "whatsapp" in json.load(open(sys.argv[1]))["moved"]' "$STATE" && pass "the move is recorded" || fail "no record of the move"
+run restore whatsapp >/dev/null
+python3 - "$LIST" "$WORK/c13.before" <<'PY' && pass "restore brings it back as it was" || fail "restore after an error exit differs"
+import json, sys
+now, before = (json.load(open(p))["mcpServers"] for p in sys.argv[1:3])
+assert now == before
+PY
+
+echo "== case 14: Claude Code says it worked and did nothing: the connector stays, no helper file is left =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}}}
+JSON
+cp "$LIST" "$WORK/c14.before"
+OUT="$(REMOVE_NOOP=1 run apply)"; rc=$?
+if [ "$rc" = 1 ] && grep -q "Could not move whatsapp" <<<"$OUT" && cmp -s "$LIST" "$WORK/c14.before" && [ ! -e "$AGENTS/whatsapp.md" ]; then
+  pass "exit 1, list unchanged, helper file removed"; else fail "a remove that did nothing was trusted (rc=$rc): $OUT"; fi
+if [ -z "$(ls "$BACKUPS" 2>/dev/null)" ] && python3 -c 'import json,sys; assert not json.load(open(sys.argv[1])).get("moved")' "$STATE"; then
+  pass "no backup and no record left for a move that did not happen"; else fail "leftovers after a remove that did nothing"; fi
+
+echo "== case 15: the list cannot be read after the remove: nothing is deleted, the way back is named =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}, "granola": {"type": "http", "url": "https://example.test/mcp"}}}
+JSON
+cp "$LIST" "$WORK/c15.before"
+OUT="$(REMOVE_CORRUPT=1 run apply)"; rc=$?
+if [ "$rc" = 1 ] && grep -q "Could not tell whether whatsapp was taken out" <<<"$OUT" && [ -f "$AGENTS/whatsapp.md" ] && [ -n "$(ls "$BACKUPS")" ] \
+   && python3 -c 'import json,sys; assert "whatsapp" in json.load(open(sys.argv[1]))["moved"]' "$STATE"; then
+  pass "helper file, backup and record are all kept"; else fail "an unreadable list was taken as an answer (rc=$rc): $OUT"; fi
+OUT="$(run restore whatsapp)"; rc=$?
+if [ "$rc" = 1 ] && grep -q "cannot be read right now" <<<"$OUT" && [ -f "$AGENTS/whatsapp.md" ]; then pass "restore waits for a readable list instead of guessing"; else fail "restore guessed: $OUT"; fi
+printf '{"mcpServers": {"granola": {"type": "http", "url": "https://example.test/mcp"}}}' > "$LIST"
+run restore whatsapp >/dev/null
+python3 - "$LIST" "$WORK/c15.before" <<'PY' && pass "once the list is readable, restore puts the connector back as it was" || fail "restore after an unreadable list differs"
+import json, sys
+now, before = (json.load(open(p))["mcpServers"] for p in sys.argv[1:3])
+assert now == before
+PY
+
+echo "== case 16: a damaged record of moves is never written over =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}, "slack": {"command": "slack-mcp"}}}
+JSON
+cp "$LIST" "$WORK/c16.before"
+run apply >/dev/null
+python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["mcpServers"]["imessage"]={"command":"imsg"}; json.dump(d,open(p,"w"))' "$LIST"
+printf '{"moved": {"whatsapp": ' > "$STATE"; cp "$STATE" "$WORK/state.damaged"
+: > "$CALLS"
+OUT="$(run apply)"; rc=$?
+if [ "$rc" = 1 ] && grep -q "cannot be read" <<<"$OUT" && cmp -s "$STATE" "$WORK/state.damaged" && [ ! -s "$CALLS" ] && [ "$(keys)" = "imessage" ]; then
+  pass "apply refuses, asks Claude Code for nothing and leaves the damaged file as it is"; else fail "apply went on over a damaged record (rc=$rc): $OUT"; fi
+[ -z "$(run offer)" ] && cmp -s "$STATE" "$WORK/state.damaged" && pass "the offer stays silent and writes nothing" || fail "the offer touched a damaged record"
+grep -q "cannot be read" <<<"$(run plan)" && pass "plan says so" || fail "plan does not mention the damaged record"
+run restore --all >/dev/null; rc=$?
+if [ "$rc" = 0 ] && [ "$(keys)" = "imessage slack whatsapp" ] && [ ! -e "$AGENTS/whatsapp.md" ] && [ ! -e "$AGENTS/slack.md" ] && cmp -s "$STATE.damaged" "$WORK/state.damaged"; then
+  pass "restore --all rebuilds the list of moves from the helper files and backups, and keeps the damaged file beside the new record"; else fail "restore from a damaged record: list $(keys) rc=$rc"; fi
+python3 - "$LIST" "$WORK/c16.before" <<'PY' && pass "the two connectors are back exactly as they were" || fail "a rebuilt restore changed an entry"
+import json, sys
+now, before = (json.load(open(p))["mcpServers"] for p in sys.argv[1:3])
+assert now["whatsapp"] == before["whatsapp"] and now["slack"] == before["slack"]
+PY
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1])).get("moved") == {}' "$STATE" && pass "the new record is readable and empty" || fail "the new record is wrong"
+
+echo "== case 17: the record is gone but the helper file and backup are not: restore still finds the way back =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}, "notes": {"command": "notes-mcp"}}}
+JSON
+cp "$LIST" "$WORK/c17.before"
+run apply >/dev/null
+rm -f "$STATE"
+: > "$CALLS"
+OUT="$(run restore notes)"; rc=$?
+if [ "$rc" = 1 ] && grep -q "was not moved by this script" <<<"$OUT" && [ ! -s "$CALLS" ]; then pass "a name this script never moved still asks Claude Code for nothing"; else fail "restore of a stranger acted: $OUT"; fi
+run restore whatsapp >/dev/null
+python3 - "$LIST" "$WORK/c17.before" <<'PY' && [ ! -e "$AGENTS/whatsapp.md" ] && pass "the newest backup brings it back and the helper file goes" || fail "restore without a record failed"
+import json, sys
+now, before = (json.load(open(p))["mcpServers"] for p in sys.argv[1:3])
+assert now == before
+PY
+printf '{"moved": {"whatsapp": "oops"}}' > "$STATE"
+run apply >/dev/null; printf '{"moved": {"whatsapp": "oops"}}' > "$STATE"
+OUT="$(run restore whatsapp 2>&1)"
+if ! grep -q "Traceback" <<<"$OUT" && grep -q "Restored whatsapp" <<<"$OUT"; then pass "a record that is not a record does not crash restore"; else fail "restore crashed on a bad record: $OUT"; fi
+
+echo "== case 18: a helper file named like a connector but not ours, even a folder, never crashes or gets replaced =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}, "slack": {"command": "slack-mcp"}}}
+JSON
+mkdir -p "$AGENTS/slack.md"
+OUT="$(run plan 2>&1)"
+if ! grep -q "Traceback" <<<"$OUT" && grep -q "slack: a helper file named slack already exists" <<<"$OUT"; then pass "a folder in the way is a clash, not a crash"; else fail "folder in the way: $OUT"; fi
+run apply >/dev/null; rc=$?
+if [ "$rc" = 0 ] && [ -f "$AGENTS/whatsapp.md" ] && [ -d "$AGENTS/slack.md" ] && [ "$(keys)" = "slack" ]; then pass "the others still move and the folder is left alone"; else fail "apply with a folder in the way (rc=$rc, list $(keys))"; fi
+
+echo "== case 19: a backup is never overwritten, even in the same second =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "uv", "args": ["run", "wa.py"]}}}
+JSON
+run apply >/dev/null; run restore whatsapp >/dev/null; run apply >/dev/null
+if python3 - "$BACKUPS" <<'PY'
+import glob, json, os, sys
+files = glob.glob(os.path.join(sys.argv[1], "whatsapp-*.json"))
+assert len(files) == 2, files
+assert all(json.load(open(f))["name"] == "whatsapp" for f in files)
+PY
+then pass "two moves of the same connector leave two backups"; else fail "a backup was overwritten"; fi
+if python3 - "$SCRIPT" "$WORK/bk" <<'PY'
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("connector_helpers", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+folder = pathlib.Path(sys.argv[2])
+first = mod.write_new(folder, "whatsapp-20260101000000", "first")
+second = mod.write_new(folder, "whatsapp-20260101000000", "second")
+assert first != second and first.read_text() == "first" and second.read_text() == "second"
+PY
+then pass "a name already taken gets a number: the first backup is never replaced, whatever the clock says"; else fail "write_new replaced a backup"; fi
+
+echo "== case 20: characters that end a line in YAML or JavaScript are escaped in the helper file =="
+echo '{}' | fresh
+python3 - "$LIST" <<'PY'
+import json, sys
+json.dump({"mcpServers": {"imessage": {"command": "uv", "args": ["run", "a" + chr(0x2028) + "b" + chr(0x85) + "c"]}}}, open(sys.argv[1], "w"))
+PY
+run apply >/dev/null
+if python3 - "$AGENTS/imessage.md" <<'PY'
+import sys
+text = open(sys.argv[1], encoding="utf-8").read()
+assert not any(ch in text for ch in (chr(0x2028), chr(0x2029), chr(0x85))), "a raw line end is in the file"
+assert "\\" + "u2028" in text and "\\" + "u0085" in text, "the escapes are missing"
+PY
+then pass "no raw line separator reaches the front matter, and the value still reads the same"; else fail "a line separator was written raw"; fi
 
 echo; echo "passed=$PASS failed=$FAIL"; [ "$FAIL" = 0 ]
