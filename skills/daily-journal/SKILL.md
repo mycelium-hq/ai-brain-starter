@@ -61,7 +61,7 @@ Why: most people open `/journal`, type what happened, and leave. If the entry on
 
 2. **Enrich (opt-in, in place).** If the user keeps going, run Steps 2–9 at the natural pauses of the conversation (see "Conversation, not checklist") — follow-ups, gratitude, accountability, finalize the floor, run the full panel (it replaces the first take) — and **update the same file** (Step 7 is now an in-place update, not a fresh create). Never create a second file.
 
-**Graceful exit — applies at every step after the first save.** If the user signals done ("that's it," "save it," "I'm good"), goes quiet, or declines to continue at any point: **finalize the existing file in place and stop.** Flush any messages they typed since the last save into the verbatim appendix, do a quick floor re-check on the fuller picture, run the light idea/to-do scans (Steps 8/8.5) and Step 9 (<!-- vault-only -->index rebuild, <!-- /vault-only -->panel dissent log) on whatever exists, and confirm what you saved with Step 9's receipt. Never hold the entry hostage to any later step. This session's first take is already in the file; if it somehow is not, write it into the file and put its full text in your final message (Step 6), unless the user declined the panel this session or the crisis protocol is active. Re-prompt at most once. The entry already exists — your job from here is only to keep it current and let them go.
+**Graceful exit — applies at every step after the first save.** If the user signals done ("that's it," "save it," "I'm good"), goes quiet, or declines to continue at any point: **finalize the existing file in place and stop.** Flush any messages they typed since the last save into the verbatim appendix, do a quick floor re-check on the fuller picture, run the light idea scan (Step 8) and Step 9 (<!-- vault-only -->index rebuild, <!-- /vault-only -->panel dissent log) on whatever exists, then end with the review list if anything is on it (Step 8.5), or else confirm what you saved with Step 9's receipt. Never hold the entry hostage to any later step. This session's first take is already in the file; if it somehow is not, write it into the file and put its full text in your final message (Step 6), unless the user declined the panel this session or the crisis protocol is active. Re-prompt at most once. The entry already exists — your job from here is only to keep it current and let them go.
 
 **Panel-Always Rule.** Every entry carries a `## Panel dialogue` section, and every session that saves to the entry adds its own block there.
 - **Blocks are append-only.** A session writes and edits only its own block, never an earlier session's. On a resumed day each new block opens with an italic session label in the entry's language (`*Later session, HH:MM:*`), and the label stays when the full panel replaces the first take.
@@ -315,7 +315,7 @@ Let them answer freely — don't make them go priority-by-priority robotically. 
 **Monday addition:** If today is Monday, add a focusing question after the opener:
 > "It's Monday. Before we go deeper: what's the ONE thing this week that, if you got it done, would make everything else easier or unnecessary?"
 
-Capture their answer. After saving the journal entry (Step 9), update the weekly focus file (check CLAUDE.md for the path, e.g. `🏠 Home/✅ This Week.md`) with their answer as the new "ONE thing" and, before the receipt and never on a Low floor, ask them to pick their top 5 for the week from their to-do list. Replace the previous week's items only once they've picked. This is the weekly reset for the focusing file.
+Capture their answer. After saving the journal entry (Step 9), update the weekly focus file (check CLAUDE.md for the path, e.g. `🏠 Home/✅ This Week.md`) with their answer as the new "ONE thing" and, before the receipt (never on a Low floor, and not once they've said they're done), ask them to pick their top 5 for the week from their to-do list. Replace the previous week's items only once they've picked. This is the weekly reset for the focusing file.
 
 ### Step 1.5: Capture-first save — write the entry NOW
 
@@ -846,9 +846,9 @@ Before saving, scan the conversation for any **new business ideas, project ideas
 
 This is critical. New ideas need to cool off before getting attention. Whatever the main priority is stays the priority. Ideas are welcome — but they go in quarantine, not into action. Parking an idea doesn't stop the panel from discussing it with them: if they want to think it through, run a round.
 
-### Step 8.5: To-Do Extraction
+### Step 8.5: The review list (their yes before a to-do goes on their list)
 
-After saving the journal entry, scan the full conversation for any **action items, follow-ups, or things they said they need to do**. Look for:
+Scan the full conversation for any **action items, follow-ups, or things they said they need to do**. Look for:
 - "Remind me to..." / "I need to..." / "I should..." / "I have to..."
 - Follow-ups promised to people
 - Conversations they flagged as needed (hard talk with X, call with Y)
@@ -858,21 +858,32 @@ After saving the journal entry, scan the full conversation for any **action item
 
 Something they said they finished was checked off when they said it (standing rule): never file it here as a to-do.
 
-If you find any other items:
-1. Read the personal to-do file (check CLAUDE.md for the path) to check for duplicates
-2. Add a new section at the top (after frontmatter):
+**No to-do goes on their list without their yes.** A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask and say so in one line. Everything else you found waits for one short review list, shown once when they're done (or at the natural end). Finalize first (Step 7, then Step 9's <!-- vault-only -->index rebuild and <!-- /vault-only -->panel dissent log), so the entry never waits on their answer, and end that message with the list instead of the receipt:
+
+```
+Before I close tonight, I'd add these to your to-dos:
+- Send Marta the new launch date
+- Call the doctor
+Add them? Change the words or leave any out.
+```
+
+- One line each: the task alone, in their words, the way they'd want to read it on their list. Never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back» or «…because the pain scares me»). They can add more when they change the words.
+- Read the personal to-do file first (check CLAUDE.md for the path) and leave out what's already on it.
+- Add only what they keep, with the words they changed: a new section at the top of the personal to-do file (after frontmatter), then today's date in its `updated:` field. End that reply with the receipt, whose **Filed** line names what you added; don't announce it separately.
 
 ```markdown
 ## 📋 From Journal — [YYYY-MM-DD]
 
-- [ ] [task 1 — be specific, include context]
+- [ ] [the task, in their words]
 - [ ] [task 2]
 ```
 
-3. Update the `updated:` field in frontmatter to today's date
-4. The receipt's **Filed** line (Step 9) tells them; don't announce it separately.
+- They leave it unanswered, or say they're done without answering: add nothing, and don't write the lines anywhere; what they said stays in the entry as they said it. Ask at most once.
+- Either way, their reply to the list goes into the verbatim appendix like every message (one in-place update).
+- On a Low floor night or under the crisis protocol, don't show the list: the receipt is only "Saved." and nothing from the list is added. On a Low floor night, if they ask what was saved, tell them and offer the list then; under the crisis protocol, just tell them what was saved.
+- This list decides a journal session's to-dos: a session close in the same conversation files none of them and lists none in a session note.
 
-If no clear action items came up, skip silently — don't force it.
+If no clear action items came up, skip the list silently — don't force it.
 
 ### Step 9: After saving
 
@@ -905,14 +916,14 @@ wrong.
 <!-- /vault-only -->
 
 
-**When you finalize the entry, here or at a graceful exit, end that message with the receipt** (earlier replies don't carry it), after the panel and anything else you tell them, as its last lines: one line each, separated by plain line breaks, with no blank lines, bullets, trailing backslash or double space (some apps show those double-spaced). First line: "Saved. Tonight: [Floor]." Then only the lines that really happened this session, in this order, and never a line with nothing behind it:
+**When you finalize the entry, here or at a graceful exit, end that message with the receipt** (earlier replies don't carry it; when that message shows the review list, the receipt ends your reply to their answer instead), after the panel and anything else you tell them, as its last lines: one line each, separated by plain line breaks, with no blank lines, bullets, trailing backslash or double space (some apps show those double-spaced). First line: "Saved. Tonight: [Floor]." Then only the lines that really happened this session, in this order, and never a line with nothing behind it:
 
 **Habits:** Exercise, Reading
 **People:** Dani updated, Marta added
 **Filed:** "Send Marta the new launch date" in Get to-dos
 **Tomorrow:** call Mom before 10.
 
-Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do filed (Step 8.5) with where it went, Tomorrow the door (Step 6.5). On a Low floor night, or under the crisis protocol, the receipt is only "Saved."; if they ask what was saved, tell them. In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** nota de Dani actualizada, nota de Marta agregada, **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
+Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do they kept from the review list or asked you to add, with where it went, Tomorrow the door (Step 6.5). On a Low floor night, or under the crisis protocol, the receipt is only "Saved."; if they ask what was saved, tell them. In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** nota de Dani actualizada, nota de Marta agregada, **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
 
 Before the receipt, if relevant, and never on a Low floor or under the crisis protocol, connect the entry to a pattern from their data:
 - "This is your 3rd Courage entry this month — you're on a streak."

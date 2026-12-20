@@ -56,7 +56,7 @@ One read of the conversation. Compose everything in memory, then write in Phase 
 
 **Decisions.** New decisions: one file per decision in `Decisions/{timestamp}-{slug}.md` with frontmatter (`type: decision`, date, stakes, outcome placeholder). Capture the REASONING, not just the outcome. Backfill the Outcome on any prior decision (the hook pre-lists the open ones) this session resolved.
 
-**To-dos.** File to the user's canonical to-do destination(s). Self-contained rule: every task carries a `[context prefix]` OR wikilink OR URL OR file path so it stands alone out of session. Reconcile: check off (`- [x]`) anything completed this session, matched by substance.
+**To-dos.** File to the user's canonical to-do destination(s). To-dos from a journal entry (`/journal`) are the journal's review list's: it already added the ones the user kept, so file none of them here or in the session note. Self-contained rule: every task carries a `[context prefix]` OR wikilink OR URL OR file path so it stands alone out of session. Reconcile: check off (`- [x]`) anything completed this session, matched by substance.
 
 **Learnings — what to do better.** What did this session teach about how the user works, or how their system should work? A cleaner way to do a recurring thing, a friction point worth removing, a process that should change, an optimization worth applying. Capture it to the vault (Captures under "Learnings", or the user's improvements file if one is configured) so the brain compounds instead of just logging. **If an optimization is safe to apply right now, apply it — don't just note it.**
 

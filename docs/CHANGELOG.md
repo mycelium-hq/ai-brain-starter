@@ -20,6 +20,16 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-21: The journal asks before it adds to your to-dos
+
+**Who this affects:** anyone who uses `/journal`.
+
+- **Before:** at the end of an entry, the journal put every to-do it found in your to-do file on its own.
+- **Now:** when you're done, it shows them as one short list, each line just the task in your words, and asks once. Change the words or leave any out; it adds only what you keep. Ask for a to-do in so many words ("add call Marta to my to-dos") and it's added right away.
+- **On a hard night** it doesn't show the list, and what you said stays in your entry. On a low night, ask what was saved and it offers the list then.
+
+---
+
 ## 2026-12-20: Granola now really shows up in Claude Code
 
 **Who this affects:** anyone who installs or re-runs the installer.
