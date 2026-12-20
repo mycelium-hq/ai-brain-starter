@@ -13,7 +13,7 @@ Si decís que sí, esto queda en tu computadora:
   Marketplaces de plugins: {marketplaces}
   Plugins activados: {plugins}
   Skills copiadas de GitHub: {clones}
-?mcp   Servidores MCP remotos en ~/.claude/.mcp.json:
+?mcp   Servidor MCP remoto en Claude Code (~/.claude.json):
 *mcp     {name} ({host}): recibe tu conversación cuando se usa
   Herramientas, si faltan: {tools}
 ?it_tools   Quedan para tu equipo de IT, si faltan: {it_tools}

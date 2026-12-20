@@ -11,7 +11,8 @@ pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-export HOME="$WORK/home"; mkdir -p "$HOME" "$WORK/bin"
+. "$ROOT/tests/integration/lib/sandbox_home.sh"
+sandbox_home "$WORK/home"; mkdir -p "$WORK/bin"
 STORE="$HOME/fake-claude-store"; CALLS="$HOME/fake-claude-calls"
 cat > "$WORK/bin/claude" <<'STUB'
 #!/usr/bin/env bash

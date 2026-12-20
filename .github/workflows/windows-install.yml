@@ -453,7 +453,7 @@ jobs:
       # Bug 2 yields ZERO UserPromptSubmit hooks, so the ticket's '>= 7' floor
       # (7 = the PR-#254-era count; the template currently ships more, and grows)
       # cleanly separates a healthy install from the regression. Also assert MCP
-      # registration (.mcp.json parses and the default-profile servers are present).
+      # registration (the default profile's connector is in Claude Code's own list, ~/.claude.json).
       # Slash commands are a SEPARATE activation surface from skills, and until
       # 2026-08-19 bootstrap.ps1 installed the skills but never the commands --
       # so every Windows install had the meeting/journal/graphify skills with
@@ -492,7 +492,7 @@ jobs:
           Write-Host "slash-command install OK."
           exit 0
 
-      - name: assert install outcome (settings.json hooks + .mcp.json servers)
+      - name: assert install outcome (settings.json hooks + Claude Code's connectors)
         shell: pwsh
         run: |
           $fail = @()
@@ -517,20 +517,20 @@ jobs:
             }
           }
 
-          $mcp = Join-Path $userHome ".claude/.mcp.json"
-          if (-not (Test-Path -LiteralPath $mcp)) {
-            $fail += ".mcp.json missing at $mcp"
+          # tickets#8786: a connector counts only where Claude Code reads it. `claude mcp add --scope user`
+          # writes ~/.claude.json; Claude Code never reads ~/.claude/.mcp.json.
+          $cc = Join-Path $userHome ".claude.json"
+          if (-not (Test-Path -LiteralPath $cc)) {
+            $fail += "Claude Code's own list is missing at $cc"
           } else {
             $m = $null
-            try { $m = Get-Content -Raw -LiteralPath $mcp | ConvertFrom-Json }
-            catch { $fail += ".mcp.json is not valid JSON: $_" }
+            try { $m = Get-Content -Raw -LiteralPath $cc | ConvertFrom-Json -AsHashtable }
+            catch { $fail += ".claude.json is not valid JSON: $_" }
             if ($m) {
               $names = @()
-              if ($m.mcpServers) { $names = @($m.mcpServers.PSObject.Properties.Name) }
-              Write-Host "MCP servers registered: $($names -join ', ')"
-              foreach ($want in @("granola", "chatprd")) {
-                if ($names -notcontains $want) { $fail += "MCP server '$want' not registered in .mcp.json" }
-              }
+              if ($m.mcpServers) { $names = @($m.mcpServers.Keys) }
+              Write-Host "connectors in Claude Code: $($names -join ', ')"
+              if ($names -notcontains "granola") { $fail += "the granola connector is not in Claude Code" }
             }
           }
 
@@ -576,8 +576,8 @@ jobs:
           if ($s.enabledPlugins) {
             foreach ($p in $s.enabledPlugins.PSObject.Properties.Name) { $names += ($p -split '@')[0] }
           }
-          $mcp = Get-Content -Raw -LiteralPath (Join-Path $claude ".mcp.json") | ConvertFrom-Json
-          if ($mcp.mcpServers) { $names += @($mcp.mcpServers.PSObject.Properties.Name) }
+          $cc = Get-Content -Raw -LiteralPath (Join-Path $env:USERPROFILE ".claude.json") | ConvertFrom-Json -AsHashtable
+          if ($cc.mcpServers) { $names += @($cc.mcpServers.Keys) }
           if (Test-Path -LiteralPath (Join-Path $claude "skills/humanizer")) { $names += "humanizer" }
           if ($names.Count -eq 0) { $fail += "found nothing registered to compare - the check would be vacuous" }
           foreach ($name in $names) {

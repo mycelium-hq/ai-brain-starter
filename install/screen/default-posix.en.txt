@@ -18,7 +18,7 @@ If you say yes, this stays on your computer:
   Skills copied from GitHub: mycelium-hq/humanizer, obra/superpowers,
     yvgude/lean-ctx, CyberZenithX/Rich-Elicitation-Skill,
     vercel-labs/agent-skills
-  MCP servers in ~/.claude/.mcp.json, both remote:
+  MCP server added to Claude Code (~/.claude.json), remote:
     granola (mcp.granola.ai): receives conversation content when used
   Tools, if missing: Homebrew (macOS), git, Python, Node, pipx, gh,
     Claude Code, Obsidian, graphify, fastmcp, skill-seekers
