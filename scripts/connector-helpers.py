@@ -63,7 +63,12 @@ MARK = "ai-brain-starter:connector-helper"
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # Names Claude Code already uses for its own helpers: a file with one of them would shadow or be shadowed.
 RESERVED = {"claude", "explore", "plan", "general-purpose", "statusline-setup", "web-fetch"}
-SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL|COOKIE|AUTH|SESSION|BEARER|PRIVATE)", re.I)
+SECRET_WORDS = "KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL|COOKIE|AUTH|SESSION|BEARER|PRIVATE"
+SECRET_NAME = re.compile("(" + SECRET_WORDS + ")", re.I)
+# A word like that, then ':' or '=', inside a longer text ('?apikey=...', 'X-Api-Key:...', 'token=...'): what follows is the value.
+KEYED = re.compile("(" + SECRET_WORDS + r")[A-Za-z0-9_-]*\s*[:=]\s*(\S+)", re.I)
+# Where a key is usually joined to something else in a longer text (a web address, a header, an id and a token).
+JOINS = re.compile(r"[\s:=?&@,;]+")
 # How well-known keys start: Slack (every xox kind), Anthropic and OpenAI, Stripe, GitHub, GitLab, AWS, Google, a JWT, an
 # Authorization value, a password inside a web address. A kind of key not listed here is caught by looks_random().
 SECRET_VALUE = re.compile(
@@ -73,6 +78,7 @@ SECRET_VALUE = re.compile(
 )
 KEY_CHARS = re.compile(r"^[A-Za-z0-9_+=%/-]+$")
 WORD = re.compile(r"^[A-Za-z][a-z]{2,}$")
+STAMP = re.compile(r"^[0-9]{1,14}$")  # a number, a date or a time of day: no part of a key looks like that by chance
 # The characters YAML and JavaScript both end a line at, which JSON leaves as they are. Built from numbers, so this file
 # never holds one itself.
 LINE_ENDS = {0x2028: "\\" + "u2028", 0x2029: "\\" + "u2029", 0x85: "\\" + "u0085"}
@@ -123,6 +129,9 @@ TEXT = {
                 "both, so it stays",
         "both": "it is in Claude Code's list and its helper file is still there, so it would run twice. To finish putting it "
                 "back: python3 connector-helpers.py restore {name}",
+        "orphan": "a helper file this script made for {name} is already there and the record of that move is gone, so this "
+                  "one stays and the file is not overwritten. To bring the first one back: python3 connector-helpers.py "
+                  "restore {name}",
         "unsure": "Could not tell whether {name} was taken out of Claude Code's list, because the list could not be read. "
                   "Nothing was deleted. Backup: {backup}. To put it back: python3 \"{script}\" restore {name}",
         "state_damaged": "The record of earlier moves ({path}) cannot be read, so nothing was changed and the file was left "
@@ -174,6 +183,9 @@ TEXT = {
                 "ayudante para los dos, así que se queda",
         "both": "está en la lista de Claude Code y su archivo de ayudante sigue ahí, así que correría dos veces. Para "
                 "terminar de devolverlo: python3 connector-helpers.py restore {name}",
+        "orphan": "ya hay un archivo de ayudante que este script hizo para {name} y el registro de ese movimiento ya no está, "
+                  "así que este se queda y el archivo no se sobrescribe. Para devolver el primero: python3 "
+                  "connector-helpers.py restore {name}",
         "unsure": "No se pudo saber si {name} salió de la lista de Claude Code, porque la lista no se pudo leer. No se "
                   "borró nada. Copia: {backup}. Para devolverlo: python3 \"{script}\" restore {name}",
         "state_damaged": "No se puede leer el registro de movimientos anteriores ({path}), así que no se cambió nada y el "
@@ -360,23 +372,46 @@ def looks_random(text):
     pieces = [piece for piece in re.split(r"[-_]", text) if piece]
     if len(pieces) < 2:
         return True
-    words = sum(len(piece) for piece in pieces if WORD.match(piece))
+    words = sum(len(piece) for piece in pieces if WORD.match(piece) or STAMP.match(piece))
     return words * 10 < sum(len(piece) for piece in pieces) * 6
+
+
+def is_path(text):
+    """A folder or file location: not a key, whatever the setting that holds it is called."""
+    return text == "~" or text.startswith(("/", "./", "../", "~/"))
+
+
+def chunks(text):
+    """The text, and the pieces a key can hide in inside it: what is left when it is split where a key is joined to something
+    else, and each of those with its dots taken out (a token written as three dotted parts)."""
+    found = [text]
+    for piece in JOINS.split(text):
+        if piece:
+            found.append(piece)
+            if "." in piece:
+                found.append(piece.replace(".", ""))
+    return found
 
 
 def looks_like_a_key(entry):
     """The place of the first value that looks like a key, or None. Values themselves are never printed. A doubtful
     setting keeps the connector where it is, because a helper file is a plain file."""
     for setting, value in env_of(entry).items():
-        if isinstance(value, str) and value and SECRET_NAME.search(str(setting)) and not value.startswith("${"):
+        if isinstance(value, str) and value and SECRET_NAME.search(str(setting)) and not value.startswith("${") and not is_path(value):
             return setting
-    for text in args_of(entry):  # `--token VALUE` and `--api-key=VALUE`: a setting named like a key is never copied
+    args = args_of(entry)
+    for i, text in enumerate(args):  # `--token VALUE` and `--api-key=VALUE`: what such a flag holds is never copied
         if isinstance(text, str) and text.startswith("-") and SECRET_NAME.search(text):
-            return "an argument"
+            value = text.split("=", 1)[1] if "=" in text else (args[i + 1] if i + 1 < len(args) else None)
+            # A flag with no value after it is a switch, and a location is not a key.
+            if isinstance(value, str) and value and not value.startswith(("-", "${")) and not is_path(value):
+                return "an argument"
     for where, text in strings_in(entry):
         if where == "command":
             continue
-        if SECRET_VALUE.search(text) or looks_random(text):
+        if SECRET_VALUE.search(text) or any(not is_path(m.group(2)) for m in KEYED.finditer(text)):
+            return where
+        if any(looks_random(piece) for piece in chunks(text)):
             return where
     return None
 
@@ -395,11 +430,15 @@ def without_passthrough(entry):
 
 
 def classify(name, entry, place, moved, picked, names):
-    """(action, reason key, extra) for one connector in the user's list. `names` is every name in the list or in the record
-    of moves: two that differ only by capitals share one file on a Mac."""
+    """(action, reason key, extra) for one connector in the user's list. `names` is every name in the list, in the record of
+    moves or on a helper file: two that differ only by capitals share one file on a Mac."""
     helper = helper_status(place.helper(name))
-    if name in moved and helper == "ours":  # back in the list while its helper file is still there: it would run twice
-        return "stay", "both", {"name": name}
+    if helper == "ours":
+        if name in moved:  # back in the list while its helper file is still there: it would run twice
+            return "stay", "both", {"name": name}
+        # A helper file this script made is there and the record of its move is gone: taking this entry over would
+        # overwrite the first connector's definition, which only the backup would still hold.
+        return "stay", "orphan", {"name": name}
     if not isinstance(entry, dict):
         return "stay", "nocommand", {}
     if entry.get("type") in ("http", "sse") or entry.get("url"):
@@ -429,6 +468,7 @@ def plan_rows(place, picked=()):
     moved = read_state(place)[0].get("moved") or {}
     servers = user_servers(place)
     names = list(servers) + [name for name in moved if name not in servers]
+    names += [name for name in helper_names(place) if name not in names]  # a capitals twin of a helper file is a twin too
     rows = []
     for name, entry in servers.items():
         action, why, extra = classify(name, entry, place, moved, picked, names)
@@ -514,20 +554,23 @@ def keep_state(place, state):
 
 def find_backup(place, name, record):
     """(path, saved entry file) of the backup to restore `name` from: the one its record names, else the newest one saved
-    for that name (a record that is gone). None when there is no usable backup."""
+    for that name (a record that is gone, or a file that is). None when there is no usable backup."""
+    def usable(candidate):
+        saved = read_json(candidate, {})
+        if isinstance(saved, dict) and saved.get("name") == name and isinstance(saved.get("entry"), dict) and saved["entry"]:
+            return str(saved.get("saved_at", "")), str(candidate), candidate, saved
+        return None
+
     named = record.get("backup")
     if isinstance(named, str):
-        candidates = [Path(named)]
-    else:
-        try:
-            candidates = sorted(place.backups.glob("*.json"))
-        except OSError:
-            candidates = []
-    found = []
-    for candidate in candidates:
-        saved = read_json(candidate, {})
-        if saved.get("name") == name and isinstance(saved.get("entry"), dict) and saved["entry"]:
-            found.append((str(saved.get("saved_at", "")), str(candidate), candidate, saved))
+        found = usable(Path(named))
+        if found is not None:
+            return found[2], found[3]
+    try:
+        candidates = sorted(place.backups.glob("*.json"))
+    except OSError:
+        candidates = []
+    found = [item for item in (usable(candidate) for candidate in candidates) if item is not None]
     if not found:
         return None
     best = max(found)
