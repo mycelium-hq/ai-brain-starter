@@ -65,10 +65,12 @@ NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 RESERVED = {"claude", "explore", "plan", "general-purpose", "statusline-setup", "web-fetch"}
 SECRET_WORDS = "KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL|COOKIE|AUTH|SESSION|BEARER|PRIVATE"
 SECRET_NAME = re.compile("(" + SECRET_WORDS + ")", re.I)
-# A word like that, then ':' or '=', inside a longer text ('?apikey=...', 'X-Api-Key:...', 'token=...'): what follows is the value.
-KEYED = re.compile("(" + SECRET_WORDS + r")[A-Za-z0-9_-]*\s*[:=]\s*(\S+)", re.I)
-# Where a key is usually joined to something else in a longer text (a web address, a header, an id and a token).
-JOINS = re.compile(r"[\s:=?&@,;]+")
+# A word like that, then ':' or '=', inside a longer text ('?apikey=...', 'X-Api-Key:...', 'token=...', '{"token":"..."}'): what
+# follows is the value.
+KEYED = re.compile("(" + SECRET_WORDS + r")[A-Za-z0-9_-]*[\"']?\s*[:=]\s*[\"']?([^\s\"',}]+)", re.I)
+# Where a key is usually joined to something else in a longer text: a web address (its path, its query, its fragment), a
+# header, an id and a token, a value inside a JSON text.
+JOINS = re.compile(r"[\s:=?&@,;/#\"'{}\[\]]+")
 # How well-known keys start: Slack (every xox kind), Anthropic and OpenAI, Stripe, GitHub, GitLab, AWS, Google, a JWT, an
 # Authorization value, a password inside a web address. A kind of key not listed here is caught by looks_random().
 SECRET_VALUE = re.compile(
@@ -130,8 +132,13 @@ TEXT = {
         "both": "it is in Claude Code's list and its helper file is still there, so it would run twice. To finish putting it "
                 "back: python3 connector-helpers.py restore {name}",
         "orphan": "a helper file this script made for {name} is already there and the record of that move is gone, so this "
-                  "one stays and the file is not overwritten. To bring the first one back: python3 connector-helpers.py "
-                  "restore {name}",
+                  "one stays and the file is not overwritten. To bring the first one back, rename or remove this one in "
+                  "Claude Code's list first, then run: python3 connector-helpers.py restore {name}",
+        "restore_orphan": "{name} is in Claude Code's list, and the helper file {path} was made by this script for an earlier "
+                          "connector with the same name, so nothing was changed. To bring the earlier one back, rename or "
+                          "remove the one in Claude Code's list first, then run: python3 connector-helpers.py restore {name}",
+        "lost": "moved earlier, but its helper file is gone (or was changed by hand) and it is not in Claude Code's list, so it "
+                "runs nowhere. To bring it back: python3 connector-helpers.py restore {name}",
         "unsure": "Could not tell whether {name} was taken out of Claude Code's list, because the list could not be read. "
                   "Nothing was deleted. Backup: {backup}. To put it back: python3 \"{script}\" restore {name}",
         "state_damaged": "The record of earlier moves ({path}) cannot be read, so nothing was changed and the file was left "
@@ -184,8 +191,14 @@ TEXT = {
         "both": "está en la lista de Claude Code y su archivo de ayudante sigue ahí, así que correría dos veces. Para "
                 "terminar de devolverlo: python3 connector-helpers.py restore {name}",
         "orphan": "ya hay un archivo de ayudante que este script hizo para {name} y el registro de ese movimiento ya no está, "
-                  "así que este se queda y el archivo no se sobrescribe. Para devolver el primero: python3 "
-                  "connector-helpers.py restore {name}",
+                  "así que este se queda y el archivo no se sobrescribe. Para devolver el primero, cambia primero el nombre "
+                  "de este en la lista de Claude Code o quítalo, y luego ejecuta: python3 connector-helpers.py restore {name}",
+        "restore_orphan": "{name} está en la lista de Claude Code, y el archivo de ayudante {path} lo hizo este script para un "
+                          "conector anterior con el mismo nombre, así que no se cambió nada. Para devolver el anterior, cambia "
+                          "primero el nombre del que está en la lista de Claude Code o quítalo, y luego ejecuta: python3 "
+                          "connector-helpers.py restore {name}",
+        "lost": "se movió antes, pero su archivo de ayudante ya no está (o se cambió a mano) y no está en la lista de Claude "
+                "Code, así que no corre en ningún sitio. Para devolverlo: python3 connector-helpers.py restore {name}",
         "unsure": "No se pudo saber si {name} salió de la lista de Claude Code, porque la lista no se pudo leer. No se "
                   "borró nada. Copia: {backup}. Para devolverlo: python3 \"{script}\" restore {name}",
         "state_damaged": "No se puede leer el registro de movimientos anteriores ({path}), así que no se cambió nada y el "
@@ -293,15 +306,31 @@ def read_state(place):
     return data, False
 
 
-def helper_status(path):
-    """'none' (no such file), 'ours' (made by this script) or 'other' (anything else there, or what cannot be read)."""
+def made_for(text):
+    """The connector name a helper file of ours carries in its own `name:` line, or None when it is not there or cannot be
+    read. A Mac keeps one file for two names that differ only by capitals, so the file's own name is what says whose it is."""
+    for line in text.splitlines()[:5]:
+        if line.startswith("name: "):
+            try:
+                value = json.loads(line[len("name: "):])
+            except ValueError:
+                return None
+            return value if isinstance(value, str) else None
+    return None
+
+
+def helper_status(path, name=None):
+    """'none' (no such file), 'ours' (made by this script, and for `name` exactly, capitals included, when one is given) or
+    'other' (anything else there, or what cannot be read)."""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return "none"
     except OSError:
         return "other"
-    return "ours" if MARK in text else "other"
+    if MARK not in text:
+        return "other"
+    return "ours" if name is None or made_for(text) == name else "other"
 
 
 def helper_names(place):
@@ -363,13 +392,14 @@ def strings_in(entry):
 
 
 def looks_random(text):
-    """A long run of letters and digits that is not a path and is not made of words: how a key looks. A package name made
-    of words ('slack-mcp-server-for-teams-v2') and a folder path are not."""
-    if len(text) < 32 or text.startswith("/") or not KEY_CHARS.match(text):
+    """A long run of letters and digits that is not made of words: how a key looks. A package name made of words
+    ('slack-mcp-server-for-teams-v2') and a folder path made of words are not. A text that starts with '/' is judged like
+    any other: a key can start with one."""
+    if len(text) < 32 or not KEY_CHARS.match(text):
         return False
     if not (re.search(r"[A-Za-z]", text) and re.search(r"[0-9]", text)):
         return False
-    pieces = [piece for piece in re.split(r"[-_]", text) if piece]
+    pieces = [piece for piece in re.split(r"[-_/]", text) if piece]
     if len(pieces) < 2:
         return True
     words = sum(len(piece) for piece in pieces if WORD.match(piece) or STAMP.match(piece))
@@ -432,7 +462,9 @@ def without_passthrough(entry):
 def classify(name, entry, place, moved, picked, names):
     """(action, reason key, extra) for one connector in the user's list. `names` is every name in the list, in the record of
     moves or on a helper file: two that differ only by capitals share one file on a Mac."""
-    helper = helper_status(place.helper(name))
+    if sum(1 for other in names if other.lower() == name.lower()) > 1:  # first: the helper file of the other spelling is not this one's
+        return "stay", "twin", {}
+    helper = helper_status(place.helper(name), name)
     if helper == "ours":
         if name in moved:  # back in the list while its helper file is still there: it would run twice
             return "stay", "both", {"name": name}
@@ -449,8 +481,6 @@ def classify(name, entry, place, moved, picked, names):
         return "stay", "name", {}
     if name.lower() in RESERVED:
         return "stay", "reserved", {}
-    if sum(1 for other in names if other.lower() == name.lower()) > 1:
-        return "stay", "twin", {}
     clean = without_passthrough(entry)
     if any("${" in text for _, text in strings_in(clean)):
         return "stay", "refs", {}
@@ -474,8 +504,12 @@ def plan_rows(place, picked=()):
         action, why, extra = classify(name, entry, place, moved, picked, names)
         rows.append({"name": name, "action": action, "why": why, "extra": extra})
     for name in moved:  # moved earlier: no longer in the list, still worth one line
-        if name not in servers and helper_status(place.helper(name)) == "ours":
+        if name in servers:
+            continue
+        if helper_status(place.helper(name), name) == "ours":
             rows.append({"name": name, "action": "done", "why": "done", "extra": {}})
+        else:  # the record says it was moved, and its helper file is not there any more: it runs nowhere until it is restored
+            rows.append({"name": name, "action": "lost", "why": "lost", "extra": {"name": name}})
     return rows
 
 
@@ -676,13 +710,20 @@ def cmd_restore(place, lang, names, everything):
             code = 1
             continue
         helper = place.helper(name)
-        mine = helper_status(helper)
+        mine = helper_status(helper, name)  # ours for this name exactly: a file made for the same name in other capitals is not
         record = moved.get(name) if isinstance(moved.get(name), dict) else {}
         if name not in moved and mine != "ours":  # never moved by this script (a record that is gone leaves its helper file)
             print(say(lang, "restore_none", name=name))
             code = 1
             continue
         if name in listed:  # back already: by hand, or a move that stopped before it took the entry out
+            if mine == "ours" and name not in moved:
+                # No record of a move, and this name is in the list: that is another connector with the name of the one the
+                # helper file was made for. The helper file is all that is left of the first, so it stays and nothing runs twice
+                # by this script's doing. Taking the one in the list out (or renaming it) first lets restore bring the first back.
+                print(say(lang, "restore_orphan", name=name, path=helper))
+                code = 1
+                continue
             if mine == "ours":
                 forget(helper)
                 print(say(lang, "restored_already", name=name))
