@@ -73,6 +73,8 @@ If Claude Code asks which scope, run it again with the scope it names, for examp
 Ask: "Do you use Slack?"
 - "Connect Slack from Settings → Connectors. I'll be able to search messages, read channels, and draft messages with your vault context."
 
+**Connectors that run a program on the computer (WhatsApp, iMessage, Slack through a program).** Every Claude Code conversation starts each one, used or not. Run `python3 ~/.claude/skills/ai-brain-starter/scripts/connector-helpers.py plan` (it changes nothing). If it lists a connector that moves, say in plain words: "These connectors run a program on your computer in every conversation. I can make each one start only when a task needs it, and stop when the task ends. A backup is kept and one command puts everything back." Ask once. On a yes, run `apply`; on a no, do not ask again. Never move a connector the plan says stays, and never touch an entry the person added. Details: `docs/CONNECTOR_HELPERS.md`.
+
 ### CRM & Sales
 Ask: "Do you use HubSpot, Apollo, or any CRM tool?"
 - "Connect it. Then your Obsidian CRM and your actual sales CRM stay in sync. I can look up contacts, check deal status, and draft outreach from your vault."

@@ -9,6 +9,18 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-20: Connectors that run a program start only when a task needs them
+
+**Who this affects:** anyone with a WhatsApp, iMessage or Slack connector that runs a program on their computer.
+
+- **Before:** every Claude Code conversation started each of those programs, used or not. In one measurement over two weeks, 88% of conversations used no connector, and twelve open conversations were running 75 connector programs (about 660 MB).
+- **Now:** one command moves each into a helper that starts only when a task needs the connector and stops when the task ends. Nothing moves unless you run it. The installer prints a one-time offer, and setup asks once.
+- **See it first:** `python3 ~/.claude/skills/ai-brain-starter/scripts/connector-helpers.py plan` says what would move and why each of the others stays. `apply` moves them and keeps a backup of each. `restore --all` puts everything back exactly as it was.
+- **Stays as it is:** cloud connectors (Granola, Google), any connector whose settings hold a key, any connector this has not been checked with (unless you name it), entries in a project's own `.mcp.json`, and any helper file you wrote.
+- **Limits:** apps that start Claude Code in strict MCP mode do not start helper connectors, so `restore` a connector if you use one. Not on Windows yet. Details in `docs/CONNECTOR_HELPERS.md`.
+
+---
+
 ## 2026-12-20: Granola now really shows up in Claude Code
 
 **Who this affects:** anyone who installs or re-runs the installer.
