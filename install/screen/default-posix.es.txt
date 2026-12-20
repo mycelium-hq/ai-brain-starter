@@ -20,7 +20,6 @@ Si decís que sí, esto queda en tu computadora:
     vercel-labs/agent-skills
   Servidores MCP remotos en ~/.claude/.mcp.json:
     granola (mcp.granola.ai): recibe tu conversación cuando se usa
-    chatprd (app.chatprd.ai): recibe tu conversación cuando se usa
   Herramientas, si faltan: Homebrew (macOS), git, Python, Node, pipx,
     gh, Claude Code, Obsidian, graphify, fastmcp, skill-seekers
   Se actualiza solo desde GitHub cada pocos días, con hooks nuevos.

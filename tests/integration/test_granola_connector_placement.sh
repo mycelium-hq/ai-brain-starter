@@ -29,7 +29,7 @@ STUB
 chmod +x "$WORK/bin/claude"; export STORE CALLS
 
 # Load only the real function (and its URL/command variables) from bootstrap.sh.
-FN="$(awk '/^GRANOLA_MCP_URL=/,/^GRANOLA_MCP_CMD=/{print} /^register_granola_mcp\(\)/,/^}/{print}' "$ROOT/bootstrap.sh")"
+FN="$(awk '/^GRANOLA_MCP_CMD=/{print} /^register_granola_mcp\(\)/,/^}/{print}' "$ROOT/bootstrap.sh")"
 run() {  # run [dry]; PATH decides whether claude exists
   bash -c '
     DRY_RUN="${1:-0}"; t() { echo "$1"; }

@@ -1684,6 +1684,25 @@ Write-Host ("  " + (T "It is expected for third-party tools. What gets added is 
 Write-Host ""
 
 # ─── Granola connector (through Claude Code itself) ──────────────────────────
+# ai-brain:granola-connector:start
+# Test-GranolaConnector - ask Claude Code itself (its exit code is the answer).
+# Neutralises $ErrorActionPreference like Test-WorkingGit: under "Stop" a native
+# command that writes to stderr ("not connected yet" does) can end the install
+# on Windows PowerShell 5.1. Success is the exit code, never stderr.
+function Test-GranolaConnector {
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { return $false }
+    $eapSaved = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $global:LASTEXITCODE = 0
+    try { & claude mcp get granola 2>&1 | Out-Null }
+    catch { $global:LASTEXITCODE = 1 }
+    finally { $ErrorActionPreference = $eapSaved }
+    return ($LASTEXITCODE -eq 0)
+}
+# ai-brain:granola-connector:end
+# Claude Code reads connectors from `claude mcp`, never from ~/.claude/.mcp.json
+# (tickets#8786). Add Granola through Claude Code, only when it isn't there.
+$granolaCmd = "claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp"
 Hdr "Registering the Granola connector"
 if ($CorporateProfile) {
     Warn (T "Corporate profile: skipping the Granola connector (it sends context to granola.ai)." `
@@ -1691,20 +1710,17 @@ if ($CorporateProfile) {
     Log (T "  Enable opt-in after security review - see docs/CORPORATE_PROFILE.md." `
            "  Habilitalo opt-in tras revisión de seguridad - ver docs/CORPORATE_PROFILE.md.")
 } else {
-# Claude Code reads connectors from `claude mcp`, never from ~/.claude/.mcp.json
-# (tickets#8786). Add Granola through Claude Code, only when it isn't listed.
-$granolaCmd = "claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp"
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     Warn (T "Granola connector NOT added yet: the claude command is not installed here. After installing Claude Code, run: $granolaCmd" `
             "Conector de Granola AÚN NO agregado: el comando claude no está instalado aquí. Tras instalar Claude Code, corré: $granolaCmd")
-} elseif ((& claude mcp get granola *> $null; $LASTEXITCODE -eq 0)) {
+} elseif (Test-GranolaConnector) {
     Ok (T "Granola connector already in Claude Code (left as it is)" "El conector de Granola ya está en Claude Code (sin cambios)")
 } elseif ($DryRun) {
     Dry "would run: $granolaCmd"
+} elseif (Run-Native { & claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp }) {
+    Ok (T "Granola connector added. In Claude Code type /mcp, choose Granola and sign in." "Conector de Granola agregado. En Claude Code escribí /mcp, elegí Granola e iniciá sesión.")
 } else {
-    & claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { Ok (T "Granola connector added. In Claude Code type /mcp, choose Granola and sign in." "Conector de Granola agregado. En Claude Code escribí /mcp, elegí Granola e inicia sesión.") }
-    else { Warn (T "Granola connector NOT added: Claude Code refused. Run later: $granolaCmd" "Conector de Granola AÚN NO agregado: Claude Code lo rechazó. Corré luego: $granolaCmd") }
+    Warn (T "Granola connector NOT added: Claude Code refused. Run later: $granolaCmd" "Conector de Granola AÚN NO agregado: Claude Code lo rechazó. Corré luego: $granolaCmd")
 }
 }  # end corporate-profile MCP gate
 
@@ -1770,10 +1786,11 @@ foreach ($sub in @("graphify","cierre-de-llamada","meeting-todos","patterns","in
 }
 if (Test-Path "$env:USERPROFILE\.claude\skills\graphify\scripts") { Ok "graphify scripts" } else { Err "graphify scripts missing" }
 
-if (Get-Command claude -ErrorAction SilentlyContinue) {
-    & claude mcp get granola *> $null
-    if ($LASTEXITCODE -eq 0) { Ok "granola connector known to Claude Code" } else { Err "granola connector not known to Claude Code (run: claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp)" }
-} else { Warn "granola connector not added yet: the claude command is missing (run later: claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp)" }
+if (-not $CorporateProfile) {
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Warn "granola connector not added yet: the claude command is missing (run later: $granolaCmd)" }
+    elseif (Test-GranolaConnector) { Ok "granola connector known to Claude Code" }
+    else { Err "granola connector not known to Claude Code (run: $granolaCmd)" }
+}
 
 if ((Get-Content "$env:USERPROFILE\.claude\settings.json" -ErrorAction SilentlyContinue) -match "obsidian-skills") {
     Ok "obsidian-skills marketplace in settings.json"

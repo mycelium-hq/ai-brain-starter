@@ -113,6 +113,12 @@ sandbox_home "$2"
 touch "$HOME/.claude/.ai-brain-starter-email-on-file"
 mkdir -p "$HOME/.claude/skills" && ln -s "$1" "$HOME/.claude/skills/ai-brain-starter"
 repo="$1"; shift 2
+# Stand-in claude: the real one must never run against a throwaway HOME (it can
+# open a macOS Keychain window). `mcp get` says "no", so the dry run says what it would add.
+mkdir -p "$HOME/stub-bin"
+printf '#!/bin/sh\n[ "$1 $2" = "mcp get" ] && exit 1\necho 9.9.9\n' > "$HOME/stub-bin/claude"
+chmod +x "$HOME/stub-bin/claude"
+PATH="$HOME/stub-bin:$PATH"
 EMAIL=ci@example.com NAME=CI LANG_HINT=en BOOTSTRAP_LANG=en bash "$repo/bootstrap.sh" --dry-run "$@"
 '''
 
@@ -128,8 +134,7 @@ def would_add(out: str) -> dict:
     }
     for enabled in re.findall(r"and enable: ([^\n(]+)", out):
         found["plugins"] += [p.strip() for p in enabled.split(",") if p.strip()]
-    for servers in re.findall(r"would register (.+?) MCPs", out):
-        found["mcp"] += [s.strip() for s in servers.split("+")]
+    found["mcp"] += re.findall(r"would run: claude mcp add --scope user --transport http (\w+) ", out)
     return {key: sorted(v) for key, v in found.items()}
 
 
@@ -242,7 +247,7 @@ print("8. the remote MCP servers and the later jobs are stated in plain words")
 MCP_ROW = {"en": "receives conversation content when used", "es": "recibe tu conversación cuando se usa"}
 for installer in ("bootstrap.sh", "bootstrap.ps1"):
     registered = dict(re.findall(
-        r"""\[["'](\w+)["']\]\s*=\s*\{["']type["']:\s*["']url["'],\s*["']url["']:\s*["']https://([\w.-]+)/""",
+        r"""claude mcp add --scope user --transport http (\w+) https://([\w.-]+)/""",
         (REPO / installer).read_text(encoding="utf-8")))
     check(f"{installer} registers the MCP hosts the screen names", registered == screen.MCP_HOSTS, registered)
 # The interview schedules these after the yes (phase-18 and install_auto_gc), so

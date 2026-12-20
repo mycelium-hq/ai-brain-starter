@@ -2261,8 +2261,7 @@ fi
 # Claude Code reads connectors from `claude mcp` (its own store), never from
 # ~/.claude/.mcp.json (tickets#8786). So we ask Claude Code to add Granola, and
 # only when it doesn't list one already. An entry a person has is never touched.
-GRANOLA_MCP_URL="https://mcp.granola.ai/mcp"
-GRANOLA_MCP_CMD="claude mcp add --scope user --transport http granola $GRANOLA_MCP_URL"
+GRANOLA_MCP_CMD="claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp"
 register_granola_mcp() {
   if ! command -v claude >/dev/null 2>&1; then
     warn "$(t "Granola connector NOT added yet: the claude command is not installed here. After installing Claude Code, run: $GRANOLA_MCP_CMD"               "Conector de Granola AÚN NO agregado: el comando claude no está instalado aquí. Tras instalar Claude Code, corré: $GRANOLA_MCP_CMD")"

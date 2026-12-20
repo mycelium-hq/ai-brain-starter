@@ -310,6 +310,8 @@ INTEGRATION_TESTS=(
   test_bootstrap_hermetic_git
   test_bootstrap_pinned_clones
   test_bootstrap_ps1_hermetic_git
+  test_granola_connector_placement
+  test_bootstrap_ps1_granola_connector
   test_bootstrap_brew_terminal_step
   test_bootstrap_intel_no_homebrew
   test_bootstrap_optional_packs_soft_fail

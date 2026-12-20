@@ -128,6 +128,12 @@ jobs:
             Write-Host "::error::bootstrap.ps1 hermetic git suite failed (exit $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
+          # tickets#8786: the Granola connector check, with a stand-in claude.
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_granola_connector.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::bootstrap.ps1 Granola connector suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_long_paths.ps1"
           if ($LASTEXITCODE -ne 0) {
             Write-Host "::error::bootstrap.ps1 short-path suite failed (exit $LASTEXITCODE)"

@@ -10,7 +10,6 @@ If you say yes, this stays on your computer:
   Skills copied from GitHub: mycelium-hq/humanizer
   MCP servers in ~/.claude/.mcp.json, both remote:
     granola (mcp.granola.ai): receives conversation content when used
-    chatprd (app.chatprd.ai): receives conversation content when used
   Tools, if missing: git, Python, Node, pipx, gh, Claude Code, Obsidian,
     graphify, fastmcp
   It updates itself from GitHub every few days, new hooks included.

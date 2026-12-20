@@ -10,7 +10,6 @@ Si decís que sí, esto queda en tu computadora:
   Skills copiadas de GitHub: mycelium-hq/humanizer
   Servidores MCP remotos en ~/.claude/.mcp.json:
     granola (mcp.granola.ai): recibe tu conversación cuando se usa
-    chatprd (app.chatprd.ai): recibe tu conversación cuando se usa
   Herramientas, si faltan: git, Python, Node, pipx, gh, Claude Code,
     Obsidian, graphify, fastmcp
   Se actualiza solo desde GitHub cada pocos días, con hooks nuevos.
