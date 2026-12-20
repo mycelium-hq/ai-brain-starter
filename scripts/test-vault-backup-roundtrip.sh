@@ -237,6 +237,14 @@ bom="$( CONF="$RROOT/bom.conf"
   || fail "settings written by the Windows version: got '$bom' (want '/d/A /d/A')"
 [ -z "$race" ] && pass "eight vaults writing their settings at once each keep their own" \
   || fail "settings lost when vaults write at once: $(printf '%s' "$race" | tr '\n' ' ' | cut -c1-300)"
+# A lock file this account cannot open (one a run by another account left behind) must not stop the settings being saved.
+# A folder where the file should be fails the same way for every account, root included.
+nolock="$( CONF="$RROOT/nolock.conf"
+  eval "$(awk '/^conf_(get|set|write)\(\) \{/{on=1} on{print} on&&/^}/{on=0}' "$BACKUP")"
+  mkdir -p "$CONF.lock"
+  conf_set /v/A dest=/d/A 2>&1; conf_get /v/A dest )"
+[ "$nolock" = "/d/A" ] && pass "a lock file that cannot be opened does not stop the settings being saved" \
+  || fail "a lock file that cannot be opened stopped the settings: '$(printf '%s' "$nolock" | tr '\n' ' ' | cut -c1-200)'"
 
 # ---- 7. encrypted round-trip (only if gpg or openssl is available) ----
 if command -v gpg >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1; then

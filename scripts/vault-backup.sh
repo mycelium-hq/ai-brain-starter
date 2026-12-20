@@ -117,12 +117,15 @@ conf_write() { # set <vault-key> <field=value>... | list <vault-key> <field> <en
 import json, os, sys, time
 conf_path, how, key, rest = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 os.makedirs(os.path.dirname(conf_path), exist_ok=True)
-lock = open(conf_path + ".lock", "w")
+try:
+    lock = open(conf_path + ".lock", "w")
+except OSError:  # a lock file this account may not open (one a run by another account left behind): no turn, but never a stop
+    lock = None
 try:
     import fcntl
 except ImportError:  # no file locks here: the temporary file still keeps the runs apart
     fcntl = None
-for _ in range(600 if fcntl else 0):
+for _ in range(600 if fcntl and lock else 0):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         break
@@ -154,6 +157,8 @@ else:
 tmp = "%s.tmp.%d" % (conf_path, os.getpid())
 with open(tmp, "w") as f:
     json.dump(d, f, indent=2)
+    f.flush()
+    os.fsync(f.fileno())  # whole on the disk before it takes the old file's place: a power cut must not leave an empty one
 os.replace(tmp, conf_path)
 PY
 }
