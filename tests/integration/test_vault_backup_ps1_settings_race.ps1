@@ -47,6 +47,7 @@ try {
     else { Write-Host "FAIL  $v has $($e | ConvertTo-Json -Compress)"; $failed++ }
   }
   foreach ($damaged in '{ "vaults": { "C:', "") {
+    Write-Host "RUN   damaged settings ($($damaged.Length) characters)"  # a hang here names the case in the log
     Remove-Item -LiteralPath "$env:VAULT_BACKUP_CONF.unreadable" -ErrorAction SilentlyContinue
     [System.IO.File]::WriteAllText($env:VAULT_BACKUP_CONF, $damaged)
     Set-ConfEntry $Vaults[0] @{ dest = "D:\copies\One" }

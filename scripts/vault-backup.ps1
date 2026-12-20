@@ -65,11 +65,15 @@ function Lock-Conf {
 function Read-Conf {
   param([switch]$ToWrite)
   if (Test-Path -LiteralPath $Conf) {
-    $raw = $null
-    for ($i = 0; $null -eq $raw; $i++) {  # an antivirus can hold the file for a moment; after 5 seconds the run stops here
-      try { $raw = [string](Get-Content -Raw -LiteralPath $Conf) } catch { if ($i -ge 50) { throw }; Start-Sleep -Milliseconds 100 }
+    $raw = $null; $read = $false
+    # An antivirus can hold the file for a moment; after 5 seconds the run stops here. The loop ends on a read that worked,
+    # never on what it returned: Windows PowerShell 5.1 gives nothing at all for an empty file, and waiting for "something"
+    # then never ends (the first run of the test below hung for 30 minutes on it).
+    for ($i = 1; -not $read; $i++) {
+      try { $raw = Get-Content -Raw -LiteralPath $Conf -ErrorAction Stop; $read = $true } catch { if ($i -ge 50) { throw }; Start-Sleep -Milliseconds 100 }
     }
     try {
+      if ([string]::IsNullOrWhiteSpace($raw)) { throw "empty" }
       $d = $raw | ConvertFrom-Json
       if ($null -eq $d) { throw "empty" }
       return $d
