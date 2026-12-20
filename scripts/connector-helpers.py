@@ -123,6 +123,8 @@ TEXT = {
         "why_write": "the helper file could not be written",
         "why_add": "Claude Code did not put it back in its list",
         "restored": "Restored {name}: back in Claude Code's list, helper file removed.",
+        "restored_kept": "Restored {name}: back in Claude Code's list. If that helper file still starts it, it will run twice: "
+                         "delete the file if you do not want that.",
         "restore_exists": "{name} is already in Claude Code's list, so there is nothing to put back.",
         "restore_none": "{name} was not moved by this script, or its backup is missing.",
         "restore_failed": "Could not put {name} back ({why}). The backup is at {backup}.",
@@ -138,7 +140,7 @@ TEXT = {
                           "connector with the same name, so nothing was changed. To bring the earlier one back, rename or "
                           "remove the one in Claude Code's list first, then run: python3 connector-helpers.py restore {name}",
         "lost": "moved earlier, but its helper file is gone (or was changed by hand) and it is not in Claude Code's list, so it "
-                "runs nowhere. To bring it back: python3 connector-helpers.py restore {name}",
+                "nothing this script made starts it. To bring it back: python3 connector-helpers.py restore {name}",
         "unsure": "Could not tell whether {name} was taken out of Claude Code's list, because the list could not be read. "
                   "Nothing was deleted. Backup: {backup}. To put it back: python3 \"{script}\" restore {name}",
         "state_damaged": "The record of earlier moves ({path}) cannot be read, so nothing was changed and the file was left "
@@ -181,6 +183,8 @@ TEXT = {
         "why_write": "no se pudo escribir el archivo de ayudante",
         "why_add": "Claude Code no lo devolvió a su lista",
         "restored": "Se restauró {name}: de vuelta en la lista de Claude Code, archivo de ayudante eliminado.",
+        "restored_kept": "Se restauró {name}: de vuelta en la lista de Claude Code. Si ese archivo de ayudante todavía lo inicia, "
+                         "correrá dos veces: borra el archivo si no quieres eso.",
         "restore_exists": "{name} ya está en la lista de Claude Code, así que no hay nada que devolver.",
         "restore_none": "{name} no lo movió este script, o falta su copia de seguridad.",
         "restore_failed": "No se pudo devolver {name} ({why}). La copia está en {backup}.",
@@ -198,7 +202,7 @@ TEXT = {
                           "primero el nombre del que está en la lista de Claude Code o quítalo, y luego ejecuta: python3 "
                           "connector-helpers.py restore {name}",
         "lost": "se movió antes, pero su archivo de ayudante ya no está (o se cambió a mano) y no está en la lista de Claude "
-                "Code, así que no corre en ningún sitio. Para devolverlo: python3 connector-helpers.py restore {name}",
+                "Code, así que nada de lo que hizo este script lo inicia. Para devolverlo: python3 connector-helpers.py restore {name}",
         "unsure": "No se pudo saber si {name} salió de la lista de Claude Code, porque la lista no se pudo leer. No se "
                   "borró nada. Copia: {backup}. Para devolverlo: python3 \"{script}\" restore {name}",
         "state_damaged": "No se puede leer el registro de movimientos anteriores ({path}), así que no se cambió nada y el "
@@ -746,11 +750,13 @@ def cmd_restore(place, lang, names, everything):
             continue
         if mine == "ours":
             forget(helper)
-        elif mine == "other":
-            print(say(lang, "kept_file", path=helper))
         moved.pop(name, None)
         keep_state(place, state)
-        print(say(lang, "restored", name=name))
+        if mine == "other":  # a file this script did not make stays where it is, and it may still start the connector
+            print(say(lang, "kept_file", path=helper))
+            print(say(lang, "restored_kept", name=name))
+        else:
+            print(say(lang, "restored", name=name))
     return code
 
 

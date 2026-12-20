@@ -210,6 +210,15 @@ if [ "$rc" = 1 ] && grep -q "Could not put whatsapp back" <<<"$OUT" && grep -q "
 printf -- '---\nname: whatsapp\n---\nwritten by hand later\n' > "$AGENTS/whatsapp.md"
 OUT="$(run restore whatsapp)"
 if grep -q "was not made by this script" <<<"$OUT" && grep -q 'written by hand later' "$AGENTS/whatsapp.md"; then pass "a helper file the person replaced is left alone"; else fail "restore touched a file that is not ours: $OUT"; fi
+if grep -q "Restored whatsapp: back in Claude Code's list" <<<"$OUT" && grep -q "it will run twice" <<<"$OUT" && ! grep -q "helper file removed" <<<"$OUT"; then
+  pass "restore does not say it removed a file it kept, and warns that it can run twice"; else fail "restore said the wrong thing about the file it kept: $OUT"; fi
+rm -f "$AGENTS/whatsapp.md"
+cp "$WORK/list.before" "$LIST"; rm -f "$STATE"; rm -rf "$BACKUPS"
+run apply --only whatsapp >/dev/null
+printf -- '---\nname: whatsapp\n---\nwritten by hand later\n' > "$AGENTS/whatsapp.md"
+OUT="$(PATH="$WORK/bin:$PATH" python3 "$SCRIPT" --lang es restore whatsapp)"
+if grep -q "correrá dos veces" <<<"$OUT" && ! grep -q "archivo de ayudante eliminado" <<<"$OUT" && grep -q 'written by hand later' "$AGENTS/whatsapp.md"; then
+  pass "the same in Spanish"; else fail "no Spanish for the file that was kept: $OUT"; fi
 rm -f "$AGENTS/whatsapp.md"
 cp "$WORK/list.before" "$LIST"; rm -f "$STATE"; rm -rf "$BACKUPS"
 
@@ -603,7 +612,7 @@ assert now["whatsapp"] == before["whatsapp"] and now["WhatsApp"] == {"command": 
 PY
 then pass "restoring the first by its own name brings it back beside the new one"; else fail "the first connector could not be brought back beside its twin (rc=$rc)"; fi
 
-echo "== case 24: the helper file of a moved connector is gone or was changed by hand: plan says it runs nowhere =="
+echo "== case 24: the helper file of a moved connector is gone or was changed by hand: plan says nothing this script made starts it =="
 fresh <<'JSON'
 {"mcpServers": {"whatsapp": {"command": "wa-one", "args": ["run", "one.py"]}, "granola": {"type": "http", "url": "https://example.test/mcp"}}}
 JSON
@@ -611,8 +620,8 @@ cp "$LIST" "$WORK/c24.before"
 run apply >/dev/null
 rm -f "$AGENTS/whatsapp.md"
 OUT="$(run plan)"
-if grep -q "whatsapp: moved earlier, but its helper file is gone" <<<"$OUT" && grep -q "restore whatsapp" <<<"$OUT" && ! grep -q "already a helper" <<<"$OUT"; then
-  pass "plan does not call it a helper any more, and says how to bring it back"; else fail "plan hides a connector that runs nowhere: $OUT"; fi
+if grep -q "whatsapp: moved earlier, but its helper file is gone" <<<"$OUT" && grep -q "nothing this script made starts it" <<<"$OUT" && grep -q "restore whatsapp" <<<"$OUT" && ! grep -q "already a helper" <<<"$OUT" && ! grep -q "runs nowhere" <<<"$OUT"; then
+  pass "plan does not call it a helper any more, does not claim it runs nowhere, and says how to bring it back"; else fail "plan hides a connector whose helper file is gone: $OUT"; fi
 if python3 - "$(run plan --json)" <<'PY'
 import json, sys
 rows = {r["name"]: r["action"] for r in json.loads(sys.argv[1])}

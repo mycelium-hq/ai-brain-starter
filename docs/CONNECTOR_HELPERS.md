@@ -13,7 +13,7 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/connector-helpers.py restore -
 - `plan` says what would move and why each of the others stays. It changes nothing.
 - `apply` moves them. Before each move, the connector's entry is saved in `~/.claude/connector-helpers-backup/` (only you can read it; a backup is never overwritten) and the move is written in `~/.claude/connector-helpers.json`. `apply --dry-run` shows what it would do; `apply --only whatsapp,slack` moves just those.
 - `restore NAME` or `restore --all` puts connectors back with the settings they had and removes only the helper files this script made, for that exact name. It works from the backups even if the record of moves was lost. If a connector with that name is in Claude Code's list now, it changes nothing and says so: rename or remove the one in the list first.
-- If a helper file is deleted or edited by hand after a move, `plan` says that connector runs nowhere, and `restore NAME` brings it back.
+- If a helper file is deleted or edited by hand after a move, `plan` says that nothing this script made starts that connector any more, and `restore NAME` brings it back. A file you edited is left as it is, so if it still starts the connector, it will run twice once the connector is back in Claude Code's list: delete that file if you do not want that.
 
 Nothing is moved unless you run `apply`. The script never edits `~/.claude.json` itself: it asks Claude Code to remove or add each connector, then reads the list again to see what really happened, whatever the command answered. If it cannot tell, it keeps the helper file, the backup and the record, and says how to put the connector back. If the record of moves is damaged, `apply` and the offer leave it alone and say so.
 
