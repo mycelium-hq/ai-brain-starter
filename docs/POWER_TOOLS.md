@@ -65,7 +65,10 @@ The Claude Code skill (in `~/.claude/skills/graphify/`) wraps the CLI with optim
 **Install:**
 ```bash
 git clone https://github.com/mycelium-hq/humanizer.git ~/.claude/skills/humanizer
+rm -rf ~/.claude/skills/humanizer/.claude-plugin
 ```
+
+The second line makes it one plain skill. Left in place, that folder makes Claude Code list the skill twice, and switching that plugin off would switch the skill off with it.
 
 `/setup-brain` Phase 0 installs this automatically.
 

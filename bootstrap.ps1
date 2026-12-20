@@ -1671,6 +1671,14 @@ if (-not (Test-Path $humDir) -and $DryRun) {
 } elseif (-not (Test-Path $humDir)) {
     Hdr "Installing humanizer"
     [void](Run-Native { hgit clone --quiet --no-recurse-submodules https://github.com/mycelium-hq/humanizer.git $humDir })
+    # The repo ships a .claude-plugin manifest. Left in place, Claude Code loads
+    # the folder as a "skills-dir" plugin and lists the skill twice, and turning
+    # that plugin off hides the skill itself, so /humanizer reaches only its
+    # command stub (tickets#8789). Drop the manifest: one plain skill.
+    # scripts/sync-skills.py does the same for installs that already have it.
+    if ((Test-Path -LiteralPath "$humDir\.claude-plugin\plugin.json") -and (Test-Path -LiteralPath "$humDir\SKILL.md")) {
+        Remove-Item -LiteralPath "$humDir\.claude-plugin" -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 if (Test-Path $humDir) { Ok "humanizer skill installed" } else { Err "humanizer clone failed" }
 

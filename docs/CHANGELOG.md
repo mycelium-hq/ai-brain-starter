@@ -9,6 +9,17 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-21: `/humanizer` runs again
+
+**Who this affects:** anyone who uses `/humanizer`, the writing pass that strips AI-sounding phrasing.
+
+- **Before:** since the update on 2026-11-19 that stopped skills showing twice in the slash menu, `/humanizer` could go in circles. Claude was told to open the humanizer skill, found only the `/humanizer` command, was told to open the skill again, and never read the skill's instructions. The pass did not run and nothing said why.
+- **Now:** the humanizer skill loads on its own and shows once in the slash menu. On an existing install the fix arrives with the next automatic update (they run about every 6 days), and there is nothing for you to do. A new install gets it from the start.
+- **What changed underneath:** the humanizer folder carries a "plugin" label, which made Claude Code list its skill twice. The earlier fix switched that plugin off, and a plugin that is off takes its skill with it. The update removes the label from the humanizer folder (the skill's own files are untouched) and clears the leftover off-switch in `settings.json`. A plugin switch you turned on yourself is left alone.
+- **If the skill can't be found,** `/humanizer` now reads its instructions straight from `~/.claude/skills/humanizer/SKILL.md`, or tells you to re-run the installer, instead of going in circles. Re-running the installer refreshes the `/humanizer` command too, and keeps the old copy as a backup.
+
+---
+
 ## 2026-12-20: Granola now really shows up in Claude Code
 
 **Who this affects:** anyone who installs or re-runs the installer.
