@@ -100,7 +100,7 @@ End the message that finalizes the entry with the receipt (copied from the bundl
 
 #### Step 9: Auto-log panel dissents and omissions to the panel feedback log
 
-If this session's panel (first take or full) surfaced a **dissent** or an **omission flag**, automatically append it to a panel feedback log at `[VAULT_PATH]/Home/Panel Feedback Log.md` (or whichever path the user set up during Phase 4 for this log — check CLAUDE.md). If the file doesn't exist, create it with a short header explaining it's a cross-context log of every real and synthetic panel reaction.
+Once per session: if it was already written (Step 7.5 writes it before the review list), skip this step. If this session's panel (first take or full) surfaced a **dissent** or an **omission flag**, automatically append it to a panel feedback log at `[VAULT_PATH]/Home/Panel Feedback Log.md` (or whichever path the user set up during Phase 4 for this log — check CLAUDE.md). If the file doesn't exist, create it with a short header explaining it's a cross-context log of every real and synthetic panel reaction.
 
 Append format:
 
