@@ -51,7 +51,7 @@
 #      (setdefault() never overwrites existing values).
 #
 #   2. Granola connector — added through `claude mcp add --scope user` only if
-#      `claude mcp list` has no granola (Claude Code never reads
+#      `claude mcp get granola` finds none (Claude Code never reads
 #      ~/.claude/.mcp.json, tickets#8786). Custom
 #      MCP servers (Linear, Slack, Notion, anything else you wired yourself)
 #      are preserved.
@@ -743,10 +743,10 @@ if [[ "$UNINSTALL" == "1" ]]; then
   for p in "${PRESENT[@]}"; do printf "    - %s\n" "$p"; done
   printf "\n  %s\n" "$(t "Plus settings.json entries: obsidian-skills marketplace + 3 enabled plugins" \
                           "Más entradas de settings.json: marketplace obsidian-skills + 3 plugins habilitados")"
-  printf "  %s\n\n" "$(t "Plus the Granola connector (added with claude mcp add)" \
-                          "Más el conector de Granola (con claude mcp add)")"
   printf "  %s\n" "$(t "PRESERVED: vault, custom skills, custom MCPs, custom marketplaces, custom hooks." \
                        "PRESERVADO: vault, skills propias, MCPs propios, marketplaces propios, hooks propios.")"
+  printf "  %s\n" "$(t "NOT REMOVED: the Granola connector stays connected in Claude Code (you may have added it yourself). To remove it: claude mcp remove --scope user granola" \
+                       "NO SE QUITA: el conector de Granola sigue conectado en Claude Code (quizá lo agregaste vos). Para quitarlo: claude mcp remove --scope user granola")"
   printf "  %s\n\n" "$(t "settings.json + .mcp.json get backed up before edit (recoverable via .bak files)." \
                           "settings.json + .mcp.json se respaldan antes de editar (recuperable vía .bak).")"
 
@@ -2265,18 +2265,18 @@ GRANOLA_MCP_URL="https://mcp.granola.ai/mcp"
 GRANOLA_MCP_CMD="claude mcp add --scope user --transport http granola $GRANOLA_MCP_URL"
 register_granola_mcp() {
   if ! command -v claude >/dev/null 2>&1; then
-    warn "$(t "Granola connector NOT added yet: the claude command is not installed here. After installing Claude Code, run: $GRANOLA_MCP_CMD"               "Conector de Granola AUN NO agregado: el comando claude no esta instalado aqui. Tras instalar Claude Code, corre: $GRANOLA_MCP_CMD")"
+    warn "$(t "Granola connector NOT added yet: the claude command is not installed here. After installing Claude Code, run: $GRANOLA_MCP_CMD"               "Conector de Granola AÚN NO agregado: el comando claude no está instalado aquí. Tras instalar Claude Code, corré: $GRANOLA_MCP_CMD")"
     return 0
   fi
-  if claude mcp list 2>/dev/null | grep -q '^granola[: ]'; then
-    ok "$(t "Granola connector already in Claude Code (left as it is)" "El conector de Granola ya esta en Claude Code (sin cambios)")"
+  if claude mcp get granola >/dev/null 2>&1; then
+    ok "$(t "Granola connector already in Claude Code (left as it is)" "El conector de Granola ya está en Claude Code (sin cambios)")"
   elif [[ $DRY_RUN -eq 1 ]]; then
     dry "would run: $GRANOLA_MCP_CMD"
   elif $GRANOLA_MCP_CMD >/dev/null 2>&1; then
-    ok "$(t "Granola connector added. In Claude Code type /mcp, choose Granola and sign in." "Conector de Granola agregado. En Claude Code escribe /mcp, elige Granola e inicia sesion.")"
+    ok "$(t "Granola connector added. In Claude Code type /mcp, choose Granola and sign in." "Conector de Granola agregado. En Claude Code escribí /mcp, elegí Granola e inicia sesión.")"
   else
     warn "$(t "Granola connector NOT added: Claude Code refused. Run later: $GRANOLA_MCP_CMD" \
-              "Conector de Granola AUN NO agregado: Claude Code lo rechazo. Corre luego: $GRANOLA_MCP_CMD")"
+              "Conector de Granola AÚN NO agregado: Claude Code lo rechazó. Corré luego: $GRANOLA_MCP_CMD")"
   fi
 }
 
@@ -2286,9 +2286,9 @@ if [[ "$CORPORATE_PROFILE" == "1" ]]; then
   # remote URL MCP that receives conversation context off-machine, exactly what
   # an enterprise security review flags. Opt in after approval.
   warn "$(t "Corporate profile: skipping the Granola connector (it sends context to granola.ai)." \
-            "Perfil corporativo: se omite el conector de Granola (envia contexto a granola.ai).")"
+            "Perfil corporativo: se omite el conector de Granola (envía contexto a granola.ai).")"
   log "$(t "  Enable opt-in after security review: see docs/CORPORATE_PROFILE.md." \
-          "  Habilitalo opt-in tras revision de seguridad: ver docs/CORPORATE_PROFILE.md.")"
+          "  Habilitalo opt-in tras revisión de seguridad: ver docs/CORPORATE_PROFILE.md.")"
 else
   register_granola_mcp
 fi  # end corporate-profile MCP gate
@@ -2437,11 +2437,11 @@ done
 if [[ "$CORPORATE_PROFILE" == "1" ]]; then
   :
 elif command -v claude >/dev/null 2>&1; then
-  claude mcp list 2>/dev/null | grep -q '^granola[: ]' \
-    && ok "granola connector listed by Claude Code" \
-    || err "granola connector not listed by Claude Code (run: claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp)"
+  claude mcp get granola >/dev/null 2>&1 \
+    && ok "granola connector known to Claude Code" \
+    || err "granola connector not known to Claude Code (run: $GRANOLA_MCP_CMD)"
 else
-  warn "granola connector not added yet: the claude command is missing (run later: claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp)"
+  warn "granola connector not added yet: the claude command is missing (run later: $GRANOLA_MCP_CMD)"
 fi
 
 # Marketplace + plugins

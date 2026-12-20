@@ -3,7 +3,7 @@
 # (`claude mcp add`), keep a connector the person already had, and never touch
 # one they already have for Granola. Runs the real register_granola_mcp from
 # bootstrap.sh against a throwaway HOME and a stand-in `claude` that records
-# what it was asked (never the real claude, never the real home).
+# what it was asked (`mcp get` answers by exit code) (never the real claude, never the real home).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PASS=0 FAIL=0
@@ -18,6 +18,8 @@ cat > "$WORK/bin/claude" <<'STUB'
 echo "$*" >> "$CALLS"
 if [[ "$1 $2" == "mcp list" ]]; then
   [[ -s "$STORE" ]] && cat "$STORE" || echo "No MCP servers configured"
+elif [[ "$1 $2" == "mcp get" ]]; then
+  grep -q "^$3[: ]" "$STORE" 2>/dev/null   # exit 1 when there is none, like the real one
 elif [[ "$1 $2" == "mcp add" ]]; then
   name=""; url=""
   for a in "$@"; do name="$url"; url="$a"; done   # last two args: name, url
