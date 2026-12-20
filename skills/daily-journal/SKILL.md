@@ -878,8 +878,9 @@ Add them? Change the words or leave any out.
 - [ ] [task 2]
 ```
 
-- They leave it unanswered, or say they're done without answering: add nothing and write nothing anywhere; what they said stays in the entry as they said it, and the entry is already final. Ask at most once.
-- On a Low floor night or under the crisis protocol, don't show the list: the receipt is only "Saved." and nothing is added. On a Low floor night, if they ask what was saved, tell them and offer the list then; under the crisis protocol, just tell them what was saved.
+- They leave it unanswered, or say they're done without answering: add nothing, and don't write the lines anywhere; what they said stays in the entry as they said it. Ask at most once.
+- Either way, their reply to the list goes into the verbatim appendix like every message (one in-place update).
+- On a Low floor night or under the crisis protocol, don't show the list: the receipt is only "Saved." and nothing from the list is added. On a Low floor night, if they ask what was saved, tell them and offer the list then; under the crisis protocol, just tell them what was saved.
 - This list decides a journal session's to-dos: a session close in the same conversation files none of them and lists none in a session note.
 
 If no clear action items came up, skip the list silently — don't force it.

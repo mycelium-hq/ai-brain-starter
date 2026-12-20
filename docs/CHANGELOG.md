@@ -15,7 +15,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 - **Before:** at the end of an entry, the journal put every to-do it found in your to-do file on its own.
 - **Now:** when you're done, it shows them as one short list, each line just the task in your words, and asks once. Change the words or leave any out; it adds only what you keep. Ask for a to-do in so many words ("add call Marta to my to-dos") and it's added right away.
-- **On a hard night** it doesn't show the list. What you said stays in your entry, and it offers the list if you ask what was saved that night.
+- **On a hard night** it doesn't show the list, and what you said stays in your entry. On a low night, ask what was saved and it offers the list then.
 
 ---
 

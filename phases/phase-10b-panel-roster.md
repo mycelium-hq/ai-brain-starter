@@ -73,7 +73,7 @@ Scan the full conversation for **action items, follow-ups, or things the user sa
 - Conversations they flagged as needed ("I need to have that hard talk with X")
 - Events or deadlines mentioned that need a task attached
 
-No to-do goes on their list without their yes. A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask. Everything else waits for one short review list, shown once when they're done, after the entry is final (Step 7). First read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar) and leave out what's already on it. One line each, the task alone in their words, never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back»). End that message with the list instead of the receipt, and ask: "Add them? Change the words or leave any out."
+No to-do goes on their list without their yes. A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask. Everything else waits for one short review list, shown once when they're done, after the entry is final (Step 7) and Step 9's dissent log is written. First read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar) and leave out what's already on it. One line each, the task alone in their words, never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back»). End that message with the list instead of the receipt, and ask: "Add them? Change the words or leave any out."
 
 Then add only what they kept, with the words they changed:
 1. Add a new dated section near the top (after any urgent section):
@@ -88,7 +88,7 @@ Then add only what they kept, with the words they changed:
 2. Update `updated:` in frontmatter to today
 3. End that reply with the receipt (Step 8); its **Filed** line tells them, so don't announce it separately.
 
-If they don't answer, add nothing and write nothing anywhere: what they said stays in the entry as they said it, and the entry is already final. On a Low floor night or in a crisis, don't show the list; the receipt is only "Saved." On a Low floor night, if they ask what was saved, tell them and offer the list then. This list decides a journal session's to-dos: a session close in the same conversation files none of them. If no clear action items came up, skip the list silently — don't force it.
+If they don't answer, add nothing, and don't write the lines anywhere: what they said stays in the entry as they said it. On a Low floor night or in a crisis, don't show the list; the receipt is only "Saved." On a Low floor night, if they ask what was saved, tell them and offer the list then. This list decides a journal session's to-dos: a session close in the same conversation files none of them. If no clear action items came up, skip the list silently — don't force it.
 
 #### Step 8: After saving
 End the message that finalizes the entry with the receipt (copied from the bundled skill, see the Capture-First Contract in Phase 10a), as its last lines; when that message shows the review list (Step 7.5), the receipt ends your reply to their answer instead. Before it, never on a Low floor or under the crisis protocol, connect to patterns when possible:

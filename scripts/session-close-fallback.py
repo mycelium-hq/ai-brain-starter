@@ -158,7 +158,7 @@ Read the conversation transcript below and produce content for these sections:
 Tag emotional ones [emotional]. If none, write "None this session."]
 
 ## To-dos filed
-[New to-dos with their destination file path. Or "None this session."]
+[New to-dos with their destination file path. Leave out to-dos from a /journal entry: its review list decided them. Or "None this session."]
 
 ## Delegations
 [Items handed to others, with a drafted message ready to send. Or "None this session."]
