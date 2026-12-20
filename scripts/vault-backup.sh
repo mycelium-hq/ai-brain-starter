@@ -99,7 +99,7 @@ conf_get() { # <vault-key> <field> -> value or empty
 import json, sys
 conf_path, key, field = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
-    d = json.load(open(conf_path))
+    d = json.load(open(conf_path, encoding="utf-8-sig"))
 except Exception:
     print(""); sys.exit(0)
 e = (d.get("vaults") or {}).get(key) or {}
@@ -110,20 +110,28 @@ PY
 
 # The settings of every vault share one file, and every daily backup starts at 03:00, so two runs do write it at the
 # same time (tickets#8787). One writer at a time, each with its own temporary file: sharing one, a run could read the
-# other's half-written file as empty and write back only its own vault, and the other vaults' copies stopped.
+# other's half-written file as empty and write back only its own vault, and the other vaults' copies stopped. After 30
+# seconds a run goes on without its turn: a lock left hanging on some disk must never stop a backup.
 conf_write() { # set <vault-key> <field=value>... | list <vault-key> <field> <entry>...
   python3 - "$CONF" "$@" <<'PY'
-import json, os, sys
+import json, os, sys, time
 conf_path, how, key, rest = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 os.makedirs(os.path.dirname(conf_path), exist_ok=True)
 lock = open(conf_path + ".lock", "w")
 try:
     import fcntl
-    fcntl.flock(lock, fcntl.LOCK_EX)
-except (ImportError, OSError):  # no file locks here: the temporary file still keeps the runs apart
-    pass
+except ImportError:  # no file locks here: the temporary file still keeps the runs apart
+    fcntl = None
+for _ in range(600 if fcntl else 0):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except BlockingIOError:  # another run is writing
+        time.sleep(0.05)
+    except OSError:  # this disk has no locks
+        break
 try:
-    with open(conf_path) as f:
+    with open(conf_path, encoding="utf-8-sig") as f:  # the Windows version writes a byte-order mark
         d = json.load(f)
 except FileNotFoundError:
     d = {}
@@ -164,7 +172,7 @@ conf_get_excludes() { # <vault-key> [field] -> one saved entry per line (nothing
   python3 - "$CONF" "$1" "${2:-excludes}" <<'PY'
 import json, sys
 try:
-    d = json.load(open(sys.argv[1]))
+    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
 except Exception:
     raise SystemExit(0)
 for p in ((d.get("vaults") or {}).get(sys.argv[2]) or {}).get(sys.argv[3]) or []:

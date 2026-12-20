@@ -229,6 +229,12 @@ for key in ("/v/" + v for v in "CDEFGHIJ"):
         print("%s=%s" % (key, e))
 PY
   done )"
+bom="$( CONF="$RROOT/bom.conf"
+  eval "$(awk '/^conf_(get|set|write)\(\) \{/{on=1} on{print} on&&/^}/{on=0}' "$BACKUP")"
+  printf '\357\273\277{"vaults": {"/v/A": {"dest": "/d/A"}}}' > "$CONF"
+  printf '%s ' "$(conf_get /v/A dest)"; conf_set /v/B dest=/d/B; conf_get /v/A dest )"
+[ "$bom" = "/d/A /d/A" ] && pass "settings written by the Windows version are read and kept" \
+  || fail "settings written by the Windows version: got '$bom' (want '/d/A /d/A')"
 [ -z "$race" ] && pass "eight vaults writing their settings at once each keep their own" \
   || fail "settings lost when vaults write at once: $(printf '%s' "$race" | tr '\n' ' ' | cut -c1-300)"
 

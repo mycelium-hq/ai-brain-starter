@@ -65,9 +65,16 @@ function Lock-Conf {
 function Read-Conf {
   param([switch]$ToWrite)
   if (Test-Path -LiteralPath $Conf) {
-    $raw = Get-Content -Raw -LiteralPath $Conf  # a file that cannot be opened stops the run here
-    try { return ($raw | ConvertFrom-Json) } catch {
-      if ($ToWrite) {  # damaged: kept next to it, never written over
+    $raw = $null
+    for ($i = 0; $null -eq $raw; $i++) {  # an antivirus can hold the file for a moment; after 5 seconds the run stops here
+      try { $raw = [string](Get-Content -Raw -LiteralPath $Conf) } catch { if ($i -ge 50) { throw }; Start-Sleep -Milliseconds 100 }
+    }
+    try {
+      $d = $raw | ConvertFrom-Json
+      if ($null -eq $d) { throw "empty" }
+      return $d
+    } catch {
+      if ($ToWrite) {  # damaged or empty: kept next to it, never written over
         Move-Item -LiteralPath $Conf -Destination "$Conf.unreadable" -Force
         Warn "the backup settings could not be read; kept as $Conf.unreadable"
       }

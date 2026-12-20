@@ -46,11 +46,15 @@ try {
     if ($e -and $e.dest -eq $want -and $e.last -eq "run-10") { Write-Host "PASS  $v keeps its own settings" }
     else { Write-Host "FAIL  $v has $($e | ConvertTo-Json -Compress)"; $failed++ }
   }
-  Set-Content -LiteralPath $env:VAULT_BACKUP_CONF -Value '{ "vaults": { "C:' -Encoding UTF8
-  Set-ConfEntry $Vaults[0] @{ dest = "D:\copies\One" }
-  if ((Test-Path -LiteralPath "$env:VAULT_BACKUP_CONF.unreadable") -and (Get-ConfEntry $Vaults[0]).dest -eq "D:\copies\One") {
-    Write-Host "PASS  settings that cannot be read are kept aside, and the new ones are saved"
-  } else { Write-Host "FAIL  settings that cannot be read were not kept aside"; $failed++ }
+  foreach ($damaged in '{ "vaults": { "C:', "") {
+    Remove-Item -LiteralPath "$env:VAULT_BACKUP_CONF.unreadable" -ErrorAction SilentlyContinue
+    [System.IO.File]::WriteAllText($env:VAULT_BACKUP_CONF, $damaged)
+    Set-ConfEntry $Vaults[0] @{ dest = "D:\copies\One" }
+    $saved = Get-ConfEntry $Vaults[0]
+    if ((Test-Path -LiteralPath "$env:VAULT_BACKUP_CONF.unreadable") -and $saved -and $saved.dest -eq "D:\copies\One") {
+      Write-Host "PASS  damaged settings ($($damaged.Length) characters) are kept aside, and the new ones are saved"
+    } else { Write-Host "FAIL  damaged settings ($($damaged.Length) characters): new ones saved: $($null -ne $saved)"; $failed++ }
+  }
 } finally { Remove-Item -Recurse -Force -LiteralPath $Dir -ErrorAction SilentlyContinue }
 if ($failed -gt 0) { Write-Host "$failed check(s) failed"; exit 1 }
 Write-Host "all settings checks passed"
