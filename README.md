@@ -169,11 +169,11 @@ Bootstrap touches your `~/.claude/` directory and registers third-party content.
 > /plugin install <plugin>@<marketplace-id>
 > ```
 
-**MCP servers wired in `~/.claude/.mcp.json`:** `granola` (meeting transcription), `chatprd` (PRD drafting). Existing MCPs you wired yourself are preserved.
+**Connector added through Claude Code (`claude mcp add --scope user`):** `granola` (meeting transcription), only if Claude Code doesn't list one already. Existing connectors you wired yourself are never touched. After install, type `/mcp` in Claude Code, choose Granola and sign in. Want ChatPRD (product specs) too? Run `claude mcp add --scope user --transport http chatprd https://app.chatprd.ai/mcp`.
 
 **System tools (skipped if already present):** git, Homebrew, Python 3.10+, Node, npm, pipx, gh, fastmcp, graphify (via pipx), skill-seekers (via pipx), Obsidian. On Windows with no administrator rights, git and Node are unpacked into your own user folder rather than machine-wide.
 
-**Settings + backups:** every edit to `~/.claude/settings.json` and `~/.claude/.mcp.json` writes a `.bak-YYYY-MM-DD-HHMM` backup first. Existing custom marketplaces, plugins, hooks, env vars, and permissions are preserved (`setdefault` semantics, never overwrites).
+**Settings + backups:** every edit to `~/.claude/settings.json` writes a `.bak-YYYY-MM-DD-HHMM` backup first. Existing custom marketplaces, plugins, hooks, env vars, and permissions are preserved (`setdefault` semantics, never overwrites).
 
 **Don't want all of it?** Set `SKIP_VENDOR_SKILLS=1` to skip third-party plugin marketplaces. The core ai-brain-starter substrate still installs. Removing later: `bash bootstrap.sh --uninstall` (asks for confirmation, then removes everything bootstrap installed; preserves your vault and your customizations).
 
@@ -497,7 +497,7 @@ Your Vault/
   skills/                      # 6 cloned skill repos (see "Before you paste" inventory)
   plugins/                     # 8 plugin marketplaces, ~40+ installed plugins
   settings.json                # +8 marketplace registrations, +3 enabled plugins
-  .mcp.json                    # +2 MCP servers (granola, chatprd)
+  (Claude Code's own list)     # +1 connector (granola), added with `claude mcp add`
   .bootstrap.log               # Forensic log of every bootstrap run
   .bootstrap-state             # Last successful run timestamp
 ```

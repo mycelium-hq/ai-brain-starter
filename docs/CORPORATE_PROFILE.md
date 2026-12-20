@@ -45,7 +45,7 @@ After the run, the exact manifest is written to
 | # | Default behavior | Corporate profile |
 |---|---|---|
 | 1 | Installs first-party skills **plus** seven third-party plugin marketplaces (Sentry, Stripe, Cloudflare, claude-seo, superpowers, marketingskills, Trail of Bits) | Installs **only** a minimal named set: first-party ai-brain-starter skills, `obsidian@obsidian-skills` and `context7`, plus two skill repos copied from GitHub (humanizer everywhere, superpowers on macOS and Linux). The seven optional marketplaces are skipped; `kepano/obsidian-skills` is the one third-party marketplace it registers. |
-| 2 | Two external MCP servers registered (`granola`, `chatprd`) + `playwright` plugin | All three excluded — they egress data or drive a browser. Opt-in after review. |
+| 2 | One external MCP server registered (`granola`) + `playwright` plugin | Both excluded — they egress data or drive a browser. Opt-in after review. |
 | 3 | Optional email signup + a best-effort install ping | Both off: `EMAIL_GATE_BYPASS=1`, `MYCELIUM_NO_PING=1`, plus Claude Code telemetry env enforced in `settings.json`. |
 | 4 | Auto-updates: a self-update hook pulls the skill repo every ~6 days; Claude Code auto-updates | No auto-update: self-update hook disabled via a sentinel; Claude Code autoupdater off. Versions freeze at install. Nothing is pinned to a reviewed revision: each part is the newest release on the day you install. Updates require a manual re-run. |
 | 5 | On a fresh machine, may install Homebrew (sudo) and symlink the Obsidian CLI into `/usr/local/bin` (sudo) | Never installs Homebrew or git, and skips the sudo `/usr/local/bin` symlink. On a Mac without Homebrew, missing Python and Node come from user-space downloads, and gh and Obsidian are left for you to install. On Linux, system packages still come from the package manager when `sudo` works without a password; otherwise Python and Node come from user-space downloads. On Windows, missing git, Python, Node and Obsidian are left to your IT team. |
@@ -104,7 +104,6 @@ install gets the same additions. The install screen lists them under the same ye
 | Marketplaces: `sentry-skills`, `stripe`, `cloudflare`, `claude-seo`, `superpowers`, `marketingskills`, `trailofbits` | Developer/marketing tooling, not what a knowledge-worker vault needs. Each is a third-party marketplace = added supply-chain surface. |
 | `playwright` plugin | Browser automation. Out of scope for a knowledge-worker vault and an unnecessary capability to grant. |
 | `granola` MCP (`mcp.granola.ai`) | External URL MCP. Meeting data leaves the machine. |
-| `chatprd` MCP (`app.chatprd.ai`) | External URL MCP. Conversation context leaves the machine. |
 | Shell-execution-capable Obsidian community plugins — e.g. **"Shell Commands"**, **"Hider"** | **Never installed or recommended, in any profile.** These were the abuse vector in the REF6598 / PHANTOMPULSE RAT campaign documented by Elastic Security Labs (April 2026): a malicious Obsidian plugin with shell-execution capability was used to run a remote-access trojan. The corporate profile additionally recommends Obsidian **Restricted Mode** (below) so no community plugin loads at all in a sensitive vault. |
 
 ---
@@ -182,8 +181,8 @@ security team approves a specific component, enable it by hand:
 
 - **A skipped marketplace/plugin:** inside Claude Code, run
   `/plugin marketplace add <owner/repo>` then `/plugin install <name>`.
-- **An external MCP (granola / chatprd):** add it to `~/.claude/.mcp.json`. The
-  standard installer shows the exact entries; or re-run bootstrap **without**
+- **An external MCP (granola):** run `claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp`
+  (Claude Code does not read `~/.claude/.mcp.json`); or re-run bootstrap **without**
   the corporate profile (note: that also re-enables the other standard defaults).
 - **playwright:** add `"playwright": true` to `enabledPlugins` in
   `~/.claude/settings.json`.
@@ -197,7 +196,7 @@ Before approving a rollout:
 - [ ] Run `bash bootstrap.sh --profile corporate --dry-run` and read the emitted manifest and the install screen it ends with.
 - [ ] Confirm the installed ai-brain-starter revision (SHA) matches one you've reviewed.
 - [ ] Confirm `~/.claude/settings.json` `env` carries the six telemetry and auto-update keys above.
-- [ ] Confirm `~/.claude/.mcp.json` contains no external URL MCPs you didn't approve.
+- [ ] Confirm `claude mcp list` shows no external URL MCPs you didn't approve.
 - [ ] Confirm the vault path is not under a cloud-sync folder.
 - [ ] Confirm Obsidian Restricted Mode is on for sensitive vaults.
 - [ ] Confirm Obsidian + Claude Code auto-update are disabled.
