@@ -295,7 +295,7 @@ See [`docs/TOKEN_OPTIMIZATION.md`](TOKEN_OPTIMIZATION.md) for the full routing g
 
 ## MCP servers
 
-MCP (Model Context Protocol) servers extend Claude Code with structured tool access to external systems. Configured in `~/.claude/.mcp.json`.
+MCP (Model Context Protocol) servers extend Claude Code with structured tool access to external systems. Add them with `claude mcp add --scope user` (Claude Code does not read `~/.claude/.mcp.json`).
 
 ### Granola — meeting transcript export
 
@@ -327,7 +327,7 @@ MCP (Model Context Protocol) servers extend Claude Code with structured tool acc
 
 **Why it matters:** ChatPRD has templates, version history, and shareable links for stakeholders. It's purpose-built for specs in a way that markdown files in Obsidian aren't. The MCP makes it accessible from the same place you do everything else.
 
-**Install:** Add to your vault `.mcp.json` (the `.mcp.json` file at your vault root, NOT `~/.claude/.mcp.json`):
+**Install:** the installer does not add ChatPRD. To add it, run `claude mcp add --scope user --transport http chatprd https://app.chatprd.ai/mcp`, or put this in your vault's own `.mcp.json` (the file at your vault root, NOT `~/.claude/.mcp.json`):
 
 ```json
 {

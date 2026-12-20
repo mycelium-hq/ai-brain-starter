@@ -8,9 +8,8 @@ If you say yes, this stays on your computer:
   Plugin marketplaces: kepano/obsidian-skills
   Plugins switched on: obsidian, context7, playwright
   Skills copied from GitHub: mycelium-hq/humanizer
-  MCP servers in ~/.claude/.mcp.json, both remote:
+  MCP server added to Claude Code (~/.claude.json), remote:
     granola (mcp.granola.ai): receives conversation content when used
-    chatprd (app.chatprd.ai): receives conversation content when used
   Tools, if missing: git, Python, Node, pipx, gh, Claude Code, Obsidian,
     graphify, fastmcp
   It updates itself from GitHub every few days, new hooks included.

@@ -9,6 +9,17 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-20: Granola now really shows up in Claude Code
+
+**Who this affects:** anyone who installs or re-runs the installer.
+
+- **Before:** the installer said Granola (and ChatPRD) were connected, but Claude Code never saw them, so `/mcp` was empty.
+- **Now:** the installer adds Granola through Claude Code itself. To use it, open Claude Code, type `/mcp`, choose Granola and sign in. If a Granola connector is already there, it is left alone, and nothing else you had is changed.
+- **If the `claude` command wasn't installed yet,** the installer says so and prints the one command to run later. It does not call that done.
+- **ChatPRD is no longer added automatically.** The installer never really delivered it, so nobody loses anything. Want it? Run `claude mcp add --scope user --transport http chatprd https://app.chatprd.ai/mcp`.
+
+---
+
 ## 2026-12-20: The journal asks what to hold you to, and logs what you did
 
 **Who this affects:** anyone who uses `/journal`.

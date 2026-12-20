@@ -26,7 +26,7 @@
 #       for-my-team, health-context, health-doctor, health-setup,
 #       ingest-github, ingest-health, ingest-youtube
 #     - humanizer (de-AI writing) — cloned from its own fork repo
-#     - Granola + ChatPRD MCPs
+#     - Granola connector (added with `claude mcp add`)
 #     - Marketplaces: obsidian-skills (kepano), enabling obsidian/context7/playwright;
 #       plus 7 vendor skill-pack marketplaces (sentry, trailofbits, stripe, cloudflare,
 #       claude-seo, superpowers, marketingskills). Skip all vendor packs with
@@ -50,8 +50,9 @@
 #      permissions, env vars, and any other keys are preserved
 #      (setdefault() never overwrites existing values).
 #
-#   2. ~/.claude/.mcp.json — backed up to .mcp.json.bak-YYYY-MM-DD-HHMM before
-#      edit. Only adds the granola MCP entry if not already present. Custom
+#   2. Granola connector — added through `claude mcp add --scope user` only if
+#      `claude mcp get granola` finds none (Claude Code never reads
+#      ~/.claude/.mcp.json, tickets#8786). Custom
 #      MCP servers (Linear, Slack, Notion, anything else you wired yourself)
 #      are preserved.
 #
@@ -74,7 +75,7 @@
 #      installed yourself (daily-journal, your own forks, third-party skills
 #      from other marketplaces) are completely untouched.
 #
-#   7. ~/.claude/.mcp.json custom MCP servers — preserved (see #2).
+#   7. Custom MCP servers — preserved (see #2).
 #
 #   8. Your vault's CLAUDE.md — NOT TOUCHED by this script. The bootstrap
 #      doesn't know where your vault is and doesn't modify any vault files.
@@ -188,7 +189,7 @@ pick_python || true
 DRY_RUN=0
 # Corporate / hardened install profile (surfaced by an enterprise security
 # review). When 1, the installer: skips ALL third-party plugin marketplaces,
-# skips external-egress MCPs (granola/chatprd) + the playwright browser plugin,
+# skips external-egress MCPs (granola) + the playwright browser plugin,
 # enforces telemetry-off env in settings.json, pins versions (disables the
 # self-update hook + Claude Code autoupdater), skips every sudo step (Homebrew,
 # /usr/local/bin symlink) and runs in user space, and emits a reviewable
@@ -742,10 +743,10 @@ if [[ "$UNINSTALL" == "1" ]]; then
   for p in "${PRESENT[@]}"; do printf "    - %s\n" "$p"; done
   printf "\n  %s\n" "$(t "Plus settings.json entries: obsidian-skills marketplace + 3 enabled plugins" \
                           "Más entradas de settings.json: marketplace obsidian-skills + 3 plugins habilitados")"
-  printf "  %s\n\n" "$(t "Plus .mcp.json entries: granola, chatprd" \
-                          "Más entradas de .mcp.json: granola, chatprd")"
   printf "  %s\n" "$(t "PRESERVED: vault, custom skills, custom MCPs, custom marketplaces, custom hooks." \
                        "PRESERVADO: vault, skills propias, MCPs propios, marketplaces propios, hooks propios.")"
+  printf "  %s\n" "$(t "NOT REMOVED: the Granola connector stays connected in Claude Code (you may have added it yourself). To remove it: claude mcp remove --scope user granola" \
+                       "NO SE QUITA: el conector de Granola sigue conectado en Claude Code (quizá lo agregaste vos). Para quitarlo: claude mcp remove --scope user granola")"
   printf "  %s\n\n" "$(t "settings.json + .mcp.json get backed up before edit (recoverable via .bak files)." \
                           "settings.json + .mcp.json se respaldan antes de editar (recuperable vía .bak).")"
 
@@ -2257,43 +2258,38 @@ fi
 # Granola MCP (meeting workflow rule depends on this)
 # ───────────────────────────────────────────────────────────────────────────────
 
-hdr "Registering MCPs (Granola + ChatPRD)"
+# Claude Code reads connectors from `claude mcp` (its own store), never from
+# ~/.claude/.mcp.json (tickets#8786). So we ask Claude Code to add Granola, and
+# only when it doesn't list one already. An entry a person has is never touched.
+GRANOLA_MCP_CMD="claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp"
+register_granola_mcp() {
+  if ! command -v claude >/dev/null 2>&1; then
+    warn "$(t "Granola connector NOT added yet: the claude command is not installed here. After installing Claude Code, run: $GRANOLA_MCP_CMD"               "Conector de Granola AÚN NO agregado: el comando claude no está instalado aquí. Tras instalar Claude Code, corré: $GRANOLA_MCP_CMD")"
+    return 0
+  fi
+  if claude mcp get granola >/dev/null 2>&1; then
+    ok "$(t "Granola connector already in Claude Code (left as it is)" "El conector de Granola ya está en Claude Code (sin cambios)")"
+  elif [[ $DRY_RUN -eq 1 ]]; then
+    dry "would run: $GRANOLA_MCP_CMD"
+  elif $GRANOLA_MCP_CMD >/dev/null 2>&1; then
+    ok "$(t "Granola connector added. In Claude Code type /mcp, choose Granola and sign in." "Conector de Granola agregado. En Claude Code escribí /mcp, elegí Granola e inicia sesión.")"
+  else
+    warn "$(t "Granola connector NOT added: Claude Code refused. Run later: $GRANOLA_MCP_CMD" \
+              "Conector de Granola AÚN NO agregado: Claude Code lo rechazó. Corré luego: $GRANOLA_MCP_CMD")"
+  fi
+}
+
+hdr "Registering the Granola connector"
 if [[ "$CORPORATE_PROFILE" == "1" ]]; then
-  # Corporate profile: skip external-egress MCPs by default. Both granola and
-  # chatprd are remote URL MCPs that receive conversation context off-machine —
-  # exactly what an enterprise security review flags. Opt in after approval.
-  warn "$(t "Corporate profile: skipping external-egress MCPs (granola → granola.ai, chatprd → chatprd.ai)." \
-            "Perfil corporativo: se omiten MCPs con egreso externo (granola → granola.ai, chatprd → chatprd.ai).")"
-  log "$(t "  Enable opt-in after security review — see docs/CORPORATE_PROFILE.md." \
-          "  Habilitalos opt-in tras revisión de seguridad — ver docs/CORPORATE_PROFILE.md.")"
+  # Corporate profile: skip external-egress MCPs by default. Granola is a
+  # remote URL MCP that receives conversation context off-machine, exactly what
+  # an enterprise security review flags. Opt in after approval.
+  warn "$(t "Corporate profile: skipping the Granola connector (it sends context to granola.ai)." \
+            "Perfil corporativo: se omite el conector de Granola (envía contexto a granola.ai).")"
+  log "$(t "  Enable opt-in after security review: see docs/CORPORATE_PROFILE.md." \
+          "  Habilitalo opt-in tras revisión de seguridad: ver docs/CORPORATE_PROFILE.md.")"
 else
-# SAFETY: backup .mcp.json before editing. Existing MCP servers
-# (custom integrations, other URL or stdio MCPs the user wired themselves)
-# are preserved — setdefault() only adds entries that are missing.
-backup_file "$HOME/.claude/.mcp.json"
-if [[ $DRY_RUN -eq 1 ]]; then
-  dry "would register granola + chatprd MCPs in ~/.claude/.mcp.json (existing entries preserved)"
-else
-  "$PY" - <<'PY' || err "MCP registration failed"
-import json, os
-p = os.path.expanduser("~/.claude/.mcp.json")
-try:
-    with open(p) as f: m = json.load(f)
-except FileNotFoundError:
-    m = {"mcpServers": {}}
-m.setdefault("mcpServers", {})
-added = []
-if "granola" not in m["mcpServers"]:
-    m["mcpServers"]["granola"] = {"type": "url", "url": "https://mcp.granola.ai/mcp"}
-    added.append("granola")
-if "chatprd" not in m["mcpServers"]:
-    m["mcpServers"]["chatprd"] = {"type": "url", "url": "https://app.chatprd.ai/mcp"}
-    added.append("chatprd")
-with open(p, "w") as f: json.dump(m, f, indent=2)
-print("added:", ", ".join(added) if added else "nothing new (already registered)")
-PY
-  ok "MCPs registered: granola, chatprd — .mcp.json backed up (existing entries preserved)"
-fi
+  register_granola_mcp
 fi  # end corporate-profile MCP gate
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -2436,13 +2432,16 @@ done
 # graphify scripts present (the 80%-cost-cut wrappers)
 [[ -d "$HOME/.claude/skills/graphify/scripts" ]] && ok "graphify scripts" || err "graphify scripts missing"
 
-# MCP entries
-grep -q "granola" "$HOME/.claude/.mcp.json" 2>/dev/null \
-  && ok "granola MCP in .mcp.json" \
-  || err "granola not in .mcp.json"
-grep -q "chatprd" "$HOME/.claude/.mcp.json" 2>/dev/null \
-  && ok "chatprd MCP in .mcp.json" \
-  || err "chatprd not in .mcp.json"
+# Granola connector: ask Claude Code, not a file (tickets#8786)
+if [[ "$CORPORATE_PROFILE" == "1" ]]; then
+  :
+elif command -v claude >/dev/null 2>&1; then
+  claude mcp get granola >/dev/null 2>&1 \
+    && ok "granola connector known to Claude Code" \
+    || err "granola connector not known to Claude Code (run: $GRANOLA_MCP_CMD)"
+else
+  warn "granola connector not added yet: the claude command is missing (run later: $GRANOLA_MCP_CMD)"
+fi
 
 # Marketplace + plugins
 grep -q "obsidian-skills" "$HOME/.claude/settings.json" 2>/dev/null \
@@ -2728,7 +2727,7 @@ Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ) · Profile: corporate (hardened) · Ho
 ## EXCLUDED by this profile (reason)
 - Third-party marketplaces : sentry, stripe, cloudflare, claude-seo, superpowers, marketingskills (dev/marketing, not knowledge-worker)
 - playwright plugin        : browser automation — out of the hardened minimal set
-- granola / chatprd MCPs   : external URL MCPs that egress conversation context off-machine
+- granola MCP              : external URL MCPs that egress conversation context off-machine
 - Shell-execution Obsidian plugins (e.g. "Shell Commands", "Hider") : never installed/recommended —
   the abuse vector in the REF6598 / PHANTOMPULSE RAT campaign (Elastic Security Labs, Apr 2026)
 

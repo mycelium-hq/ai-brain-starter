@@ -41,6 +41,10 @@ HOMES=()
 cleanup() { local h; for h in "${HOMES[@]:-}"; do [ -n "$h" ] && rm -rf "$h"; done; return 0; }
 trap cleanup EXIT
 
+# Stand-in `claude` first on PATH: the real one must never run against a throwaway HOME
+# (it can open a macOS Keychain window). tickets#8786
+STUBBIN="$(mktemp -d)"; printf '#!/bin/sh\n[ "$1 $2" = "mcp get" ] && exit 1\necho 9.9.9\n' > "$STUBBIN/claude"; chmod +x "$STUBBIN/claude"
+export PATH="$STUBBIN:$PATH"
 fail=0
 
 # run_bootstrap <out_file> <extra_env e.g. "CORPORATE_PROFILE=1" or ""> <args...>
@@ -87,14 +91,14 @@ fi
 
 assert_grep   "$CORP_OUT" "CORPORATE / HARDENED PROFILE ACTIVE" "corporate banner shown"
 assert_grep   "$CORP_OUT" "Corporate component manifest"        "component manifest emitted"
-assert_grep   "$CORP_OUT" "skipping external-egress MCPs"       "granola/chatprd MCPs skipped"
+assert_grep   "$CORP_OUT" "skipping the Granola connector"       "granola MCP skipped"
 assert_grep   "$CORP_OUT" "playwright EXCLUDED"                 "playwright excluded from minimal set"
 assert_grep   "$CORP_OUT" "would ENFORCE telemetry-off"        "telemetry-off env enforced"
 assert_grep   "$CORP_OUT" "DISABLE_TELEMETRY"                  "manifest names telemetry env vars"
 assert_grep   "$CORP_OUT" "REF6598 / PHANTOMPULSE"             "shell-exec-plugin threat cited"
 assert_grep   "$CORP_OUT" ".ai-brain-starter-pinned"           "version-pin sentinel named"
 assert_grep   "$CORP_OUT" "graphify"                           "minimal first-party skill set still present"
-assert_absent "$CORP_OUT" "would register granola + chatprd"   "no external MCP registration in corporate mode"
+assert_absent "$CORP_OUT" "would run: claude mcp add"   "no external MCP registration in corporate mode"
 
 # ─── 2. Corporate via CORPORATE_PROFILE=1 env var (own fresh HOME) ─────────
 ENV_OUT="$(mktemp)"
@@ -120,7 +124,7 @@ else
 fi
 assert_absent "$STD_OUT" "CORPORATE / HARDENED PROFILE ACTIVE" "no corporate banner in standard mode"
 assert_absent "$STD_OUT" "Corporate component manifest"        "no manifest in standard mode"
-assert_grep   "$STD_OUT" "would register granola + chatprd"    "standard mode registers MCPs"
+assert_grep   "$STD_OUT" "Registering the Granola connector"    "standard mode handles the Granola connector"
 assert_grep   "$STD_OUT" "obsidian, context7, playwright"      "standard mode enables playwright"
 
 echo

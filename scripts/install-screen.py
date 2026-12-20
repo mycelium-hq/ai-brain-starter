@@ -63,10 +63,10 @@ OPTIONAL_PLUGINS = [
 ]
 OPTIONAL_CLONES = ["yvgude/lean-ctx", "CyberZenithX/Rich-Elicitation-Skill", "vercel-labs/agent-skills"]
 KEPANO = ["kepano/obsidian-skills"]
-MCP = ["granola", "chatprd"]
-# Both are remote servers: the screen names each host, and scripts/test_install_screen.py
+MCP = ["granola"]
+# It is a remote server: the screen names each host, and scripts/test_install_screen.py
 # fails unless it is the one bootstrap.sh and bootstrap.ps1 register.
-MCP_HOSTS = {"granola": "mcp.granola.ai", "chatprd": "app.chatprd.ai"}
+MCP_HOSTS = {"granola": "mcp.granola.ai"}
 
 SETS = {
     ("default", "posix"): dict(

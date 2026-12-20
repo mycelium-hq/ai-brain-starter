@@ -478,8 +478,8 @@ Write-Host ("  " + (T "This installs the full AI brain stack: graphify, humanize
                        "Esto instala el stack completo de AI brain: graphify, humanizer,"))
 Write-Host ("  " + (T "meeting-todos, patterns, insights, deconstruct, daily-journal, rise," `
                        "meeting-todos, patterns, insights, deconstruct, daily-journal, rise,"))
-Write-Host ("  " + (T "repurpose-talk, nano-banana (skill docs), Granola + ChatPRD MCPs," `
-                       "repurpose-talk, nano-banana (docs de skill), MCPs de Granola + ChatPRD,"))
+Write-Host ("  " + (T "repurpose-talk, nano-banana (skill docs), the Granola connector," `
+                       "repurpose-talk, nano-banana (docs de skill), el conector de Granola,"))
 Write-Host ("  " + (T "the obsidian-skills marketplace, plus the ai-brain-starter skill" `
                        "el marketplace obsidian-skills, y la skill ai-brain-starter"))
 Write-Host ("  " + (T "itself. Takes ~5 minutes the first time." `
@@ -1683,44 +1683,44 @@ Write-Host ("  " + (T "That prompt is its normal safety check for anything not f
 Write-Host ("  " + (T "It is expected for third-party tools. What gets added is itemized in the README - the choice is yours." "Es esperado con herramientas de terceros. El README detalla todo lo que se agrega - la decision es tuya."))
 Write-Host ""
 
-# ─── Granola MCP ─────────────────────────────────────────────────────────────
-# SAFETY: backup .mcp.json before editing. Existing MCP servers (custom
-# integrations, other URL or stdio MCPs the user wired themselves) are
-# preserved, setdefault() only adds the granola entry if missing.
-Hdr "Registering MCPs (Granola + ChatPRD)"
+# ─── Granola connector (through Claude Code itself) ──────────────────────────
+# ai-brain:granola-connector:start
+# Test-GranolaConnector - ask Claude Code itself (its exit code is the answer).
+# Neutralises $ErrorActionPreference like Test-WorkingGit: under "Stop" a native
+# command that writes to stderr ("not connected yet" does) can end the install
+# on Windows PowerShell 5.1. Success is the exit code, never stderr.
+function Test-GranolaConnector {
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { return $false }
+    $eapSaved = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $global:LASTEXITCODE = 0
+    try { & claude mcp get granola 2>&1 | Out-Null }
+    catch { $global:LASTEXITCODE = 1 }
+    finally { $ErrorActionPreference = $eapSaved }
+    return ($LASTEXITCODE -eq 0)
+}
+# ai-brain:granola-connector:end
+# Claude Code reads connectors from `claude mcp`, never from ~/.claude/.mcp.json
+# (tickets#8786). Add Granola through Claude Code, only when it isn't there.
+$granolaCmd = "claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp"
+Hdr "Registering the Granola connector"
 if ($CorporateProfile) {
-    Warn (T "Corporate profile: skipping external-egress MCPs (granola -> granola.ai, chatprd -> chatprd.ai)." `
-            "Perfil corporativo: se omiten MCPs con egreso externo (granola -> granola.ai, chatprd -> chatprd.ai).")
+    Warn (T "Corporate profile: skipping the Granola connector (it sends context to granola.ai)." `
+            "Perfil corporativo: se omite el conector de Granola (envía contexto a granola.ai).")
     Log (T "  Enable opt-in after security review - see docs/CORPORATE_PROFILE.md." `
-          "  Habilitalos opt-in tras revision de seguridad - ver docs/CORPORATE_PROFILE.md.")
+           "  Habilitalo opt-in tras revisión de seguridad - ver docs/CORPORATE_PROFILE.md.")
 } else {
-$mcpPath = "$env:USERPROFILE\.claude\.mcp.json"
-Backup-File $mcpPath
-
-if ($DryRun) {
-    Dry "would: register granola + chatprd MCPs (existing entries preserved)"
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+    Warn (T "Granola connector NOT added yet: the claude command is not installed here. After installing Claude Code, run: $granolaCmd" `
+            "Conector de Granola AÚN NO agregado: el comando claude no está instalado aquí. Tras instalar Claude Code, corré: $granolaCmd")
+} elseif (Test-GranolaConnector) {
+    Ok (T "Granola connector already in Claude Code (left as it is)" "El conector de Granola ya está en Claude Code (sin cambios)")
+} elseif ($DryRun) {
+    Dry "would run: $granolaCmd"
+} elseif (Run-Native { & claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp }) {
+    Ok (T "Granola connector added. In Claude Code type /mcp, choose Granola and sign in." "Conector de Granola agregado. En Claude Code escribí /mcp, elegí Granola e iniciá sesión.")
 } else {
-    $pyMcp = @"
-import json, os
-p = os.path.expanduser('~/.claude/.mcp.json')
-try:
-    with open(p) as f: m = json.load(f)
-except FileNotFoundError:
-    m = {'mcpServers': {}}
-m.setdefault('mcpServers', {})
-if 'granola' not in m['mcpServers']:
-    m['mcpServers']['granola'] = {'type': 'url', 'url': 'https://mcp.granola.ai/mcp'}
-if 'chatprd' not in m['mcpServers']:
-    m['mcpServers']['chatprd'] = {'type': 'url', 'url': 'https://app.chatprd.ai/mcp'}
-with open(p, 'w') as f: json.dump(m, f, indent=2)
-"@
-    if (-not $PythonExe) {
-        Err (T "No Python 3.10+ resolved - skipping MCP registration." `
-               "No se resolvio Python 3.10+ - se omite el registro de MCPs.")
-    } else {
-        $pyMcp | & $PythonExe @PythonArgs -
-        if ($LASTEXITCODE -eq 0) { Ok "MCPs registered: granola, chatprd (Granola needs an account to use)" } else { Err "MCP registration failed" }
-    }
+    Warn (T "Granola connector NOT added: Claude Code refused. Run later: $granolaCmd" "Conector de Granola AÚN NO agregado: Claude Code lo rechazó. Corré luego: $granolaCmd")
 }
 }  # end corporate-profile MCP gate
 
@@ -1786,9 +1786,11 @@ foreach ($sub in @("graphify","cierre-de-llamada","meeting-todos","patterns","in
 }
 if (Test-Path "$env:USERPROFILE\.claude\skills\graphify\scripts") { Ok "graphify scripts" } else { Err "graphify scripts missing" }
 
-$mcpContent = Get-Content "$env:USERPROFILE\.claude\.mcp.json" -ErrorAction SilentlyContinue
-if ($mcpContent -match "granola") { Ok "granola MCP in .mcp.json" } else { Err "granola not in .mcp.json" }
-if ($mcpContent -match "chatprd") { Ok "chatprd MCP in .mcp.json" } else { Err "chatprd not in .mcp.json" }
+if (-not $CorporateProfile) {
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Warn "granola connector not added yet: the claude command is missing (run later: $granolaCmd)" }
+    elseif (Test-GranolaConnector) { Ok "granola connector known to Claude Code" }
+    else { Err "granola connector not known to Claude Code (run: $granolaCmd)" }
+}
 
 if ((Get-Content "$env:USERPROFILE\.claude\settings.json" -ErrorAction SilentlyContinue) -match "obsidian-skills") {
     Ok "obsidian-skills marketplace in settings.json"
@@ -2033,7 +2035,7 @@ Generated: $stamp | Profile: corporate (hardened) | Host: Windows $([System.Envi
 ## EXCLUDED by this profile (reason)
 - Third-party marketplaces : sentry, stripe, cloudflare, claude-seo, superpowers, marketingskills (dev/marketing)
 - playwright plugin        : browser automation - out of the hardened minimal set
-- granola / chatprd MCPs   : external URL MCPs that egress conversation context off-machine
+- granola MCP              : external URL MCPs that egress conversation context off-machine
 - Shell-execution Obsidian plugins (e.g. "Shell Commands", "Hider") : never installed/recommended -
   the abuse vector in the REF6598 / PHANTOMPULSE RAT campaign (Elastic Security Labs, Apr 2026)
 

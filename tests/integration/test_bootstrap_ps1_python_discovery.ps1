@@ -259,7 +259,7 @@ try {
     Check ($bare.Count -eq 0) "no bare python invocation left in bootstrap.ps1"
     foreach ($b in $bare) { Write-Host "        $b" -ForegroundColor Red }
     $routed = ([regex]::Matches($src, '&\s+\$PythonExe\s+@PythonArgs')).Count
-    Check ($routed -ge 5) "resolved interpreter is used at the call sites (found $routed, want >= 5)"
+    Check ($routed -ge 4) "resolved interpreter is used at the call sites (found $routed, want >= 4)"
 }
 finally {
     $env:PATH = $PathSaved

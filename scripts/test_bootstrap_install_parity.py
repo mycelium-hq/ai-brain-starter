@@ -89,6 +89,12 @@ KNOWN_GAPS: dict[str, str] = {
         "it as 'Last successful run timestamp'. Windows never writes it, so "
         "any logic keyed on last-successful-run is macOS-only."
     ),
+    ".mcp.json": (
+        "tickets#8786 - NOT a gap in what a student gets. Neither installer "
+        "writes this file any more (Claude Code never read it; Granola is added "
+        "with `claude mcp add`). Only bootstrap.sh's UNINSTALL still opens it, to "
+        "clean entries older installs left. Delete this row with that clean-up."
+    ),
 }
 
 # Tokens that are not install destinations: log/temp scratch, or a path that

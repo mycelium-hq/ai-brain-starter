@@ -2,7 +2,7 @@
 
 **Show the install screen first (Step 0.0a); on a yes, install before the interview starts.** All mechanical installs live in `bootstrap.sh` (Mac/Linux) and `bootstrap.ps1` (Windows) at the repo root. Phase 0 is a thin orchestrator: detect platform, invoke bootstrap, handle the conversational follow-ups, then hand off to Phase 1.
 
-**Why one source of truth?** The install list (brew/python/node/pipx/gh/fastmcp, graphify, humanizer, all bundled sub-skills, Granola + ChatPRD MCPs, the obsidian-skills and vendor skill-pack marketplaces, context7/playwright plugins, Obsidian app, Obsidian CLI symlink) used to live in two places: bootstrap scripts AND this phase file. They drifted. Now bootstrap is canonical. Every line of install logic lives there, on every platform. Phase 0 never copies bash.
+**Why one source of truth?** The install list (brew/python/node/pipx/gh/fastmcp, graphify, humanizer, all bundled sub-skills, the Granola connector, the obsidian-skills and vendor skill-pack marketplaces, context7/playwright plugins, Obsidian app, Obsidian CLI symlink) used to live in two places: bootstrap scripts AND this phase file. They drifted. Now bootstrap is canonical. Every line of install logic lives there, on every platform. Phase 0 never copies bash.
 
 ---
 
@@ -93,7 +93,7 @@ If the user reached /setup-brain WITHOUT running bootstrap first (rare), the rep
 | Graphify | graphifyy Python package + `graphify install` (platform binary) |
 | Sub-skills | graphify, meeting-todos, patterns, insights, deconstruct, daily-journal, repurpose-talk, nano-banana (skill folder only; plugin install is deferred) |
 | Humanizer | cloned from its own public fork (idempotent, never touched on re-run) |
-| MCPs | granola + chatprd (registered in ~/.claude/.mcp.json with backup) |
+| MCPs | granola (added with `claude mcp add`, only if Claude Code doesn't list it) |
 | Marketplaces / plugins | obsidian-skills (kepano), enabling obsidian/context7/playwright; PLUS seven vendor skill-pack marketplaces (getsentry, trailofbits, stripe, cloudflare, AgriciDaniel/claude-seo, obra/superpowers, coreyhaines31/marketingskills), skippable with SKIP_VENDOR_SKILLS=1. These third-party marketplaces are what trigger Claude Code's trust prompt; pre-frame it per Step 0.0b. |
 
 **Bootstrap does NOT touch:**
@@ -148,7 +148,8 @@ Surface it later ONLY if the user brings up meetings themselves ("pull my meetin
 1. **Check plan access first — Granola's API needs a paid Granola plan.** Have them open Granola → Settings → Connectors. If there is no **API keys** section, their plan has no API access; route them to Google Meet + Gemini, Otter, or manual notes instead.
 2. With API access: "Generate an API key (Settings > Connectors > API keys), save it to `~/.config/granola/api-key` (chmod 600), then `python3 scripts/granola_sync.py --health` to verify and `--dry-run` to preview."
 3. For optional auto-export on macOS, preview `python3 ~/.claude/skills/ai-brain-starter/scripts/install-granola-export.py --vault-root /path/to/vault`, using their chosen vault. Review it, then repeat with `--apply` only if they want local scheduling. For an older job, use the explicit adoption steps in [Granola export](../docs/GRANOLA_EXPORT.md); preserve custom copies and disabled jobs. Do not schedule another export when another service already owns their ingestion.
-4. Store `GRANOLA=api` so the meeting workflow rule Globs for `*- Transcript.md` files.
+4. To use Granola live inside Claude Code too (the installer adds the connector), tell them: "In Claude Code type `/mcp`, choose Granola, and sign in." If the installer said the `claude` command was missing, run `claude mcp add --scope user --transport http granola https://mcp.granola.ai/mcp` first.
+5. Store `GRANOLA=api` so the meeting workflow rule Globs for `*- Transcript.md` files.
 
 ---
 

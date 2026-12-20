@@ -13,7 +13,7 @@ If you say yes, this stays on your computer:
   Plugin marketplaces: {marketplaces}
   Plugins switched on: {plugins}
   Skills copied from GitHub: {clones}
-?mcp   MCP servers in ~/.claude/.mcp.json, both remote:
+?mcp   MCP server added to Claude Code (~/.claude.json), remote:
 *mcp     {name} ({host}): receives conversation content when used
   Tools, if missing: {tools}
 ?it_tools   Left for your IT team, if missing: {it_tools}

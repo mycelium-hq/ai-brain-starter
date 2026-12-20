@@ -27,6 +27,10 @@ if [ ! -f "$BOOTSTRAP" ]; then
 fi
 
 TMP="$(mktemp -d)"
+# Stand-in `claude` first on PATH: the real one must never run against a throwaway HOME
+# (it can open a macOS Keychain window). tickets#8786
+STUBBIN="$(mktemp -d)"; printf '#!/bin/sh\n[ "$1 $2" = "mcp get" ] && exit 1\necho 9.9.9\n' > "$STUBBIN/claude"; chmod +x "$STUBBIN/claude"
+export PATH="$STUBBIN:$PATH"
 trap 'rm -rf "$TMP"' EXIT
 
 # Pre-stage the email marker so the bootstrap doesn't try to mint a token.
