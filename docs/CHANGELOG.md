@@ -13,11 +13,11 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 **Who this affects:** anyone who installed from a release (their copy follows the `stable` branch), and anyone installing from now on. Copies that follow `main` already have these changes.
 
-This is the second release. It moves `stable` to everything merged since 1.6.0, so copies that follow `stable` get it with their next automatic update. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md). The entries below describe most of it; three changes had no entry yet:
+This release moves `stable` to everything merged since 1.6.0, so copies that follow `stable` get it with their next automatic update. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md). The entries below describe most of it; three changes had no entry yet:
 
 - **Skills the installer downloads from other projects are fixed to one reviewed version.** The installer checks out that exact version after downloading and checks it got it. If it did not, it deletes the download, says so in plain words and installs nothing from it.
 - **Backups of several vaults at the same minute keep each other's settings.** All vaults share one backup settings file, and two backups reading and writing it together could empty it, after which each vault's backup ended with "vault not configured for backup". Backups now save their settings one at a time, and settings that can't be read are kept aside instead of written over. Same fix on Windows.
-- **The start-up branch check stops flagging work that was already merged.** It no longer says a branch has unmerged commits when its changes already landed on `main` as one squash commit, and the command it suggests now runs from any folder and only previews. Nothing deletes branches.
+- **One fewer background check.** The starter no longer ships the hook that stopped personal details from being written into the starter's own skill files. It only applied to edits of those files, so your notes are not affected. The install screen's hook count goes down by one, and an install that already has the hook drops it on its next update.
 
 ---
 
