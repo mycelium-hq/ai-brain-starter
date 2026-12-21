@@ -463,7 +463,14 @@ def extract_legacy(existing: str) -> str:
     Steady-state: legacy header present → return content below it.
     First run: no legacy header → find the first '## YYYY-' heading
     (hand-written section markers like '## 2026-04') and preserve from
-    there down."""
+    there down. Anything else somebody added below our part is kept whole."""
+    region_end = existing.find(AGGREGATOR_END)
+    if region_end != -1:
+        below = existing[region_end + len(AGGREGATOR_END):]
+        below = re.sub(r"\n---\n\n## Archived decisions\n\n\*[^\n]*\*\n", "\n", below, count=1)
+        below = re.sub(r"\n---\n\n" + re.escape(LEGACY_HEADER) + "\n", "\n", below, count=1)
+        return below.replace(LEGACY_HEADER, "").strip()
+
     legacy_idx = existing.find(LEGACY_HEADER)
     if legacy_idx != -1:
         after_header = existing[legacy_idx + len(LEGACY_HEADER) :].lstrip("\n")

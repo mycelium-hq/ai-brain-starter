@@ -32,7 +32,7 @@ Read `[VAULT_PATH]/⚙️ Meta/journal-index.json` (or `[VAULT_PATH]/Meta/journa
 
 If the index doesn't exist or is more than 7 days old, rebuild it first. **Note this check measures age, not completeness** — a freshly built index can still be missing entries written after it. The daily-journal skill rebuilds the index every time it writes an entry, which is what keeps this guard honest; if entries are missing here, that step is the first thing to check:
 ```bash
-/usr/bin/python3 "[VAULT_PATH]/Meta/scripts/build-journal-index.py"
+python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]"
 ```
 
 ### Step 1: Filter entries by date range
@@ -454,7 +454,7 @@ After updating floor notes, scan this week's journal entries for missing wikilin
 
 ### 8. System health audit (monthly only, skip for /weekly)
 
-Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
+Run `VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/context-audit.py` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
 
 - **Patrick Collison** (Stripe co-founder, speed + quality) on whether the system is enabling fast, high-quality work or adding overhead
 - **Keith Rabois** (PayPal/Square exec, operational clarity) on whether there's unnecessary complexity that should be cut

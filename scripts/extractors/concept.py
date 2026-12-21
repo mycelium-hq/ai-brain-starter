@@ -12,11 +12,10 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import yaml
 
 from _base import (
     VAULT, SKIP_PARTS, iso_date_from, extract_section, wikilinks_in,
-    ExtractionResult, iter_vault_markdown,
+    ExtractionResult, iter_vault_markdown, load_yaml,
 )
 
 # extractors/ -> scripts/ -> repo root -> hooks/_lib. Reach the ONE audited
@@ -60,7 +59,7 @@ def _build_backlink_index():
             end = content.find("\n---", 3)
             if end != -1:
                 try:
-                    fm = yaml.safe_load(content[3:end]) or {}
+                    fm = load_yaml(content[3:end]) or {}
                 except Exception:
                     fm = {}
                 raw_date_iso = fm.get("date_iso")

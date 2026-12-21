@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import argparse
 import glob
-import importlib
+import importlib.util
 import os
 import random
 import sys
 import time
-import yaml
 
 # Make sibling modules importable (no package installs, emoji-path-safe)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,7 +96,19 @@ TYPE_ALIASES = {
     # language, so a Spanish install types its notes in Spanish; every one of
     # these had no extractor and dropped out of the index without a message.
     # Consolidated from the ~50 type names observed across one Spanish vault.
+    "libro": "book",
+    "articulo": "article",
+    "artículo": "article",
+    "concepto": "concept",
+    "persona": "person",
+    "contacto": "person",
+    "diario": "journal",
+    "objetivo": "goal",
+    "empresa": "company",
+    "charla": "talk",
+    "borrador": "writing_draft",
     "reunion": "meeting",
+    "reunión": "meeting",
     "reunion_prep": "meeting",
     "prep_reunion": "meeting",
     "nota_reunion": "meeting",
@@ -126,20 +137,23 @@ TYPE_ALIASES = {
 
 
 def discover_extractors():
-    """Auto-load every extractors/<name>.py that has an `extract` function."""
+    """Every <name>.py with an `extract` function, from here and from the
+    vault's own scripts/extractors/. The vault's wins when both have a type."""
     registry = {}
-    for path in sorted(glob.glob(os.path.join(HERE, "*.py"))):
-        name = os.path.splitext(os.path.basename(path))[0]
-        if name.startswith("_"):
-            continue
-        try:
-            mod = importlib.import_module(name)
-        except Exception as e:
-            print(f"  ⚠ Failed to load extractor '{name}': {e}", file=sys.stderr)
-            continue
-        if not hasattr(mod, "extract"):
-            continue
-        registry[name] = mod
+    for folder in (HERE, os.path.join(VAULT, "scripts", "extractors")):
+        for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.py"))):
+            name = os.path.splitext(os.path.basename(path))[0]
+            if name.startswith("_") or not os.path.isfile(path):
+                continue
+            try:
+                spec = importlib.util.spec_from_file_location(name, path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+            except Exception as e:
+                print(f"  ⚠ Failed to load extractor '{name}': {e}", file=sys.stderr)
+                continue
+            if hasattr(mod, "extract"):
+                registry[name] = mod
     return registry
 
 
@@ -301,8 +315,7 @@ def main():
     print(f"Registered extractors ({len(registry)}): {', '.join(sorted(registry.keys()))}")
 
     if not registry:
-        print("\nNo extractors registered. Run /setup-vault-types first to choose which")
-        print("document types to extract. Nothing to do.")
+        print("\nNo extractors found: the starter's folder is incomplete. Run its setup again.")
         return 2
 
     context = {

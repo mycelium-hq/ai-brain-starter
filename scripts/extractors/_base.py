@@ -10,7 +10,12 @@ regex matches, enum lookups, or counts. Zero LLM involvement in this base.
 import os
 import re
 import sys
-import yaml
+from datetime import date
+
+try:
+    import yaml
+except ImportError:  # a new computer has none: load_yaml() reads without it
+    yaml = None
 
 # Windows cp1252-console safety (#313). MODULE scope, and this is the ONLY
 # place the extractor fleet needs it: every extractor imports this module, and
@@ -194,6 +199,57 @@ MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
 ISO_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
+# ── YAML ───────────────────────────────────────────────────────────────
+
+_YAML_WORDS = {"": None, "~": None, "null": None, "true": True, "yes": True,
+               "false": False, "no": False}
+
+
+def _yaml_value(raw):
+    raw = raw.strip()
+    if raw[:1] in ("'", '"'):
+        end = raw.find(raw[0], 1)
+        while raw[0] == '"' and end > 0 and raw[end - 1] == "\\":
+            end = raw.find('"', end + 1)
+        return raw[1:end if end > 0 else None].replace('\\"', '"').replace("\\\\", "\\")
+    raw = re.split(r"\s#", raw, maxsplit=1)[0].strip()
+    if raw.startswith("[") and raw.endswith("]"):
+        if raw.startswith("[["):  # a bare wikilink: one value
+            return raw
+        return [_yaml_value(part) for part in
+                re.findall(r"""\s*("(?:\\.|[^"\\])*"|'[^']*'|\[\[.*?\]\]|[^,]+)""", raw[1:-1])
+                if part.strip()]
+    if raw.lower() in _YAML_WORDS:
+        return _YAML_WORDS[raw.lower()]
+    for kind in (int, float, date.fromisoformat):
+        try:
+            return kind(raw)
+        except ValueError:
+            pass
+    return raw
+
+
+def load_yaml(text):
+    """A note's frontmatter as a dict. A new computer has no PyYAML, so without
+    it this reads what notes use: values, quoted text, and lists on one line or
+    one item per line."""
+    if yaml is not None:
+        return yaml.safe_load(text)
+    out, key = {}, None
+    for line in text.split("\n"):
+        item = re.match(r"\s*-\s+(.*)", line)
+        if item and key:
+            if not isinstance(out[key], list):
+                out[key] = []
+            out[key].append(_yaml_value(item.group(1)))
+            continue
+        pair = re.match(r"([^\s#:][^:]*):(?:\s+(.*))?$", line)
+        if pair:
+            key = pair.group(1).strip().strip("'\"")
+            out[key] = _yaml_value(pair.group(2) or "")
+    return out
+
+
 # ── Frontmatter ────────────────────────────────────────────────────────
 
 def parse_frontmatter(content):
@@ -206,7 +262,7 @@ def parse_frontmatter(content):
     fm_raw = content[3:end].strip()
     body = content[end + 4:].lstrip("\n")
     try:
-        fm_dict = yaml.safe_load(fm_raw) or {}
+        fm_dict = load_yaml(fm_raw) or {}
     except Exception:
         fm_dict = {}
     return fm_dict, fm_raw, body

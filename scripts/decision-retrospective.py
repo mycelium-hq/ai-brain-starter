@@ -65,7 +65,7 @@ def is_outcome_empty(fm: dict) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))
+    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))  # vault-root-ok: --vault-root always wins, and the skills pass it; run by hand, the env var or this folder
     ap.add_argument("--days", type=int, default=90)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--quiet", action="store_true")
@@ -84,7 +84,7 @@ def main() -> int:
     candidates = []
     for path in sorted(decisions_dir.glob("*.md")):
         try:
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         fm = parse_frontmatter(text)
