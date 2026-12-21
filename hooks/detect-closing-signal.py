@@ -1824,7 +1824,8 @@ PHASE 1 — Single-pass conversation scan (compose all in memory before writing)
     the heading if missing.
 
 PHASE 2 — Batch writes (one tool-call block, append never overwrite):
-  • Fill in the pre-built session file (paths above).
+  • Fill in the pre-built session file (paths above), and change its
+    session_label from "update pending" to a short title of the session.
 {todo_phase2}
   • Create per-decision files in Decisions/ as needed.
 {seeds_phase2}{routing_phase2}  • Personal vs team firewall: never let personal content leak to a team vault.
