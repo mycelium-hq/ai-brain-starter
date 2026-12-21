@@ -42,6 +42,10 @@ class SkillBodySize(unittest.TestCase):
     def test_an_unclosed_vault_only_block_fails(self):
         self.assertEqual(run("<!-- vault-only -->\nnever closed").returncode, 1)
 
+    def test_a_misspelled_marker_fails(self):
+        for wrong in ("<!-- vault only -->", "<!--vault-only-->", "<!- vault-only -->"):
+            self.assertEqual(run(f"a\n{wrong}\nb").returncode, 1, wrong)
+
 
 if __name__ == "__main__":
     unittest.main()

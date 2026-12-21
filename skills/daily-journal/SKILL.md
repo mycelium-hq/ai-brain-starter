@@ -298,7 +298,7 @@ Capture their answer. After saving the journal entry (Step 9), update the weekly
 
 **Capture must not be blocked by data pulls.** If the user opened with a full dump, write the file FIRST from their words, then the first-take panel (Step 1.5b), THEN run the Step 0 source pulls and fold them into the `## Today` section during enrichment. RescueTime / iMessage / WhatsApp / calendar latency must never delay the first save.
 
-**Before writing the file, read `{SKILL_DIR}/references/floor-note-template.md`** (file location, filename rule, entry format, floor list). If it can't be read, still save their words now (today's date, their text word for word, a floor from the names under Language), then say which file is missing.
+**Before writing the file, read `{SKILL_DIR}/references/floor-note-template.md`** (file location, filename rule, entry format, floor list), and read `filename_format:` from `⚙️ Meta/journal-config.md` (or `Meta/journal-config.md`) before naming the file. If it can't be read, still save their words now (today's date, their text word for word, a floor from the names under Language), then say which file is missing.
 
 **Write a complete, standalone entry** using the Step 7 format from that file, with these capture-stage values:
 - **Frontmatter:** all required fields present — starting with `type: journal` (literal English value even in localized vaults; metadata extraction classifies by `type:` and skips the entry without it). `floor` / `floor_level` = your best read from what they've said so far (provisional — Step 4 finalizes it). Set `entry_status: captured` now; Step 7 flips it to `enriched` if the interview continues past capture (so the insights/patterns skills can tell a quick capture from a full session and weight the provisional floor accordingly). Fill the habit fields you already know; omit the optional RescueTime and morning-pairing fields you don't have yet rather than faking them.
@@ -387,6 +387,12 @@ The routine items below (gym, sleep, scroll and focus, meditation) are how to as
 - "What time did you go to bed last night?"
 - If past 1am: "That's the scroll → late bed → unproductive tomorrow → guilt spiral pattern. Phone in another room tonight?"
 - If reasonable: Note it positively.
+
+**Meditation:**
+- "Did you meditate today?"
+- If yes: "Nice. How long, and what kind?" (guided, silent, breathwork, etc.) Note it in the entry and log the day (standing rule).
+- If no, don't push hard — just note it. Meditation is an invitation, not infrastructure. But if they've been missing it for a week+, gently flag: "That's [X] days without sitting. Even 5 minutes counts."
+- Track in the entry line alongside gym/sleep.
 
 **Scrolling/focus and deep work blocks:** follow Step 3 in `{SKILL_DIR}/references/step-0-data-sources.md`, under the same rules as above (their note decides what you ask; nothing is pushed on a Low floor). Both come from RescueTime when it is connected, and what a source shows is never asked.
 
@@ -525,7 +531,7 @@ One door only. Write it to frontmatter as `door:` (action + when). Tomorrow's se
 
 ### Step 7: Finalize the entry (in-place update of the file from Step 1.5)
 
-**This is an UPDATE, not a fresh create.** The file already exists from the capture-first save. Rewrite it in place with the finalized floor, the enriched body, the full verbatim appendix (every message to date), the accountability line, the `## Today` section, and the `## Panel dialogue` section (always present per the Panel-Always Rule: one block per session, each a panel or its one-line note; the full panel replaces this session's first take; rounds, if any, stay). Never create a second file for the same session. If you refined the filename to match the day's theme, rename in place (e.g. `mv`) rather than leaving a stale duplicate. Everything below is the finalized shape the file should end up in.
+**This is an UPDATE, not a fresh create.** The file already exists from the capture-first save. Rewrite it in place with the finalized floor, the enriched body, the full verbatim appendix (every message to date), the accountability line, the `## Today` section, and the `## Panel dialogue` section (always present per the Panel-Always Rule: one block per session, each a panel or its one-line note; the full panel replaces this session's first take; rounds, if any, stay). Never create a second file for the same session. If you refined the filename to match the day's theme, rename in place (e.g. `mv`) rather than leaving a stale duplicate. The entry format in the file named below is the finalized shape.
 
 **The folder, filename rule, entry format, concept tags and writing rules are in `{SKILL_DIR}/references/floor-note-template.md`.** Read it before the first save (Step 1.5) and follow it at every save. When the entry's floor has no note yet, create it from the same file.
 

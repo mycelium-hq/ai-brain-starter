@@ -14,12 +14,15 @@ files and keep a pointer in SKILL.md that says when to read them.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
 MAX_BODY_BYTES = 96 * 1024
 _OPEN = "<!-- vault-only -->"
 _CLOSE = "<!-- /vault-only -->"
+# Anything that looks like a marker. The sync refuses one typed wrong.
+_MARKERISH = re.compile(r"<!-{0,2}\s*/?\s*vault[ _-]?only\s*-{0,2}>?", re.I)
 
 
 def _without_frontmatter(text: str) -> str:
@@ -35,6 +38,9 @@ def _without_frontmatter(text: str) -> str:
 def _without_vault_only(text: str) -> str:
     """Drop each vault-only block. A block whose markers each sit on a line of
     their own takes those lines with it."""
+    for found in _MARKERISH.finditer(text):
+        if not text.startswith((_OPEN, _CLOSE), found.start()):
+            raise ValueError(f"misspelled vault-only marker: {found.group(0)!r}")
     out: list[str] = []
     pos = 0
     while True:

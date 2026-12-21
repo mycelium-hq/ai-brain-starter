@@ -145,12 +145,6 @@ This is non-negotiable when a morning entry exists: the evening journal MUST clo
 - If RescueTime MCP is not connected, fall back to manual: "Any scroll holes or binge sessions today?"
 - Include the RescueTime summary line in the saved entry (replaces the old manual "Scroll check")
 
-**Meditation:**
-- "Did you meditate today?"
-- If yes: "Nice. How long, and what kind?" (guided, silent, breathwork, etc.) Note it in the entry and log the day (standing rule).
-- If no, don't push hard — just note it. Meditation is an invitation, not infrastructure. But if they've been missing it for a week+, gently flag: "That's [X] days without sitting. Even 5 minutes counts."
-- Track in the entry line alongside gym/sleep.
-
 **Deep Work blocks (INFER FROM RESCUETIME — do NOT ask):**
 - If `rescuetime: on` in the config and the RescueTime MCP is connected, derive block count from `very_productive_hours` in the daily summary. Heuristic: `blocks = round(very_productive_hours / 1.5)`, capped at `total_hours / 1.5`. A day with 8.4 productive hours and 0 distracting reads as ~5 blocks of sustained focus.
 - Log into the entry as "X blocks (estimated from RT — Yh productive, Zh distracting, sustained focus)". Cite the data source so the user knows it's inferred, not asked.
