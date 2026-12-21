@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Runs scripts/check-skill-body-size.py against throwaway skill folders."""
+"""Runs scripts/check-skill-body-size.py against this repo and throwaway folders.
+
+One skill body over the limit stops the sync that serves every skill to members.
+It has happened twice."""
 
 from __future__ import annotations
 
@@ -25,6 +28,13 @@ def run(body: str) -> subprocess.CompletedProcess:
 
 
 class SkillBodySize(unittest.TestCase):
+    def test_every_skill_in_this_repo_fits(self):
+        result = subprocess.run(
+            [sys.executable, str(CHECK)], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", check=False
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_a_body_at_the_limit_passes(self):
         self.assertEqual(run("a" * (LIMIT - 1)).returncode, 0)
 

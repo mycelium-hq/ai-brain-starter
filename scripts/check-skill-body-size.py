@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# exit-contract: ENFORCING
 """Fail when a skill's body is too big to be served.
 
 The skills in this repo are also served to members through a sync that refuses

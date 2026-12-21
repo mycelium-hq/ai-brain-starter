@@ -227,7 +227,7 @@ deep_work: X                # blocks completed today
 
 **Floor wikilinks — auto-link everything:** Every floor name in the `## Journal` body text — first occurrence — gets wrapped as `[[FloorName]]`. Same in Spanish: `[[Miedo]]`, `[[Valentía]]`, etc. This builds the graph.
 
-**Floor note template.** When the entry's floor has no note yet, create it using the template in `{SKILL_DIR}/references/floor-note-template.md` (frontmatter, sections, bilingual Substack line). If the note exists, check its bottom for the bilingual Substack line and add it if missing.
+**Floor note template.** When the entry's floor has no note yet, create it using the template at the end of this file (frontmatter, sections, bilingual Substack line). If the note exists, check its bottom for the bilingual Substack line and add it if missing.
 
 ## Step 6.5: the door, by floor
 
