@@ -13,7 +13,7 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ## 2026-12-21: v1.7.0: `/humanizer` runs again, plus everything since 1.6.0
 
-`/humanizer` runs again, the journal holds you to what you choose, `/connect-github` connects GitHub for you, and Granola and Google connect the way Claude Code reads them. Installed from a release? The next automatic update brings it. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md).
+`/humanizer` runs again, the journal holds you to what you choose, `/connect-github` connects GitHub for you, Granola is added through Claude Code (`/mcp`), and Google connects through Claude's connectors or Google's own MCP. Installed from a release? The next automatic update brings it. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md).
 
 ---
 
