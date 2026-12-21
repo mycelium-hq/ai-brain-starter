@@ -57,13 +57,18 @@ def write_index(path: Path, text: str, marker: str, keep: int = 3) -> Optional[P
     """Replace `path` with `text` in one step, after a backup. Call it with the
     turn in hand. Returns the backup, or None when there was nothing before.
 
-    The newest `keep` backups stay. A file without `marker` is somebody's own,
-    not one of ours: it is also copied to "<name> (original)", which stays."""
+    The newest `keep` backups stay. A file without `marker`, or that is not
+    UTF-8, was written by somebody else: it is also copied to "<name>
+    (original)", which stays."""
     path = path.resolve()
     backup = None
     if path.exists():
         before = path.read_bytes()
-        if marker.encode("utf-8") not in before:
+        try:
+            ours = marker in before.decode("utf-8")
+        except UnicodeDecodeError:  # saved again in an old Windows encoding
+            ours = False
+        if not ours:
             _copy_once(path, f"{path.stem} (original)", before)
         stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
         backup = _copy_once(path, f"{path.stem}.bak-{stamp}", before)

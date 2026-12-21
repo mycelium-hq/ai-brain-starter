@@ -335,6 +335,13 @@ def their_own_logs_survive(s: Student) -> None:
               f"{meta}: what they wrote in Last Session is still there after five goodbyes")
         check(any("Move to the coast" in t for t in texts),
               f"{meta}: what they wrote in Decision Log is still there after five goodbyes")
+        log = v.meta / "Last Session.md"
+        log.write_bytes(log.read_text(encoding="utf-8").replace("⚙️", "").replace("—", "-")
+                        .encode("cp1252", "replace") + "\ncumpleaños\n".encode("cp1252"))
+        v.run([sys.executable, v.meta / "scripts/aggregate-sessions.py"])
+        check(any("cumpleaños".encode("cp1252") in p.read_bytes()
+                  for p in v.meta.glob("Last Session (original*.md")),
+              f"{meta}: a log saved again in an old Windows encoding keeps its accents in a copy")
         older = (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8")
         check(older.count("Day 1499:") == 1, f"{meta}: it is kept once, not once per goodbye")
 
