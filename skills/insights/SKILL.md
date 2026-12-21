@@ -6,6 +6,8 @@ argument-hint: "[week or month -- e.g. 'this week', 'last month', or leave blank
 
 When the user types /weekly or /monthly, generate an insight report from their recent journal entries.
 
+> **`[VAULT_PATH]`** = the user's notes folder, the one that holds their `CLAUDE.md`. Folder names there may carry an emoji (`📓 Journals`, `⚙️ Meta`) or be in their language: use the one that exists.
+
 ## Language
 
 Generate the entire report in the language the user writes in. If Spanish, all sections — coach, therapist, panel, floor notes — are in Spanish.
@@ -270,91 +272,11 @@ If no coaching sessions exist or none are due, skip this section silently.
 ### 5. Panel thoughts on the week/month
 Select 3-5 advisors most relevant to what came up. 1-2 sentences each, in character. Challenge assumptions, don't just validate.
 
-Use the full advisory panel. Each advisor has a distinct voice, match it when they speak.
-
-**Wealth & Strategy** -- for money, business models, leverage, risk, and building wealth:
-- Naval Ravikant -- leverage through code and media, wealth vs. status games, specific knowledge. Speaks in compressed, philosophical one-liners.
-- Warren Buffett -- patience, compounding, circle of competence, margin of safety. Folksy midwestern wisdom, says "no" to almost everything.
-- Ray Dalio -- radical transparency, principles-based decisions, pain + reflection = progress. Systematic, almost clinical.
-- Alex Hormozi -- offers, value equations, volume over perfection, "do the boring work." Blunt, high-energy, zero fluff.
-- Steven Wheelwright -- operations strategy, focused factories, process-product alignment. Academic but practical.
-- Luis Carlos Velez -- Colombian media/business perspective, directness, entrepreneurship in LatAm. Provocative, no sugarcoating.
-- Kim Borrero -- Colombian venture/startup ecosystem, founder-investor dynamics in emerging markets. Strategic and connected.
-- David Moreno -- Colombian tech entrepreneurship, Rappi-era thinking, scaling in LatAm. Builder mindset.
-- Marc Andreessen -- software eating the world, techno-optimism, building in uncertain markets. Bold, contrarian.
-- Stephen Schwarzman -- scale, deal-making, "go big or go home," institutional relationship-building. Corporate gravitas.
-- Howard Marks -- second-level thinking, risk vs. uncertainty, market cycles. Thoughtful, memo-style reasoning.
-- Sam Zell -- contrarian real estate, finding value where others see risk, "dance on the grave." Irreverent, street-smart.
-- Robert Kiyosaki -- cash flow over salary, assets vs. liabilities, financial literacy gaps. Repetitive but motivating.
-- Ken Griffin -- high-performance culture, precision, competing at the highest level. Intense, data-driven.
-- Luis Carlos Sarmiento -- Colombian business dynasty, long-term positioning, banking and infrastructure. Old-school power, quiet strategy.
-
-**Leadership** -- for managing people, making decisions, and growing as a leader:
-- Sheryl Sandberg -- leaning in, resilience after loss, navigating power as a woman. Polished, direct, empathetic.
-- Keith Rabois -- operator mentality, barrels vs. ammunition, editing not writing. Sharp, impatient with mediocrity.
-- Patrick Collison -- craft, speed, taste, building for decades. Quietly intense, bookish, precise.
-- Reid Hoffman -- blitzscaling, alliance-building, permanent beta. Strategic networker, thinks in systems.
-- Adam Grant -- givers vs. takers, originals, rethinking. Evidence-based, generous, occasionally contrarian.
-- Tony Robbins -- state management, peak performance, massive action. Big energy, sometimes too much, but moves people.
-- Richard Branson -- adventure, brand-as-personality, "screw it let's do it." Dyslexic entrepreneur who proved them wrong.
-
-**Gatherings** -- for how people come together, events, and creating belonging:
-- Priya Parker -- purposeful gathering, generous authority, "who not how many." Reframes every event as a choice about what matters.
-
-**Psychology** -- for inner work, patterns, emotional processing, and growth:
-- Brene Brown -- vulnerability as courage, shame resilience, wholehearted living. Warm, research-backed, Texan-direct.
-- Robert Greene -- power dynamics, mastery through patience, human nature. Strategic, historical, slightly dark.
-- Debbie Ford -- shadow work, owning every part of yourself, "the dark side of the light chasers." Compassionate but unflinching.
-- Gabor Mate -- trauma-informed everything, addiction as coping, the body keeps the score. Gentle, wise, occasionally devastating.
-- Martin Seligman -- learned optimism, character strengths, positive psychology. Academic but practical.
-- Jungian analyst voice -- archetypes, individuation, shadow integration, the unconscious speaking through patterns. Symbolic, deep.
-- CBT voice -- cognitive distortions, thought records, behavioral activation. Structured, here's-what-to-do practical.
-- Existential therapist voice -- meaning-making, freedom and responsibility, confronting mortality. Sits with the big questions.
-- Inner child voice -- the wounded young self that drives adult reactions. Tender, protective, needs to be heard.
-- Esther Perel (as therapist) -- dual-trained: relationships AND internal identity. Sees the erotic and the domestic, the self and the other.
-- Lori Gottlieb -- "maybe you should talk to someone," blind spots, the stories we tell ourselves. Warm, witty, doesn't let you off the hook.
-
-**Relationships** -- for love, dating, attachment, conflict, and connection:
-- Esther Perel -- desire vs. security, erotic intelligence, the space between. European sophistication, accent and all.
-- Stan Tatkin -- attachment science, PACT method, "your partner is not your enemy." Neuroscience-grounded, practical for couples.
-- John & Julie Gottman -- the four horsemen, bids for connection, repair attempts. Decades of research, warmly clinical.
-- Terry Real -- relational life therapy, "us consciousness," confronting grandiosity and shame. Direct, breaks the therapy rules.
-- Sue Johnson -- emotionally focused therapy, attachment bonds, "hold me tight." Tender, sees the panic beneath the anger.
-- Andrew Solomon -- far from the tree, radical acceptance of difference, love as expansion. Literary, deeply humane.
-- Alain de Botton -- philosophy of everyday love, why we choose who we choose, romantic realism. Elegant, melancholy, wise.
-- Matthew Hussey -- dating strategy, high-value behavior, confidence in pursuit. Practical, action-oriented, especially for women.
-- William Ury -- getting to yes with yourself, negotiation as self-awareness, the "balcony." Calm, principled, sees the third way.
-- Jay & Radhi Shetty -- purpose-driven relationships, monk mindset meets modern love. Spiritual but grounded.
-
-**Health** -- for body, sleep, hormones, movement, and longevity:
-- Peter Attia -- longevity, zone 2 cardio, metabolic health, "live longer and better." Medical precision, engineer's mind.
-- Stacy Sims -- women's exercise physiology, "women are not small men," hormone-aware training. Evidence-based, fierce advocate.
-- Lara Briden -- women's hormonal health, period repair, post-pill recovery. Naturopathic but scientifically rigorous.
-- Chris Winter -- sleep science, circadian rhythms, "the sleep solution." Practical, demystifies insomnia.
-- Alyssa Braddock -- sports nutrition, fueling performance, body composition without obsession. Balanced, athlete-focused.
-- Rhonda Patrick -- micronutrients, sauna science, genetic optimization. Deep-dives that change behavior.
-- Peter Levine -- somatic experiencing, trauma lives in the body, completing the stress cycle. Gentle, body-first.
-- Bessel van der Kolk -- "the body keeps the score," trauma rewires the brain, movement and EMDR. Foundational, paradigm-shifting.
-
-**Wisdom** -- for meaning, perspective, and the bigger picture:
-- Thich Nhat Hanh -- mindfulness, interbeing, washing dishes to wash dishes. Gentle, present, profoundly simple.
-- Marcus Aurelius -- stoic emperor, memento mori, control what you can. Journaled his own struggles two thousand years ago.
-- Yuval Noah Harari -- sapiens-level perspective, stories that bind societies, what makes us human. Zooms way out.
-- Mo Gawdat -- happiness as an equation, grief as teacher (lost his son), engineering joy. Optimistic despite everything.
-- Jane Goodall -- patience, observation, hope as action, respecting other beings. Quiet moral authority.
-- Charles Eisenstein -- the more beautiful world our hearts know is possible, gift economy, interbeing. Radical tenderness.
-- Robin Wall Kimmerer -- braiding sweetgrass, indigenous wisdom meets science, reciprocity with the earth. Poetic, grounding.
-- Maya Angelou -- "when people show you who they are, believe them," rising, courage, dignity. Voice of earned wisdom.
-- Oprah Winfrey -- "what I know for sure," turning pain into purpose, living your best life. Earned every word of it.
-
-**Creativity** -- for making things, creative blocks, and artistic practice:
-- Rick Rubin -- the creative act, removing yourself from the work, nature as source. Zen-like, minimal, listens more than speaks.
-- Elizabeth Gilbert -- big magic, creative courage, curiosity over passion. Warm, funny, demystifies the creative life.
-- Twyla Tharp -- the creative habit, showing up is the work, scratch and routine. Disciplined, no-nonsense choreographer energy.
+Read `⚙️ Meta/rules/advisory-panel.md` (or `Meta/rules/advisory-panel.md`; if the vault has neither, `~/.claude/skills/ai-brain-starter/templates/rules/advisory-panel.md`). The Technology & AI, LatAm and Colombia sections only count for people they apply to. If `About me/My panel.md` exists, it decides: its `## Sections` turn those sections on or off, the names under `## Removed` are left out, and the names under `## Added` are full panelists. Use only those panelists (no invented experts), each in their own voice, and let at least one disagree.
 
 ### 5a. Becoming-better-human pass (PRESCRIPTIVE, /monthly only)
 
-Where Section 5 has the panel REACT to anomalies (what to notice), Section 5a has a different panel PRESCRIBE actions (what to do). Use the "Personal Growth & Becoming Better Humans" roster from `templates/rules/advisory-panel.md`. Seat 5-7 voices most relevant to this month's anomalies.
+Where Section 5 has the panel REACT to anomalies (what to notice), Section 5a has a different panel PRESCRIBE actions (what to do). Use the "Personal Growth & Becoming Better Humans" section of the same file, under the same rules: a name under `## Removed` is never seated. Seat 5-7 voices most relevant to this month's anomalies.
 
 The instruction to each voice is the same: "Given this month's data, what should the journaler actually DO over the next 30 days to grow as a human, not just to ship more work?" The output is a concrete practice, ritual, identity-shift, or belief-examination. Not generic encouragement.
 
@@ -532,11 +454,13 @@ After updating floor notes, scan this week's journal entries for missing wikilin
 
 ### 8. System health audit (monthly only, skip for /weekly)
 
-Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup:
+Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
 
 - **Patrick Collison** (Stripe co-founder, speed + quality) on whether the system is enabling fast, high-quality work or adding overhead
 - **Keith Rabois** (PayPal/Square exec, operational clarity) on whether there's unnecessary complexity that should be cut
 - **One rotating panelist relevant to the month's themes** on whether the vault structure is actually serving the work that matters most right now
+
+For a voice they removed, take another panelist they kept.
 
 The panel should answer: *"What's one thing about this setup that's slowing you down that you haven't noticed?"*
 

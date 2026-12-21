@@ -33,7 +33,7 @@ fi
 #      a. If session file body is empty: model bailed, fire Haiku fallback.
 #      b. Run aggregators (rebuild Last Session.md + Decision Log.md).
 #      c. Targeted git snapshot (if vault is git-tracked + has remote OR is local snapshot).
-#      d. Retention cleanup (stubs >7d delete, substantive >7d archive).
+#      d. Retention cleanup (>7d: archive; delete only a note nobody wrote in).
 #      e. Clean up marker file.
 #   3. If no marker: normal turn end, just timestamp + retention. Skip everything else.
 #
@@ -175,7 +175,9 @@ log_err() {
 # Append turn-end timestamp to Session Log
 echo "- $DATE $TIME — turn ended ($WORKTREE_NAME)" >> "$SESSION_LOG" 2>/dev/null || true
 
-# Retention cleanup (cheap, file-system only)
+# Notes older than a week move to Archive (cheap, file-system only). Nothing is
+# deleted: a note that looks empty may still hold a line somebody wrote. `mv -n`
+# so an archived note with the same name is never replaced.
 for f in "$SESSIONS_DIR"/*.md; do
   [ -f "$f" ] || continue
   fname=$(basename "$f")
@@ -186,11 +188,7 @@ for f in "$SESSIONS_DIR"/*.md; do
     fdate="${fdate:0:4}-${fdate:4:2}-${fdate:6:2}"
   fi
   [[ "$fdate" > "$CUTOFF" || "$fdate" == "$CUTOFF" ]] && continue
-  if grep -q 'session_label: "update pending"' "$f" 2>/dev/null; then
-    rm "$f" 2>/dev/null || true
-  else
-    mv "$f" "$ARCHIVE_DIR/" 2>/dev/null || true
-  fi
+  mv -n "$f" "$ARCHIVE_DIR/" 2>/dev/null || true
 done
 
 # === Step 2: Marker check — only fires on a close turn ===

@@ -308,20 +308,7 @@ For now — just use it. Journal. Add notes. Ask me things. The system compounds
 
 "Last thing — and this might be the most underrated part. Every time we have a deep session, patterns form. A metaphor you use twice. A framework you keep reaching for. A decision logic that repeats. Without a capture habit, they evaporate. The Instinct Engine fixes that."
 
-Ask: "Do you want to set up a `/patterns` command that extracts recurring patterns from your sessions and turns them into captures — Originals files, new CLAUDE.md rules, concept notes?"
-
-If yes:
-
-Create `~/.claude/skills/patterns/` and copy the skill template from this repo:
-```bash
-mkdir -p ~/.claude/skills/patterns
-cp [REPO_PATH]/skills/patterns/SKILL.md ~/.claude/skills/patterns/SKILL.md
-```
-
-Then replace the `[VAULT]` placeholder with their actual vault path:
-```bash
-sed -i '' "s|\[VAULT\]|[VAULT_PATH]|g" ~/.claude/skills/patterns/SKILL.md
-```
+The `/patterns` skill is already installed. Never write or edit its file: an update replaces it.
 
 Add the `/patterns` routing to their CLAUDE.md (global at `~/.claude/CLAUDE.md` if it exists, or the vault root):
 
@@ -564,9 +551,9 @@ Then go to Phase 24.5.
 
 After the handoff link, do a quick verbal pointer to how the close works. This is the last setup beat. Say in PRIMARY_LANGUAGE:
 
-**EN:** "One more thing. When you're done with a session, just say 'bye' or 'thanks, that's all' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. If you ever want to be explicit, type `/wrap-up` or `/close`. To roll back the most recent close, run `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. That's it."
+**EN:** "One more thing. When you're done with a session, just say 'bye' or 'that's all for today' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. If you ever want to be explicit, type `/wrap-up` or `/close`. To roll back the most recent close, run `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. That's it."
 
-**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'listo, gracias' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Si querés ser explícito, escribí `/cerrar` o `/wrap-up`. Para deshacer el último cierre: `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. Eso es todo."
+**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'eso es todo por hoy' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Si querés ser explícito, escribí `/cerrar` o `/wrap-up`. Para deshacer el último cierre: `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. Eso es todo."
 
 Why this phase matters: the close cascade is the most active piece of the setup, firing on every "bye". If users don't know it exists or don't trust it, they keep typing `/wrap-up` defensively (annoying) or skip closes entirely (lost context). One sentence pointing at the natural-language path is enough to flip default behavior to trust.
 

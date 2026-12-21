@@ -92,6 +92,7 @@ done
 # tests/integration/test_vault_script_sync.sh enforces import-closure.
 VAULT_SCRIPTS=(
   "_meta_resolver.py"          # shared meta-folder resolver (deterministic keystone)
+  "_vault_index.py"            # one-at-a-time, safe writes (dep of both aggregators)
   "_project_key.py"            # shared project-key resolver (dep of check-rule-conflicts.py)
   "_floors.py"                 # shared floor vocabulary (dep of build-journal-index.py)
   "_session_close_guard.sh"    # shared git-dir/index-lock resolver — sourced by BOTH
@@ -395,6 +396,16 @@ fi
 for m in "${VAULT_LIB_MODULES[@]}"; do
   sync_one "_lib/$m" "$STARTER_DIR/hooks/_lib/$m" "$DEST_DIR/_lib/$m"
 done
+
+# A new session index can bring back notes the old one left out, so rebuild
+# Last Session.md as soon as it lands instead of at the next goodbye.
+case " ${UPDATED[*]:-} " in
+  *" aggregate-sessions.py "*)
+    if [ "$DRY_RUN" -eq 0 ]; then
+      # shellcheck disable=SC2086  # PY_ARGS is "" or "-3"; word-splitting intended
+      VAULT_ROOT="$VAULT" "$PY_CMD" $PY_ARGS "$DEST_DIR/aggregate-sessions.py" >/dev/null 2>&1 || true
+    fi ;;
+esac
 
 # --- Summary (to stdout + a discoverable vault-side log) ----------------------
 LOG_FILE="$DEST_DIR/.vault-script-sync.log"

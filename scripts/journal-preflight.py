@@ -381,7 +381,7 @@ def main():
 
     # ---- Slack on-disk export (sparse; fresh pull via MCP below) ----
     if toggles.get("slack"):
-        # Slack export nests by workspace (Slack/mycelium/*.md, Slack/onde/*.md) — recurse.
+        # Slack export nests by workspace (Slack/<workspace>/*.md) — recurse.
         sfiles = sorted(glob.glob(os.path.join(AICHATS, "Slack", "**", "*.md"), recursive=True),
                         key=lambda p: os.path.getmtime(p), reverse=True)[:6]
         if sfiles:

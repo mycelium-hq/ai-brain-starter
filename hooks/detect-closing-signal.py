@@ -188,6 +188,17 @@ def find_repo_root() -> Path:
     return candidate
 
 
+def _whole(phrase: str, courtesies: list[str]) -> str:
+    """`phrase` as a sentence or clause of its own that ends the message.
+
+    "ok, gracias, nos vemos mañana!" is a goodbye; "nos hablamos mañana" inside
+    "agenda que nos hablamos mañana con Ana" is part of a request.
+    """
+    polite = "(?:" + "|".join(courtesies or ["(?!)"]) + ")"
+    return (rf"(?:^|[.!?;,]\s*)[^\w?]*(?:{polite}[\s,.!]+)*"
+            rf"(?P<said>{phrase})(?:[\s,.!]+{polite})*[^\w?]*$")
+
+
 def load_language_packs(langs: list[str]) -> dict:
     """Load JSON language packs and merge into a single rule set.
 
@@ -226,12 +237,16 @@ def load_language_packs(langs: list[str]) -> dict:
         except (json.JSONDecodeError, OSError) as e:
             log_debug(f"failed to load {path}: {e}")
             continue
+        courtesies = data.get("courtesies", [])
+        for source, tier in (("goodbyes", "high_confidence"), ("maybe", "ambiguous")):
+            data[tier] = [*data.get(tier, []),
+                          *(_whole(phrase, courtesies) for phrase in data.get(source, []))]
         for key in merged:
             merged[key].extend(data.get(key, []))
         cues = data.get("negations", [])
         all_cues.extend(cues)
         for tier in ("explicit", "high_confidence"):
-            for pattern in data.get(tier, []):
+            for pattern in data[tier]:
                 cues_by_pattern.setdefault(pattern, []).extend(cues)
     merged["negations"] = cues_by_pattern
     merged["all_negations"] = all_cues
@@ -420,7 +435,8 @@ def _live_match(
     OK, close this session now." still closes on the second one.
     """
     for m in re.finditer(pattern, text, flags):
-        if not is_negated(text, m.start(), cues):
+        said = "said" if "said" in m.re.groupindex else 0
+        if not is_negated(text, m.start(said), cues):
             return True
         log_debug(f"negated, skipping match of {pattern!r} at {m.start()}")
     return False
@@ -709,11 +725,17 @@ def count_user_messages(transcript_path: str | None) -> int:
                     rec = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if rec.get("type") == "user" or (
-                    isinstance(rec.get("message"), dict)
-                    and rec["message"].get("role") == "user"
-                ):
-                    count += 1
+                message = rec.get("message")
+                message = message if isinstance(message, dict) else {}
+                if rec.get("type") != "user" and message.get("role") != "user":
+                    continue
+                # A tool's answer is recorded as a "user" message too.
+                content = message.get("content")
+                if rec.get("isMeta") or (isinstance(content, list) and any(
+                        isinstance(b, dict) and b.get("type") == "tool_result"
+                        for b in content)):
+                    continue
+                count += 1
     except OSError:
         return 99
     return count
@@ -740,6 +762,45 @@ def _record_text(rec: dict) -> str:
             blk.get("text", "") for blk in content if isinstance(blk, dict)
         )
     return ""
+
+
+# What Claude asks after an unclear "listo" or "thanks". A yes to it is a close.
+CLOSE_QUESTIONS = {
+    "en": "Shall I close the session and save everything?",
+    "es": "¿Cierro la sesión y guardo todo?",
+    "pt": "Encerro a sessão e salvo tudo?",
+}
+_YES_RE = re.compile(
+    r"^\W*(?:yes|yep|yeah|yup|sure|please|go ahead|do it|s[ií]p?|claro|dale|por favor"
+    r"|h[aá]zlo|ci[eé]rrala|sim|pode)\b[^?]{0,40}$", re.IGNORECASE)
+
+
+def last_reply(transcript_path: str | None) -> str | None:
+    """The last text Claude wrote in this session. "" when it has not answered
+    yet, None when there is no transcript to tell by."""
+    if not transcript_path:
+        return None
+    last = ""
+    try:
+        with open(transcript_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"assistant"' not in line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if rec.get("type") == "assistant" and not rec.get("isSidechain"):
+                    last = _record_text(rec).strip() or last or "(no text)"
+    except OSError:
+        return None
+    return last
+
+
+def said_yes_to_closing(prompt: str, confidence: str | None, reply: str | None) -> bool:
+    """True when Claude's last message asked to close and this answers yes."""
+    return bool(reply) and (confidence == "ambiguous" or bool(_YES_RE.match(prompt))) \
+        and reply.rstrip("*_ \n").endswith(tuple(CLOSE_QUESTIONS.values()))
 
 
 def active_session_goal(transcript_path: str | None) -> str | None:
@@ -1348,7 +1409,6 @@ def build_injected_context(
     captures_file: Path,
     pending_outcomes: list[str],
     is_trivial: bool,
-    is_ambiguous: bool,
     goal_condition: str | None = None,
     todo_files: list[Path] | None = None,
     offsite_warning: str = "",
@@ -1366,28 +1426,11 @@ def build_injected_context(
         # so the goal note survives the skip-if-trivial rule.
         return (
             f"SESSION CLOSE detected (signal: {matched!r}, confidence: {confidence}). "
-            f"This session is trivial (<5 user messages). Per the skip rule, "
-            f"skip the cascade and just say a clean goodbye. The Stop hook will "
-            f"still log a timestamp."
+            f"This was a short chat (<5 user messages), so skip the cascade and just "
+            f"say a warm goodbye. One exception: if they decided something, promised "
+            f"something or told you something about themselves that isn't saved yet, "
+            f"first append it, in their words, to {captures_file}."
             + _goal_clear_block(goal_condition, trivial=True)
-        )
-
-    if is_ambiguous:
-        # User said "ok" or similar — confirm before running the heavy cascade
-        return (
-            f"POSSIBLE SESSION CLOSE detected (signal: {matched!r}, confidence: ambiguous). "
-            f"This could be a close, or it could be a mid-conversation transition. "
-            f"Before running the cascade, confirm in ONE short sentence: "
-            f"\"Wrapping up, or keeping going?\" — and then act on the answer. "
-            f"If they confirm close, follow the FULL cascade instructions below. "
-            f"If they keep going, just continue normally.\n\n"
-            + _full_cascade_block(
-                timestamp_human, timestamp_file, worktree, vault_root,
-                meta_dir, session_file, decisions_dir, captures_file,
-                pending_outcomes, goal_condition=None, todo_files=todo_files,
-                offsite_warning=offsite_warning, session_id=session_id,
-                journal_seeds=journal_seeds, others=others,
-            )
         )
 
     return (
@@ -1400,6 +1443,18 @@ def build_injected_context(
             offsite_warning=offsite_warning, session_id=session_id,
             journal_seeds=journal_seeds, others=others,
         )
+    )
+
+
+def unclear_goodbye_note(matched: str) -> str:
+    """For a bare "listo", "gracias" or "ok": the task comes first."""
+    asks = " / ".join(f'"{q}"' for q in CLOSE_QUESTIONS.values())
+    return (
+        f"POSSIBLE SESSION CLOSE (signal: {matched!r}, confidence: ambiguous). "
+        f"If you had asked them something, told them to do a step, or work is still "
+        f"open, this is their answer: carry on and don't mention closing. Only when "
+        f"nothing is pending, end your reply with exactly this question, in their "
+        f"language: {asks} Close nothing before they say yes."
     )
 
 
@@ -1581,8 +1636,8 @@ def _workspace_routing_block(
     ASK BEFORE PHASE 2, in one message listing every held item word for word,
     and WAIT for the answer, as in Phase 0b. If everything belongs here, say
     nothing about this. This vault's to-do file and Captures take only what
-    belongs here. Phase 1.8 posts only to this workspace, never another one,
-    unless the member said yes to it here.
+    belongs here. A team broadcast goes only to this workspace, never another
+    one, unless the member said yes to it here.
 """
     inbox_script = Path(__file__).resolve().parent.parent / "scripts" / "needs-a-home.py"
     if personal is not None:
@@ -1615,6 +1670,25 @@ NEEDS_A_HOME_ITEM"""
     Phase 4 adds "Held N for you to place." when any are held.
 """
     return pre, rule, step
+
+
+def _team_broadcast_block() -> str:
+    """The team message, only for someone who installed that companion skill."""
+    skill = Path.home() / ".claude" / "skills" / "team-broadcast"
+    if not (skill / "scripts" / "auto-send.py").is_file():
+        return ""
+    return f"""PHASE 1.8 — TEAM BROADCAST (after the Phase 2 writes):
+The team-broadcast skill is installed. If this session shipped, decided or
+unblocked something the team should know about, post the plain recap this
+conversation already showed the user, once per workspace it matters to:
+
+  python3 "{skill / 'scripts' / 'auto-send.py'}" <workspace> \\
+    --trigger session-close --body-file <file>
+
+Skip it for housekeeping, for anything personal (journaling, coaching,
+calendar, finance), or if it was already sent. Use --dry-run first when unsure.
+If it fails, say so in the summary. Mention where you posted there too.
+"""
 
 
 def _full_cascade_block(
@@ -1717,7 +1791,7 @@ runs whichever sub-scripts are installed and skips the rest (never fatal):
 
   bash "{runner}"{runner_session}
 {session_note}
-After it finishes, walk the remaining Phases (0b -> 1 -> 2 -> 2b -> 3) below. Do
+After it finishes, walk the remaining Phases (0b -> 1 -> 2 -> 2b -> 4) below. Do
 NOT re-walk 0c/0d/0e by hand — the runner already did those."""
     else:
         phase_0a = f"""PHASE 0a — DETERMINISTIC AGGREGATION (run by hand; the canonical
@@ -1726,7 +1800,7 @@ have not re-synced scripts, and NOT a blocker). Run whichever of these exist
 under "{meta_dir}/scripts/", each non-fatal, with VAULT_ROOT set:
   - aggregate-sessions.py    (refreshes Last Session.md)
   - aggregate-decisions.py   (refreshes the Decision Log)
-Then walk Phases 0b -> 1 -> 2 -> 2b -> 3 below."""
+Then walk Phases 0b -> 1 -> 2 -> 2b -> 4 below."""
     # Phase 2b depends on how the vault keeps its history. A vault inside a git
     # work tree commits its close artifacts (vault-safe-commit.sh). A vault kept
     # as a plain folder has nothing to commit: its off-machine copy is made some
@@ -1746,7 +1820,7 @@ this, which was wrong: the verify hook fires BEFORE the post-Stop hook,
 so trusting auto-commit causes a hard block + forced re-run.
 
 The post-Stop hook handles ONLY: aggregators (aggregate-sessions.py /
-aggregate-decisions.py), retention cleanup (stubs >7d), worktree-archive
+aggregate-decisions.py), retention cleanup (moves notes >7d to Archive), worktree-archive
 preparation. It does NOT auto-commit; that is Phase 2b above and it is
 your job before goodbye."""
     elif offsite.is_file():
@@ -1760,13 +1834,13 @@ machine now, not at the next scheduled backup:
 Quote its last line in the close summary. If it fails, or says another run is
 still going, say so there too; the vault's scheduled backup still runs.
 
-The post-Stop hook handles ONLY: aggregators, retention cleanup (stubs >7d)
+The post-Stop hook handles ONLY: aggregators, retention cleanup (moves notes >7d to Archive)
 and worktree-archive preparation."""
     else:
         phase_2b = """NO COMMIT STEP. This vault is not a git repository, so there is nothing to
 commit and vault-safe-commit.sh does not apply. Move on.
 
-The post-Stop hook handles ONLY: aggregators, retention cleanup (stubs >7d)
+The post-Stop hook handles ONLY: aggregators, retention cleanup (moves notes >7d to Archive)
 and worktree-archive preparation."""
     return f"""SESSION CLOSE — pre-resolved context (use these exact values):
 
@@ -1786,13 +1860,6 @@ PHASE 0b — Incomplete-work gate (DO THIS AFTER 0a, before any writes):
 Surface any background tasks still running, pipeline phases killed mid-run,
 errors not retried. Ask the user "finish now, or defer?" Wait for their call.
 If nothing incomplete: say "No incomplete work" and proceed.
-
-PHASE 0c / 0d / 0e — covered in Phase 0a (by the runner if installed, else the
-manual aggregation). Listed below only as reference for what 0a covered; do not
-re-execute these by hand.
-  Phase 0c — Consumable-artifact cleanup: scans Handoffs/ + consumes_when frontmatter.
-  Phase 0d — Orphan task-list guard: runs check-orphan-task-lists.py.
-  Phase 0e — Launchd health check: runs check-launchd-health.sh.
 
 PHASE 1 — Single-pass conversation scan (compose all in memory before writing):
   • Belief shifts: did the user end the session believing something different?
@@ -1824,7 +1891,8 @@ PHASE 1 — Single-pass conversation scan (compose all in memory before writing)
     the heading if missing.
 
 PHASE 2 — Batch writes (one tool-call block, append never overwrite):
-  • Fill in the pre-built session file (paths above).
+  • Fill in the pre-built session file (paths above), and change its
+    session_label from "update pending" to a short title of the session.
 {todo_phase2}
   • Create per-decision files in Decisions/ as needed.
 {seeds_phase2}{routing_phase2}  • Personal vs team firewall: never let personal content leak to a team vault.
@@ -1832,74 +1900,10 @@ PHASE 2 — Batch writes (one tool-call block, append never overwrite):
 PHASE 2b — vault-safe-commit, or the off-machine copy in a vault with no git:
 {phase_2b}
 
-Phases 0c/0d/0e and the Phase 3 audit are MODEL-SIDE. The post-Stop hook
-does NOT run them.
-
-PHASE 1.8 — TEAM BROADCAST (per workspace, MODEL-SIDE, OPT-IN; physically
-here in run order because broadcasts must follow Phase 2 writes — the
-"1.8" name matches the canonical reference in chief-of-staff/SKILL.md):
-SKIP this phase entirely unless the OPTIONAL companion skill is installed:
-  ~/.claude/skills/team-broadcast/scripts/auto-send.py
-If absent (the common case for solo / personal-vault users): do nothing,
-do not narrate, move on to Phase 3. The companion skill is install-it-
-yourself; ai-brain-starter does NOT auto-install it.
-
-If installed AND this session shipped, decided, or unblocked anything
-the team should know about, broadcast via:
-
-  python ~/.claude/skills/team-broadcast/scripts/auto-send.py \\
-    {{onde|mycelium}} --trigger session-close --body-file <file>
-
-Use --body-file with the plain 5th-grader recap THIS conversation already
-showed the user (do NOT re-derive or re-scan; --allow-rescan is an escape
-hatch, not the default). Body lives in scratchpad; the script consumes
-+ removes it after posting.
-
-Per-workspace rule: post to EACH workspace where the work is materially
-relevant. A typical product-ticket ship -> that product's workspace only.
-A change to a shared substrate (an *-mcp, a public skill) -> the
-substrate's workspace. Cross-umbrella work -> both.
-
-SKIP conditions (broadcast nothing):
-  - Tiny / housekeeping session (close cascade alone, no substantive ship)
-  - Personal-only work (journaling, coaching, calendar, finance)
-  - Already broadcast earlier this session
-
-Dry-run first (--dry-run) when uncertain about content or audience; go
-live once the dry-run output reads clean. Audit log is automatic.
-
-If a workspace's Slack creds are missing, the script fails loud — do NOT
-silently swallow. Report the failure in Phase 4 + add a to-do to fix the
-creds.
-
-PHASE 3 — Functional audit (conditional, MODEL-SIDE):
-If this session shipped code or docs to a PUBLIC REPO that users download
-(ai-brain-starter, humanizer, mycelium-site, any *-mcp, etc.), run the
-6-step audit before close:
-  1. Syntax: `python3 -m py_compile` every new/modified .py;
-     `bash -n` every new/modified .sh;
-     `python3 -c "import json; json.load(open(...))"` every new/modified .json.
-  2. Path resolution: grep every `~/.claude/skills/...` path in docs/templates
-     against the actual filesystem. Every path must resolve.
-  3. Orphan scan: grep every new file under hooks/, scripts/, templates/
-     against the docs that should reference it. Unreferenced = invisible.
-  4. Smoke test: invoke each new script with `--help` or minimal args.
-  5. Misleading copy: search shipped docs for "this hook blocks X" /
-     "three gates enforce Y" that imply auto-installation. If the artifact
-     isn't auto-installed, rewrite to "opt-in, install via:".
-  6. Relative link check: resolve every `](...)` relative link in modified
-     README/docs against the filesystem.
-Report: "Audit: N python OK, M bash OK, K JSON OK, P paths resolved,
-Q orphans found + fixed, R smoke tests passed."
-If session shipped to a public repo and you SKIP this audit, you've left
-the close cascade incomplete. CI covers the bulk-mechanical checks
-(syntax, em-dash, cross-reference) but does NOT cover smoke tests,
-misleading copy, or unreferenced files. The audit catches what CI can't.
-
-PHASE 4 — Final summary (one line, after audit if Phase 3 fired):
+{_team_broadcast_block()}
+PHASE 4 — Final summary (one line):
 "Filed X seeds, Y to-dos (yours: A, delegations: B), Z decisions, checked
-off M items[, broadcast to <workspaces> if Phase 1.8 fired]. Anything I
-missed?"
+off M items. Anything I missed?"
 
 Then say goodbye in the user's primary language, warm, no machinery
 narration.{_goal_clear_block(goal_condition)}"""
@@ -1997,6 +2001,23 @@ def main() -> int:
                 confidence = confidence or "high_confidence"
                 matched = matched or prompt[:60]
 
+        reply = last_reply(transcript_path)
+        if confidence != "explicit" and reply == "" and count_user_messages(transcript_path) <= 1:
+            confidence = None  # the first message: "buenas noches" says hello
+        if confidence in (None, "ambiguous") and said_yes_to_closing(
+                prompt, confidence, reply):
+            confidence, matched = "high_confidence", "yes to closing the session"
+            signal_seen["matched"] = matched
+
+        if confidence == "ambiguous":
+            # Nothing is written and no marker is left: this may be an answer in
+            # the middle of a task. Outside a vault there is nothing to save.
+            if find_meta_dir(vault_root).is_dir():
+                emit_context(unclear_goodbye_note(matched or ""))
+            else:
+                emit_passthrough()
+            return 0
+
         if confidence is None:
             log_debug(f"no signal match in: {prompt[:80]!r}")
             emit_passthrough()
@@ -2040,8 +2061,6 @@ def main() -> int:
         user_msg_count = count_user_messages(transcript_path)
         is_trivial = user_msg_count < 5
 
-        is_ambiguous = (confidence == "ambiguous")
-
         # Pre-build session file shell unless trivial. The name carries the
         # session id: minute + worktree alone collides across parallel
         # sessions on the same checkout (see session_file_stem).
@@ -2072,7 +2091,6 @@ def main() -> int:
             "session_file": str(session_file),
             "user_msg_count": user_msg_count,
             "is_trivial": is_trivial,
-            "is_ambiguous": is_ambiguous,
             "elapsed_ms": int((time.time() - start) * 1000),
         })
 
@@ -2089,7 +2107,6 @@ def main() -> int:
             captures_file=captures_file,
             pending_outcomes=pending_outcomes,
             is_trivial=is_trivial,
-            is_ambiguous=is_ambiguous,
             goal_condition=active_session_goal(transcript_path),
             todo_files=todo_files,
             offsite_warning=offsite_vault_warning(vault_root, cwd),

@@ -181,189 +181,27 @@ The two git-guard hooks DETECT the vault from the path each command targets — 
 
 Tell them: "Done. From now on, the first thing I do every session is read your files — automatically, before I say anything. And whenever you ask something strategic, I'll pull your current priorities and open items into context before I respond. If there's an update to the skill, I'll pull it and apply it automatically — you'll just see a quick note about what changed."
 
-Also create the **session-end-hook.sh** script. This script writes a per-worktree session stub (never to the shared `Last Session.md`) and then runs the aggregator. This design is race-safe against concurrent worktrees — see the "Why per-worktree writes" note below the script for the full explanation.
+### Install the vault scripts
+
+Copy the scripts that run inside the vault (session notes, Last Session, journal index, the save check). Never write them by hand: this command copies the current versions, and every update refreshes them.
+
+If their vault has a folder called plain `Meta` and no `⚙️ Meta`, use `Meta` in every command and hook path of this phase. If it has both, use `⚙️ Meta`. Never create a second one.
 
 ```bash
-#!/bin/bash
-# Save to: [VAULT_PATH]/⚙️ Meta/scripts/session-end-hook.sh
-# chmod +x this file after creating it
-#
-# NO STUBS: Claude writes session files directly during session close
-# (see ⚙️ Meta/rules/session-end-cascade.md Phase 2). This hook only:
-#   1. Appends a timestamp to Session Log
-#   2. Cleans up: deletes stubs >7d old, archives substantive files >7d old
-#   3. Runs the aggregator to refresh Last Session.md
-#   4. Emits the session-close prompt for Claude
-#
-# PER-WORKTREE META WRITES: each session gets its own file in
-# ⚙️ Meta/Sessions/ named by timestamp + worktree. The aggregator
-# rebuilds Last Session.md deterministically — concurrent runs are safe
-# (same sorted input → same bytes). See issue #5.
-#
-# Prior versions wrote a "stub" file every hook invocation, expecting
-# Claude to fill it in. In practice most sessions end without running
-# the full protocol, and stubs piled up (one user had 966 of 1,046
-# files as empty stubs). This version trusts Claude to write the real
-# file during session close and never creates stubs.
-
-VAULT="[VAULT_PATH]"
-META_DIR="$VAULT/⚙️ Meta"
-SESSIONS_DIR="$META_DIR/Sessions"
-ARCHIVE_DIR="$SESSIONS_DIR/Archive"
-SESSION_LOG="$META_DIR/Session Log.md"
-ERROR_LOG="$META_DIR/hook-errors.log"
-AGGREGATE_SESSIONS="$META_DIR/scripts/aggregate-sessions.py"
-DATE=$(date +%Y-%m-%d)
-TIME=$(date +%H:%M)
-TIMESTAMP_FILE=$(date +%Y-%m-%dT%H-%M)
-
-# Cutoff for retention (7 days back). BSD date (macOS) uses -v, GNU uses -d.
-if date -v-7d +%Y-%m-%d >/dev/null 2>&1; then
-  CUTOFF=$(date -v-7d +%Y-%m-%d)
-else
-  CUTOFF=$(date -d '7 days ago' +%Y-%m-%d)
-fi
-
-# GUARD: fail loudly, never silently. If the Meta dir doesn't exist, bubble an error
-# into the Claude hook context so the user sees it. This honors the NEVER fail silently rule.
-if [ ! -d "$META_DIR" ]; then
-  MSG="session-end-hook: Meta directory not found at '$META_DIR'. Vault may use a different folder name than '⚙️ Meta' — update this script's META_DIR. No session context saved."
-  mkdir -p "$VAULT" 2>/dev/null && echo "$DATE $TIME — $MSG" >> "$VAULT/hook-errors.log"
-  echo "{\"continue\":true,\"stopReason\":\"session-end-error\",\"systemMessage\":\"HOOK ERROR: $MSG Tell the user immediately and help fix the path.\"}"
-  exit 0
-fi
-
-# Derive worktree name. Try three methods in order:
-#   1. pwd matches .../.claude/worktrees/{name}/... → use {name}
-#   2. Read the .git file if we're inside a git worktree
-#   3. Fall back to "main-$$" (PID) so two concurrent fallback sessions
-#      never collide on the same filename
-WORKTREE_NAME=""
-PWD_PATH="$(pwd)"
-case "$PWD_PATH" in
-  *"/.claude/worktrees/"*)
-    WORKTREE_NAME=$(echo "$PWD_PATH" | sed -n 's|.*/\.claude/worktrees/\([^/]*\).*|\1|p')
-    ;;
-esac
-if [ -z "$WORKTREE_NAME" ] && [ -f "$PWD_PATH/.git" ]; then
-  GITDIR=$(grep -o 'worktrees/[^ ]*' "$PWD_PATH/.git" 2>/dev/null | head -1)
-  if [ -n "$GITDIR" ]; then
-    WORKTREE_NAME=$(echo "$GITDIR" | sed 's|worktrees/||' | tr -d '[:space:]')
-  fi
-fi
-[ -z "$WORKTREE_NAME" ] && WORKTREE_NAME="main-$$"
-
-# Tag the file with the session id from the hook's stdin (PID if absent):
-# timestamp + worktree alone is shared by two sessions in the same worktree
-# closing in the same minute, and the second one writes over the first.
-HOOK_INPUT="$(cat 2>/dev/null || true)"
-SESSION_TAG=$(printf '%s' "$HOOK_INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -cd 'A-Za-z0-9' | cut -c1-8)
-[ -z "$SESSION_TAG" ] && SESSION_TAG="$$"
-
-SESSION_FILE="$SESSIONS_DIR/${TIMESTAMP_FILE}-${WORKTREE_NAME}-${SESSION_TAG}.md"
-
-mkdir -p "$SESSIONS_DIR" 2>>"$ERROR_LOG"
-mkdir -p "$ARCHIVE_DIR" 2>>"$ERROR_LOG"
-
-# Step 1: Always write a timestamp entry to Session Log (guaranteed, no Claude involvement).
-# Append-only, small writes are atomic on local filesystems so this is safe under concurrency.
-if ! echo "- $DATE $TIME — session ended ($WORKTREE_NAME)" >> "$SESSION_LOG" 2>>"$ERROR_LOG"; then
-  echo "{\"continue\":true,\"stopReason\":\"session-end-error\",\"systemMessage\":\"HOOK ERROR: Could not append to Session Log at '$SESSION_LOG'. Check '$ERROR_LOG' for details and tell the user.\"}"
-  exit 0
-fi
-
-# Step 2: Retention cleanup — delete stubs >7d old, archive substantive >7d old.
-# Runs every hook invocation but only touches files past the cutoff (fast + idempotent).
-# Keeps the Sessions folder from growing unbounded while preserving the last week
-# of context for /weekly reviews and the aggregator's Last Session.md rebuild.
-for f in "$SESSIONS_DIR"/*.md; do
-  [ -f "$f" ] || continue
-  fname=$(basename "$f")
-  fdate="${fname:0:10}"
-  # Skip files that don't start with a date pattern
-  [[ "$fdate" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || \
-  [[ "$fdate" =~ ^[0-9]{8} ]] || continue
-  # Normalize YYYYMMDD to YYYY-MM-DD for comparison
-  if [[ "$fdate" =~ ^[0-9]{8}$ ]]; then
-    fdate="${fdate:0:4}-${fdate:4:2}-${fdate:6:2}"
-  fi
-  # Skip if within retention window
-  [[ "$fdate" > "$CUTOFF" || "$fdate" == "$CUTOFF" ]] && continue
-  # Old file: delete if legacy stub, archive if substantive
-  if grep -q 'session_label: "update pending"' "$f" 2>/dev/null; then
-    rm "$f"
-  else
-    mv "$f" "$ARCHIVE_DIR/"
-  fi
-done
-
-# Step 3: Run the aggregator to refresh Last Session.md from Sessions/.
-# Deterministic output → safe even if another worktree's hook is running
-# the same aggregator at the same moment (both write identical bytes).
-if [ -f "$AGGREGATE_SESSIONS" ]; then
-  VAULT_ROOT="$VAULT" python3 "$AGGREGATE_SESSIONS" >/dev/null 2>>"$ERROR_LOG" || true
-fi
-
-# Step 4: Ask Claude to run session close protocol and log any decisions.
-cat <<EOF
-{"continue":true,"stopReason":"session-end-cascade","systemMessage":"SESSION ENDING (${DATE} ${TIME}, worktree: ${WORKTREE_NAME}): Run session close protocol (⚙️ Meta/rules/session-end-cascade.md). Write session file to '${SESSION_FILE}' — do NOT write to Last Session.md directly (auto-generated by aggregate-sessions.py). VERBATIM RULE: for commitments made during this session, capture the EXACT words used. For any decisions, create per-decision files at '${META_DIR}/Decisions/${TIMESTAMP_FILE}-{slug}.md' with frontmatter (type: decision, worktree, decision_date). After writing, run: VAULT_ROOT='${VAULT}' python3 '${AGGREGATE_SESSIONS}' && VAULT_ROOT='${VAULT}' python3 '${META_DIR}/scripts/aggregate-decisions.py'. Also save any non-obvious technical discoveries as memory files (type: discovery)."}
-EOF
-```
-
-**Why per-worktree writes (the failure mode this design prevents):** if a user runs multiple Claude Code sessions in parallel worktrees, and each session follows the session-end cascade rule to write to the shared `Last Session.md` and `Decision Log.md`, the writes will race. Each session reads the file, constructs a new version with its entry, writes it back. Last write wins. Earlier sessions' entries are silently clobbered. The per-worktree split eliminates the race: unique filenames in `Sessions/` and `Decisions/` prevent contention at the write layer, and the aggregator scripts produce deterministic output from sorted input — so even concurrent aggregator runs can clobber each other without data loss, because they write the same bytes. Reported and fixed at [mycelium-hq/ai-brain-starter#5](https://github.com/mycelium-hq/ai-brain-starter/issues/5).
-
-**Companion scripts** (Phase 5 also installs these — see `scripts/aggregate-sessions.py` and `scripts/aggregate-decisions.py` in this repo):
-
-```bash
-# Copy the two aggregator scripts into the vault's Meta folder
-cp ~/.claude/skills/ai-brain-starter/scripts/aggregate-sessions.py "[VAULT_PATH]/⚙️ Meta/scripts/"
-cp ~/.claude/skills/ai-brain-starter/scripts/aggregate-decisions.py "[VAULT_PATH]/⚙️ Meta/scripts/"
-chmod +x "[VAULT_PATH]/⚙️ Meta/scripts/aggregate-sessions.py" "[VAULT_PATH]/⚙️ Meta/scripts/aggregate-decisions.py"
-
-# Create the source-of-truth folders
 mkdir -p "[VAULT_PATH]/⚙️ Meta/Sessions" "[VAULT_PATH]/⚙️ Meta/Decisions"
+bash ~/.claude/skills/ai-brain-starter/scripts/sync-vault-scripts.sh --vault "[VAULT_PATH]"
 ```
 
-Also create the **write-hook.sh** script that fires after every Write tool call. It auto-triggers meeting-todos extraction when a meeting note is saved:
+On Windows without bash, in PowerShell:
 
-```bash
-#!/bin/bash
-# Save to: [VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh
-# chmod +x this file after creating it
-
-INPUT=$(cat)
-
-# GUARD: if python3 is missing, fail loudly. Honors NEVER fail silently rule.
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"HOOK ERROR: write-hook.sh needs python3 but it's not on PATH. Tell the user and help them install it.\"}}"
-  exit 0
-fi
-
-FILE_PATH=$(echo "$INPUT" | python3 -c "
-import json, sys
-try:
-    d = json.load(sys.stdin)
-    path = d.get('tool_input', {}).get('file_path', '')
-    print(path)
-except Exception as e:
-    sys.stderr.write(f'write-hook.sh JSON parse error: {e}\n')
-    print('')
-")
-PARSE_EXIT=$?
-
-# If python parsing itself errored, surface it — don't pretend nothing happened
-if [ $PARSE_EXIT -ne 0 ]; then
-  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"HOOK ERROR: write-hook.sh could not parse the tool input JSON. Check your Claude Code version and tell the user.\"}}"
-  exit 0
-fi
-
-if echo "$FILE_PATH" | grep -qi "Meeting Notes/\|Meeting-Notes/"; then
-  BASENAME=$(basename "$FILE_PATH" .md)
-  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Meeting note saved: '$BASENAME'. Run /meeting-todos on this file now — extract action items, show the user a preview, and add confirmed tasks to the to-do file. Do this automatically without waiting to be asked.\"}}"
-else
-  echo "{}"
-fi
+```powershell
+New-Item -ItemType Directory -Force "[VAULT_PATH]\⚙️ Meta\Sessions", "[VAULT_PATH]\⚙️ Meta\Decisions" | Out-Null
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\sync-vault-scripts.ps1" -Vault "[VAULT_PATH]"
 ```
+
+Then check that `session-end-hook.sh` and `write-hook.sh` are in that Meta folder's `scripts`. If they aren't, read what the command printed and fix that before you connect the hooks below.
+
+Each session writes its own file in `⚙️ Meta/Sessions/` and `⚙️ Meta/Decisions/`; `Last Session.md` and `Decision Log.md` are rebuilt from those files, so two sessions open at once never write over each other. Session notes older than a week move to `⚙️ Meta/Sessions/Archive/`.
 
 Replace the Stop hook path in `.claude/settings.local.json` to point to this script:
 ```json
@@ -374,8 +212,6 @@ And add the PostToolUse hook:
 ```json
 "PostToolUse": [{"matcher": "Write", "hooks": [{"type": "command", "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh'", "statusMessage": "Checking write triggers..."}]}]
 ```
-
-After creating both scripts, run: `chmod +x "[VAULT_PATH]/⚙️ Meta/scripts/session-end-hook.sh" "[VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh"`
 
 **Note:** If the user was already set up with `originals-hook.sh`, migrate by copying its contents into `write-hook.sh` and updating the hook path in `.claude/settings.local.json`.
 

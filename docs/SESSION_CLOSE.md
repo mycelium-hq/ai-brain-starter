@@ -37,7 +37,7 @@ The model receives the injected context and runs the creative phases:
 1. **Phase 0b — incomplete-work gate.** Surface any background tasks still running, killed mid-run, or pipeline phases that didn't complete. Wait for the user's call ("finish now, or defer?").
 2. **Phase 1 — single-pass conversation scan** for: belief shifts, journal seeds (verbatim), writing notes, actionable content, to-dos, decisions, delegations, time tracking entry.
 3. **Phase 2 — batch writes** to the pre-built shell + per-decision files.
-4. **Phase 3 — final summary** in one line + warm goodbye.
+4. **Phase 4 — final summary** in one line + warm goodbye.
 
 The model never re-runs the deterministic work the hook already did.
 
@@ -48,7 +48,7 @@ Fires after the model's turn ends. If the marker file exists:
 1. **Haiku fallback** — if the session file body is still empty (model bailed), `scripts/session-close-fallback.py` calls Haiku 4.5 with the conversation transcript and fills the file. Flagged for next-session review.
 2. **Aggregators** — `aggregate-sessions.py` rebuilds Last Session.md, `aggregate-decisions.py` rebuilds Decision Log.md.
 3. **Targeted git snapshot** — only if vault is git-tracked. Stages explicit paths only (session file, decision files, captures, aggregated views). Never `git add -A`. Waits up to 60s for any concurrent index lock. No push.
-4. **Retention cleanup** — stubs older than 7 days deleted; substantive sessions older than 7 days archived.
+4. **Retention cleanup** — session notes older than 7 days move to `Sessions/Archive/`. Nothing is deleted.
 5. **Marker cleanup** — removes the closing-signal marker.
 
 If no marker exists (normal turn), only the cheap-path runs (timestamp log + retention sweep).
@@ -108,15 +108,15 @@ Three confidence levels:
 - `/cerrar`, `/terminar`, `/chao`
 - `/fechar`, `/encerrar`, `/tchau`
 
-**High-confidence natural language** (fires the cascade):
-- EN: bye, thanks that's all, good night, ttyl, cya, signing off, talk to you later, wrapping up, that's all for today, I'm done, k bye, k thx, gn
-- ES: chao, chau, nos vemos, hasta luego, hasta mañana, listo gracias, eso es todo, buenas noches, me voy
-- PT: tchau, até logo, valeu, falou, boa noite, pronto, obrigado
+**A goodbye** (closes). It has to be the whole message, or its own sentence at the end of one; inside a request it is just words:
+- EN: bye, good night, ttyl, cya, signing off, talk to you later, that's all for today, thanks that's all
+- ES: chao, chau, nos vemos, hasta luego, hasta mañana, eso es todo, buenas noches, me voy
+- PT: tchau, até logo, falou, boa noite, é isso
 
-**Ambiguous** (asks "wrapping up, or keeping going?" before firing):
-- EN: ok, cool, great, perfect, sounds good
-- ES: dale, bueno, perfecto, genial
-- PT: beleza, legal, ótimo
+**Unclear** (closes nothing). If something was pending, it's the answer to that; otherwise Claude asks once whether to close and save, and a yes closes:
+- EN: thanks, I'm done, I'm good, ok, cool, great, perfect
+- ES: listo, gracias, ya quedó, ya está, dale, bueno, perfecto
+- PT: pronto, obrigado, valeu, beleza, legal
 
 **Emoji-only**:
 - 👋, 🙏, ✌️, 🫡, 💤
@@ -127,6 +127,7 @@ Three confidence levels:
 - "ok now do Y" (transition, not close)
 - "done with auth, lets move on" (subtask completion)
 - "listo para empezar" (readiness, not close)
+- "tell Juan we'll talk tomorrow", "ya terminé la tarea 1, ahora la 2" (a request, not a goodbye)
 - Code blocks containing close keywords
 - Quoted close keywords ("bye" in quotes)
 - A close phrase with a negation just before it in the same clause: "don't close this session", "we're not wrapping up yet", "no need to close this session", "no cerremos esta sesión", "no es todo por hoy". This holds for your own `closingSignals.custom` phrases too. A comma, a period or "but"/"pero" ends the negation's reach, so "don't worry, close this session" still closes. Each pack lists its own negation words under `negations`
@@ -167,7 +168,7 @@ closingSignals.custom: ["k thx bai", "im out for real"]
 
 These match as **explicit** confidence (no ambiguity check, fires immediately). The one thing that still cancels them is a negation just before the phrase, see the false-positive list above.
 
-**Per-language pack (PR-worthy):** edit `templates/closing-signals/{lang}.json`, add to the appropriate level (`explicit`, `high_confidence`, `ambiguous`, `emoji_only`), run the test harness with new fixtures, open a PR.
+**Per-language pack (PR-worthy):** edit `templates/closing-signals/{lang}.json`, add to the appropriate level (`explicit`, `goodbyes`, `maybe`, `emoji_only`), run the test harness with new fixtures, open a PR.
 
 To add a new language entirely, create `templates/closing-signals/{lang}.json` following the schema of `en.json` and add `{lang}` to `CLOSING_SIGNAL_LANGS` env var.
 
@@ -238,7 +239,6 @@ On a mature vault (10k–60k+ tracked files), the close-time git snapshot is the
   "session_file": "/Users/.../⚙️ Meta/Sessions/2026-04-30T14-23-main-abc123.md",
   "user_msg_count": 23,
   "is_trivial": false,
-  "is_ambiguous": false,
   "elapsed_ms": 4
 }
 ```
@@ -277,4 +277,4 @@ session_label: "update pending"
 
 The file is named `<minute>-<worktree>-<first 8 alphanumerics of the session id>.md` and claimed with an exclusive create, so two sessions closing in the same minute on the same checkout never share a file. `session_id` in the frontmatter is the owner: a second close by the same session in the same minute reuses its own file, and a file owned by any other session is never handed out (the next free `-2`, `-3`, ... name is used instead).
 
-The model fills bodies under each header. The `session_label` flips from `"update pending"` to a real label once the body is non-empty (or to `"fallback (haiku)"` if the Stop hook had to backfill). Without an API key the Stop hook writes the transcript tail, secrets redacted and quoted, as `"fallback (mechanical)"`; that file still counts as empty, so `scripts/recover-last-close.py` can replace it with a summary later. If redaction is unavailable it writes no transcript and labels the file `"fallback (no-api-key)"`.
+The model fills bodies under each header and changes the `session_label` from `"update pending"` to a short title. If it forgets, `aggregate-sessions.py` takes the label from the first line written (or it becomes `"fallback (haiku)"` when the Stop hook had to backfill). Without an API key the Stop hook writes the transcript tail, secrets redacted and quoted, as `"fallback (mechanical)"`; that file still counts as empty, so `scripts/recover-last-close.py` can replace it with a summary later. If redaction is unavailable it writes no transcript and labels the file `"fallback (no-api-key)"`.

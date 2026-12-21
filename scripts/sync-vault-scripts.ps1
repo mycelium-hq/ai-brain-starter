@@ -146,14 +146,16 @@ if (-not (Test-Path $ShFile)) {
     Note "sync-vault-scripts: manifest source $ShFile missing - skipping (non-fatal)."
     exit 0
 }
+# Both lists: the scripts, and the _lib modules some of them import.
 $scripts = @()
-$inArray = $false
+$folder = $null
 foreach ($line in (Get-Content -LiteralPath $ShFile)) {
-    if ($line -match 'VAULT_SCRIPTS=\(') { $inArray = $true; continue }
-    if ($inArray) {
-        if ($line -match '^\s*\)') { break }
+    if ($line -match '^VAULT_SCRIPTS=\(') { $folder = ""; continue }
+    if ($line -match '^VAULT_LIB_MODULES=\(') { $folder = "_lib/"; continue }
+    if ($null -ne $folder) {
+        if ($line -match '^\s*\)') { $folder = $null; continue }
         $m = [regex]::Match($line, '"([^"]+\.(?:py|sh))"')
-        if ($m.Success) { $scripts += $m.Groups[1].Value }
+        if ($m.Success) { $scripts += $folder + $m.Groups[1].Value }
     }
 }
 if ($scripts.Count -eq 0) {
@@ -161,12 +163,13 @@ if ($scripts.Count -eq 0) {
     exit 0
 }
 
-if (-not $DryRun) { New-Item -ItemType Directory -Force -Path $DestDir | Out-Null }
+if (-not $DryRun) { New-Item -ItemType Directory -Force -Path (Join-Path $DestDir "_lib") | Out-Null }
 
 $Created = @(); $Updated = @(); $BackedUp = @(); $Absent = @(); $Errors = @()
 
 foreach ($name in $scripts) {
-    $src = Join-Path (Join-Path $StarterDir "scripts") $name
+    $from = "scripts"; if ($name.StartsWith("_lib/")) { $from = "hooks" }
+    $src = Join-Path (Join-Path $StarterDir $from) $name
     $dest = Join-Path $DestDir $name
     if (-not (Test-Path $src)) { $Absent += $name; continue }
     if (Test-Path $dest) {
@@ -184,6 +187,16 @@ foreach ($name in $scripts) {
         if ($DryRun) { $Created += "$name (would create)"; continue }
         try { Copy-Item -LiteralPath $src -Destination $dest -Force; $Created += $name }
         catch { $Errors += "could not create $dest" }
+    }
+}
+
+# Same step as the .sh: a new session index rebuilds Last Session.md at once.
+if ((-not $DryRun) -and $Py -and ($Updated -contains "aggregate-sessions.py")) {
+    # Not Invoke-PyLine: it stops the program after its first line. "Continue",
+    # because Windows PowerShell 5.1 turns a warning on stderr into an error.
+    & {
+        $ErrorActionPreference = "Continue"
+        & $Py (Join-Path $DestDir "aggregate-sessions.py") 2>&1 | Out-Null
     }
 }
 

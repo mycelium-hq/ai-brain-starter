@@ -24,6 +24,8 @@ The git/resource detail in the final step of this protocol runs automatically an
 
 **You don't need to read this file when the cascade fires** — `detect-closing-signal.py` injects all paths and instructions into your context automatically. This file is documentation, debugging, and the rare manual run. Full architecture + internals: [docs/SESSION_CLOSE.md](../../docs/SESSION_CLOSE.md).
 
+**An unclear sign-off** (a bare "thanks", "listo" or "ok") closes nothing. If something is still pending it is their answer to that; otherwise ask once whether to close.
+
 ## How it runs (three layers, automatic)
 
 | Layer | Mechanism | Does |
@@ -92,10 +94,6 @@ This is yours to do, not the Stop hook's. `verify-session-close-cascade.py` runs
 
 **A vault that is not git-tracked has no commit step.** If it keeps its off-machine copy some other way (a nightly mirror or backup), name that step in `<Meta>/scripts/session-close-offsite.sh`: the close then runs it right after the writes, so this session's notes leave the machine now instead of at the next scheduled backup. Without that script, skip this phase.
 
-## Phase 3 — Functional audit (you, code sessions only)
-
-Only when the session shipped code or docs to a repo other people install. Syntax-check what changed, resolve every path referenced in docs, smoke-test new scripts, and reread shipped copy for claims that overstate what is actually wired. Non-dev sessions have none of this: skip it and say nothing.
-
 ## Phase 4 — Goodbye (you, one line)
 
 Tell the user plainly what you saved: "Saved to your vault: N decisions, M to-dos, the belief shift about Y. Anything I missed?" Then a warm goodbye in their language. No machinery, no phase names, no file paths unless they ask.
@@ -125,4 +123,4 @@ Runs after your turn with zero involvement from you, and silently from the user'
 
 ## Why this rule exists
 
-The job is simple and human: when a session ends, what the user thought, decided, and committed to is saved to their second brain — automatically, in plain language, with nothing lost. Earlier versions buried that behind developer machinery (git internals, background-task checks, issue logging) that most users — who journal and plan, not code — never needed to see. This version leads with the capture and keeps the plumbing backstage. Detection is deterministic (Layer 1), the capture is yours (Phases 0b-3), and a Haiku backstop (Layer 3) guarantees no silent loss even if you bail.
+The job is simple and human: when a session ends, what the user thought, decided, and committed to is saved to their second brain — automatically, in plain language, with nothing lost. Earlier versions buried that behind developer machinery (git internals, background-task checks, issue logging) that most users — who journal and plan, not code — never needed to see. This version leads with the capture and keeps the plumbing backstage. Detection is deterministic (Layer 1), the capture is yours (Phases 0b-2b), and a Haiku backstop (Layer 3) guarantees no silent loss even if you bail.

@@ -1,33 +1,47 @@
 {
   "language": "pt",
   "_comment": "Portuguese closing signals. Brazilian + European variants.",
-
   "explicit": [
     "^/(fechar|encerrar|bye|tchau)\\b",
     "(?:^|\\s)/(fechar|encerrar|bye|tchau)\\b"
   ],
-
   "high_confidence": [
-    "^(ok(ay)?[,.\\s]+)?tchau+\\b",
-    "^(ok(ay)?[,.\\s]+)?tchau+!*$",
-    "\\baté (logo|mais|amanhã|breve|a próxima)\\b",
-    "\\bboa noite\\b",
-    "\\bfalou[!.\\s]*$",
-    "\\bvaleu[,.!\\s]*(tchau)?[!.\\s]*$",
-    "\\b(é|foi) isso\\b",
-    "\\bera isso\\b",
-    "\\bencerrar\\b",
-    "\\bencerrando\\b",
-    "\\b(termina|fecha|encerra)\\s+por\\s+(hoje|agora)\\b",
-    "\\bnos falamos\\b",
-    "\\btô indo\\b",
-    "\\bestou indo\\b",
-    "^pronto[!.\\s]*$",
-    "^obrigad[oa][!.\\s]*$",
-    "^valeu[!.\\s]*$",
-    "\\bobrigad[oa],? (é|foi|era) isso\\b"
+    "^(ok(ay)?[,.\\s]+)?tchau+\\b"
   ],
-
+  "_goodbyes_comment": "A goodbye is the whole message, or its own sentence or clause at the end of it. `goodbyes` are the phrases that close the session, `maybe` the ones that only might (they ask one short question first), and `courtesies` the words that can stand around either (\"ok, thanks, bye!\"). The hook joins them: see _whole() in detect-closing-signal.py. Say \"nos hablamos mañana\" inside a request and nothing closes.",
+  "goodbyes": [
+    "tchau+",
+    "até (?:logo|mais|amanhã|breve|a próxima)",
+    "boa noite",
+    "falou",
+    "(?:é|foi|era) isso(?: por (?:hoje|agora))?",
+    "encerrar(?: (?:a |esta )?sessão| por (?:hoje|agora))?",
+    "encerrando",
+    "(?:termina|fecha|encerra) por (?:hoje|agora)",
+    "(?:a gente se fala|nos falamos)(?: amanhã| depois)?",
+    "(?:estou|tô) indo"
+  ],
+  "maybe": [
+    "pronto",
+    "(?:muito )?obrigad[oa]",
+    "valeu"
+  ],
+  "courtesies": [
+    "ok(?:ay)?",
+    "beleza",
+    "legal",
+    "perfeito",
+    "então",
+    "bom",
+    "e",
+    "não",
+    "(?:muito )?obrigad[oa](?: por tudo)?",
+    "valeu",
+    "tchau",
+    "por (?:hoje|agora)",
+    "amanhã",
+    "claude"
+  ],
   "ambiguous": [
     "^ok(ay)?[!.\\s]*$",
     "^beleza[!.\\s]*$",
@@ -36,13 +50,11 @@
     "^ótim[oa][!.\\s]*$",
     "^parece bom[!.\\s]*$"
   ],
-
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
     "^[\\s]*🙏[\\s]*$",
     "^[\\s]*✌️?[\\s]*$"
   ],
-
   "false_positive_guards": [
     {
       "_comment": "Don't match 'tchau' inside quotes",
@@ -63,6 +75,12 @@
     {
       "_comment": "Don't match question-form prompts ending in '?'",
       "pattern": "\\b(tchau|valeu|falou|obrigad[oa]|pronto)\\b[^?]*\\?\\s*$"
+    }
+  ],
+  "strict_guards": [
+    {
+      "_comment": "A one-sentence request to write or tell somebody something ends in THEIR goodbye, not the user's: 'diga à Ana que até amanhã'.",
+      "pattern": "^\\W*(?:por favor\\W+)?(?:diz|diga|fala|fale|escrev[ae]|respond[ae]|manda|mande|avis[ae])\\s+(?:para|pra|pro|ao|à|a|que)\\b[^.!?\\n]*$"
     }
   ]
 }
