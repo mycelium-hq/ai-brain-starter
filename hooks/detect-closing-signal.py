@@ -1667,7 +1667,10 @@ def _full_cascade_block(
     to-do file, so anything that stops at the session file is invisible
     the next morning. Each line self-contained (context prefix in
     brackets + wikilink or path) and marked 🔴 if it blocks something.
-    Deferred/incomplete items from Phase 0b go here too, with their reason."""
+    Deferred/incomplete items from Phase 0b go here too, with their reason.
+    To-dos from a journal entry (/journal) are not filed here: its review
+    list already added the ones the user kept, and the rest stay out of the
+    to-do file and the session note."""
     else:
         todo_line = ("  To-do file(s):    (none found — create one at the vault root "
                      "and list it under todo_files: in rise-config.md)")
@@ -1804,6 +1807,7 @@ PHASE 1 — Single-pass conversation scan (compose all in memory before writing)
   • To-dos: separate personal vs team. Apply self-contained capture rule —
     each task must include a context prefix in brackets, a wikilink, a URL,
     or a file path so it stands alone when surfaced out of session context.
+    Skip to-dos from a journal entry (/journal): its review list decided them.
   • To-do reconciliation: check off completed items in Get to-do, team to-do,
     Current Priorities. Match by substance, not exact wording.
   • Decision logging: any new decisions get a per-decision file in Decisions/

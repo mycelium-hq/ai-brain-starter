@@ -144,6 +144,11 @@ jobs:
             Write-Host "::error::connect-github.ps1 guided sign-in suite failed (exit $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_vault_backup_ps1_settings_race.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::vault-backup.ps1 settings suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
           exit 0
 
       # THE NO-GIT PATH (MYC-3895)

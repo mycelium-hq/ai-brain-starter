@@ -99,7 +99,7 @@ conf_get() { # <vault-key> <field> -> value or empty
 import json, sys
 conf_path, key, field = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
-    d = json.load(open(conf_path))
+    d = json.load(open(conf_path, encoding="utf-8-sig"))
 except Exception:
     print(""); sys.exit(0)
 e = (d.get("vaults") or {}).get(key) or {}
@@ -108,32 +108,61 @@ print(v if v is not None else "")
 PY
 }
 
-conf_set() { # <vault-key> <field=value>...  (values are strings unless int/bool-looking)
-  local key="$1"; shift
-  python3 - "$CONF" "$key" "$@" <<'PY'
-import json, os, sys
-conf_path, key = sys.argv[1], sys.argv[2]
-pairs = sys.argv[3:]
-try:
-    d = json.load(open(conf_path))
-except Exception:
-    d = {}
-d.setdefault("vaults", {})
-e = d["vaults"].get(key, {})
-for p in pairs:
-    f, _, v = p.partition("=")
-    if v in ("true", "false"):
-        e[f] = (v == "true")
-    elif v.isdigit():
-        e[f] = int(v)
-    else:
-        e[f] = v
-d["vaults"][key] = e
+# The settings of every vault share one file, and every daily backup starts at 03:00, so two runs do write it at the
+# same time (tickets#8787). One writer at a time, each with its own temporary file: sharing one, a run could read the
+# other's half-written file as empty and write back only its own vault, and the other vaults' copies stopped. After 30
+# seconds a run goes on without its turn: a lock left hanging on some disk must never stop a backup.
+conf_write() { # set <vault-key> <field=value>... | list <vault-key> <field> <entry>...
+  python3 - "$CONF" "$@" <<'PY'
+import json, os, sys, time
+conf_path, how, key, rest = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 os.makedirs(os.path.dirname(conf_path), exist_ok=True)
-tmp = conf_path + ".tmp"
-json.dump(d, open(tmp, "w"), indent=2)
+try:
+    lock = open(conf_path + ".lock", "w")
+except OSError:  # a lock file this account may not open (one a run by another account left behind): no turn, but never a stop
+    lock = None
+try:
+    import fcntl
+except ImportError:  # no file locks here: the temporary file still keeps the runs apart
+    fcntl = None
+for _ in range(600 if fcntl and lock else 0):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except BlockingIOError:  # another run is writing
+        time.sleep(0.05)
+    except OSError:  # this disk has no locks
+        break
+try:
+    with open(conf_path, encoding="utf-8-sig") as f:  # the Windows version writes a byte-order mark
+        d = json.load(f)
+except FileNotFoundError:
+    d = {}
+except ValueError:  # not ours to guess at: kept next to it, never written over
+    os.replace(conf_path, conf_path + ".unreadable")
+    print("the backup settings could not be read; kept as %s.unreadable" % conf_path, file=sys.stderr)
+    d = {}
+e = d.setdefault("vaults", {}).setdefault(key, {})
+if how == "list":
+    e[rest[0]] = rest[1:]
+else:
+    for p in rest:
+        f, _, v = p.partition("=")
+        if v in ("true", "false"):
+            e[f] = (v == "true")
+        elif v.isdigit():
+            e[f] = int(v)
+        else:
+            e[f] = v
+tmp = "%s.tmp.%d" % (conf_path, os.getpid())
+with open(tmp, "w") as f:
+    json.dump(d, f, indent=2)
 os.replace(tmp, conf_path)
 PY
+}
+
+conf_set() { # <vault-key> <field=value>...  (values are strings unless int/bool-looking)
+  conf_write set "$@"
 }
 
 # Per-vault excludes: folders or files of THIS vault that stay out of every archive
@@ -146,7 +175,7 @@ conf_get_excludes() { # <vault-key> [field] -> one saved entry per line (nothing
   python3 - "$CONF" "$1" "${2:-excludes}" <<'PY'
 import json, sys
 try:
-    d = json.load(open(sys.argv[1]))
+    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
 except Exception:
     raise SystemExit(0)
 for p in ((d.get("vaults") or {}).get(sys.argv[2]) or {}).get(sys.argv[3]) or []:
@@ -155,20 +184,7 @@ PY
 }
 
 conf_set_excludes() { # <vault-key> <field> <entry>...  (replaces the saved list)
-  local key="$1" field="$2"; shift 2
-  python3 - "$CONF" "$key" "$field" "$@" <<'PY'
-import json, os, sys
-conf_path, key, field = sys.argv[1], sys.argv[2], sys.argv[3]
-try:
-    d = json.load(open(conf_path))
-except Exception:
-    d = {}
-d.setdefault("vaults", {}).setdefault(key, {})[field] = sys.argv[4:]
-os.makedirs(os.path.dirname(conf_path), exist_ok=True)
-tmp = conf_path + ".tmp"
-json.dump(d, open(tmp, "w"), indent=2)
-os.replace(tmp, conf_path)
-PY
+  conf_write list "$@"
 }
 
 # An exclude is a path under the vault root ("Big Folder", "Archive/2019"). Prints it

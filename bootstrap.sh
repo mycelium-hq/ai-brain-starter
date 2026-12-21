@@ -2046,15 +2046,26 @@ fi
 # Humanizer
 # ───────────────────────────────────────────────────────────────────────────────
 
+# ai-brain:humanizer:start
 if [[ ! -d "$HOME/.claude/skills/humanizer" ]]; then
   hdr "Installing humanizer (de-AI writing pass)"
   git_clone_safe "https://github.com/mycelium-hq/humanizer.git" \
                  "$HOME/.claude/skills/humanizer" \
                  "humanizer clone"
+  # The repo ships a .claude-plugin manifest. Left in place, Claude Code loads
+  # the folder as a "skills-dir" plugin and lists the skill twice, and turning
+  # that plugin off hides the skill itself, so /humanizer reaches only its
+  # command stub (tickets#8789). Drop the manifest: one plain skill.
+  # scripts/sync-skills.py does the same for installs that already have it.
+  if [[ $DRY_RUN -eq 0 && -f "$HOME/.claude/skills/humanizer/.claude-plugin/plugin.json" \
+        && -f "$HOME/.claude/skills/humanizer/SKILL.md" ]]; then
+    rm -rf "$HOME/.claude/skills/humanizer/.claude-plugin"
+  fi
 fi
 if [[ $DRY_RUN -eq 0 && -d "$HOME/.claude/skills/humanizer" ]]; then
   ok "humanizer skill installed"
 fi
+# ai-brain:humanizer:end
 
 # ───────────────────────────────────────────────────────────────────────────────
 # obra/superpowers (engineering-discipline skills, MIT, Jesse Vincent)
@@ -2337,15 +2348,16 @@ if not corporate:
     plugins.append("playwright")  # browser automation — out of the hardened minimal set
 for plug in plugins:
     s["enabledPlugins"].setdefault(plug, True)
-# This checkout (and humanizer's) sits in ~/.claude/skills with a
-# .claude-plugin manifest, so Claude Code also loads it as a "skills-dir"
-# plugin and lists every skill a second time as ai-brain-starter:<name>.
-# The short copies installed above are the ones people use: turn the
-# prefixed copies off. setdefault keeps a choice the user already made.
-for plug in ("ai-brain-starter@skills-dir", "humanizer@skills-dir"):
-    folder = os.path.expanduser("~/.claude/skills/" + plug.split("@")[0])
-    if os.path.isfile(os.path.join(folder, ".claude-plugin", "plugin.json")):
-        s["enabledPlugins"].setdefault(plug, False)
+# This checkout sits in ~/.claude/skills with a .claude-plugin manifest, so
+# Claude Code also loads it as a "skills-dir" plugin and lists every skill a
+# second time as ai-brain-starter:<name>. The short copies installed above are
+# the ones people use: turn the prefixed copies off. setdefault keeps a choice
+# the user already made. humanizer is not switched off the same way: it has no
+# short copy, so that would remove the skill (its clone is made a plain skill
+# above instead, tickets#8789).
+if os.path.isfile(os.path.expanduser(
+        "~/.claude/skills/ai-brain-starter/.claude-plugin/plugin.json")):
+    s["enabledPlugins"].setdefault("ai-brain-starter@skills-dir", False)
 if corporate:
     # ENFORCE (overwrite) telemetry-off + version-pin env. settings.json is
     # backed up above; enforcing these IS the corporate profile's job, so we

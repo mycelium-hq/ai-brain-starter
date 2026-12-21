@@ -208,6 +208,44 @@ else wait "$rpid"; rc6f=$?
     || fail "run exited $rc6f when its snapshot record could not be written"; fi
 chmod 0700 "$RROOT/ro"
 
+# ---- 6g. runs that write the settings at the same time never lose another vault's (tickets#8787) ----
+# Every daily backup starts at 03:00 and all vaults share one settings file. Four rounds of eight vaults writing at
+# once: before the fix each round lost something about three times in four, and one in six emptied every vault's.
+race="$( CONF="$RROOT/race.conf"
+  eval "$(awk '/^conf_(set|write)\(\) \{/{on=1} on{print} on&&/^}/{on=0}' "$BACKUP")"
+  for v in $PAR; do conf_set "/v/$v" "dest=/d/$v"; done
+  for round in 1 2 3 4; do
+    for v in $PAR; do ( for i in 1 2 3 4 5; do conf_set "/v/$v" "last=$round$i" 2>/dev/null; done ) & done
+    wait
+    python3 - "$CONF" "${round}5" <<'PY'
+import json, sys
+try:
+    vaults = json.load(open(sys.argv[1]))["vaults"]
+except Exception as exc:
+    print("the settings cannot be read (%s)" % type(exc).__name__); raise SystemExit
+for key in ("/v/" + v for v in "CDEFGHIJ"):
+    e = vaults.get(key) or {}
+    if e.get("dest") != key.replace("/v/", "/d/") or str(e.get("last")) != sys.argv[2]:
+        print("%s=%s" % (key, e))
+PY
+  done )"
+bom="$( CONF="$RROOT/bom.conf"
+  eval "$(awk '/^conf_(get|set|write)\(\) \{/{on=1} on{print} on&&/^}/{on=0}' "$BACKUP")"
+  printf '\357\273\277{"vaults": {"/v/A": {"dest": "/d/A"}}}' > "$CONF"
+  printf '%s ' "$(conf_get /v/A dest)"; conf_set /v/B dest=/d/B; conf_get /v/A dest )"
+[ "$bom" = "/d/A /d/A" ] && pass "settings written by the Windows version are read and kept" \
+  || fail "settings written by the Windows version: got '$bom' (want '/d/A /d/A')"
+[ -z "$race" ] && pass "eight vaults writing their settings at once each keep their own" \
+  || fail "settings lost when vaults write at once: $(printf '%s' "$race" | tr '\n' ' ' | cut -c1-300)"
+# A lock file this account cannot open (one a run by another account left behind) must not stop the settings being saved.
+# A folder where the file should be fails the same way for every account, root included.
+nolock="$( CONF="$RROOT/nolock.conf"
+  eval "$(awk '/^conf_(get|set|write)\(\) \{/{on=1} on{print} on&&/^}/{on=0}' "$BACKUP")"
+  mkdir -p "$CONF.lock"
+  conf_set /v/A dest=/d/A 2>&1; conf_get /v/A dest )"
+[ "$nolock" = "/d/A" ] && pass "a lock file that cannot be opened does not stop the settings being saved" \
+  || fail "a lock file that cannot be opened stopped the settings: '$(printf '%s' "$nolock" | tr '\n' ' ' | cut -c1-200)'"
+
 # ---- 7. encrypted round-trip (only if gpg or openssl is available) ----
 if command -v gpg >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1; then
   V2="$ROOT/Brain2"; DEST2="$ROOT/dest2"
