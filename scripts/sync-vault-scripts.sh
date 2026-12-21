@@ -92,6 +92,7 @@ done
 # tests/integration/test_vault_script_sync.sh enforces import-closure.
 VAULT_SCRIPTS=(
   "_meta_resolver.py"          # shared meta-folder resolver (deterministic keystone)
+  "_vault_index.py"            # one-at-a-time, safe writes (dep of both aggregators)
   "_project_key.py"            # shared project-key resolver (dep of check-rule-conflicts.py)
   "_floors.py"                 # shared floor vocabulary (dep of build-journal-index.py)
   "_session_close_guard.sh"    # shared git-dir/index-lock resolver — sourced by BOTH

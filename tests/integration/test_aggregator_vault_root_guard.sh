@@ -79,6 +79,7 @@ cp "$DECISIONS_SRC" "$TMP/vault_a/⚙️ Meta/scripts/aggregate-decisions.py"
 cp "$OUTCOME_SRC"   "$TMP/vault_a/⚙️ Meta/scripts/decision-outcome-check.py"
 # decision-outcome-check.py imports a sibling module — copy it too.
 cp "$REPO_ROOT/scripts/_meta_resolver.py" "$TMP/vault_a/⚙️ Meta/scripts/_meta_resolver.py"
+cp "$REPO_ROOT/scripts/_vault_index.py" "$TMP/vault_a/⚙️ Meta/scripts/_vault_index.py"
 A_SESSIONS="$TMP/vault_a/⚙️ Meta/scripts/aggregate-sessions.py"
 A_DECISIONS="$TMP/vault_a/⚙️ Meta/scripts/aggregate-decisions.py"
 A_OUTCOME="$TMP/vault_a/⚙️ Meta/scripts/decision-outcome-check.py"

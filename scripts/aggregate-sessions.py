@@ -77,6 +77,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _vault_index import take_turn, write_index
+
 # --- VAULT_ROOT resolution ------------------------------------------------
 # Ground truth is THIS script's own location: ⚙️ Meta/scripts/ → 2 levels up
 # is the vault this physical copy belongs to. A VAULT_ROOT env var is honored
@@ -108,6 +110,8 @@ def _resolve_vault_root() -> tuple[Path, str]:
 
 
 VAULT_ROOT, _VAULT_ROOT_SOURCE = _resolve_vault_root()
+
+
 def _meta_dir() -> Path:
     """`⚙️ Meta`, or a plain `Meta` when that is the one this vault has."""
     try:
@@ -130,36 +134,6 @@ LEGACY_POINTER = (
     "*Older entries moved to `Sessions/legacy-pre-split.md`. Read that file "
     "when you need historical context.*"
 )
-
-
-def _backup_before_write(path: Path, keep: int = 3) -> Path | None:
-    """Write a timestamped backup of `path` before it is overwritten, so a
-    bad aggregation — or a wrong-vault run that somehow slips past the
-    vault-root guard — can never silently destroy the prior good file. Keeps
-    the most recent `keep` backups (older ones pruned) so a file rebuilt on
-    every session-close never fills the vault with .bak files. Returns the
-    backup path, or None when there was nothing to back up.
-
-    A file this script did not write (somebody's own log) is copied once to
-    "<name> (original)", which nothing prunes."""
-    if not path.exists():
-        return None
-    stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    if AGGREGATOR_BEGIN not in path.read_text(encoding="utf-8"):
-        original = path.with_name(f"{path.stem} (original){path.suffix}")
-        if original.exists():
-            original = path.with_name(f"{path.stem} (original {stamp}){path.suffix}")
-        shutil.copy2(path, original)
-    backup = path.with_name(f"{path.stem}.bak-{stamp}{path.suffix}")
-    backup.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    for old in sorted(
-        path.parent.glob(f"{path.stem}.bak-*{path.suffix}"), reverse=True
-    )[keep:]:
-        try:
-            old.unlink()
-        except OSError:
-            pass
-    return backup
 
 
 def preamble() -> str:
@@ -475,6 +449,12 @@ def main() -> int:
         )
         return 1
 
+    turn = take_turn(META_DIR)  # held until this function returns
+    if turn is None:
+        print("Another run is rebuilding this file; it will include these notes next time.",
+              file=sys.stderr)
+        return 0
+
     if not args.dry_run:
         label_filled_notes()
 
@@ -490,7 +470,7 @@ def main() -> int:
     aggregate_block = build_aggregate(files, args.keep, args.max_lines)
 
     if LAST_SESSION.exists() and not args.no_legacy:
-        existing = LAST_SESSION.read_text(encoding="utf-8")
+        existing = LAST_SESSION.read_text(encoding="utf-8", errors="replace")
         legacy = extract_legacy(existing)
     else:
         legacy = ""
@@ -514,7 +494,7 @@ def main() -> int:
         legacy = re.sub(r"\*(?:Legacy content exceeded|Older entries moved)[^*]*\*", "", legacy).strip()
         new_content = preamble() + aggregate_block
         if legacy and not args.dry_run:
-            kept = LEGACY_FILE.read_text(encoding="utf-8") if LEGACY_FILE.exists() else ""
+            kept = LEGACY_FILE.read_text(encoding="utf-8", errors="replace") if LEGACY_FILE.exists() else ""
             if legacy not in kept:
                 with LEGACY_FILE.open("a", encoding="utf-8") as fh:
                     fh.write(("\n\n---\n\n" if kept else "") + legacy + "\n")
@@ -529,8 +509,7 @@ def main() -> int:
             print(f"  - {f.name}")
         return 0
 
-    backup = _backup_before_write(LAST_SESSION)
-    LAST_SESSION.write_text(new_content, encoding="utf-8")
+    backup = write_index(LAST_SESSION, new_content, AGGREGATOR_BEGIN)
     print(
         f"Aggregated {min(args.keep, len(files))} of {len(files)} session(s) "
         f"into {LAST_SESSION.name} ({len(new_content):,} bytes)"
