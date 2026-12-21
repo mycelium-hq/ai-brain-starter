@@ -10,8 +10,8 @@ Background:
 
 Fix:
     Each caller passes the subfolder it actually reads from. The resolver picks
-    whichever Meta variant contains that subfolder. Falls back to first Meta
-    found if neither variant has it (single-Meta vaults still work).
+    whichever Meta variant contains that subfolder. If none has it, the decorated
+    folder wins over plain "Meta" (single-Meta vaults still work).
 
 Usage:
     from _meta_resolver import find_meta_dir
@@ -19,8 +19,9 @@ Usage:
     meta = find_meta_dir(vault_root, ("graphify-out",))         # graphify scripts
     meta = find_meta_dir(vault_root, ("Workflows", "Exceptions", "Facts", "Decisions"))
 
-Don't use this in scripts that intentionally want plain Meta/ (e.g.
-promote-episodic-to-procedural reads Learnings/ which lives in plain Meta).
+Learnings/ follows the same rule: pass ("Learnings",) and a vault that already
+keeps it in plain Meta stays there, while any other vault uses the Meta folder
+it has. Never create a second one.
 """
 
 from __future__ import annotations
@@ -36,15 +37,16 @@ def find_meta_dir(
     """Auto-detect the Meta folder, preferring the variant containing
     `prefer_subfolders`.
 
-    Returns the matching Meta path, or the first Meta-suffixed dir as fallback,
-    or None if none exist.
+    Returns the matching Meta path, else the decorated one ("⚙️ Meta") before a
+    plain "Meta", or None if none exist.
     """
     if not vault_root.is_dir():
         return None
-    candidates = [
-        c for c in sorted(vault_root.iterdir())
-        if c.is_dir() and c.name.endswith("Meta")
-    ]
+    candidates = sorted(
+        (c for c in vault_root.iterdir()
+         if c.is_dir() and c.name.endswith("Meta")),
+        key=lambda c: (c.name == "Meta", c.name),
+    )
     for c in candidates:
         if any((c / sub).exists() for sub in prefer_subfolders):
             return c

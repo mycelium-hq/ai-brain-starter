@@ -33,7 +33,7 @@ fi
 #      a. If session file body is empty: model bailed, fire Haiku fallback.
 #      b. Run aggregators (rebuild Last Session.md + Decision Log.md).
 #      c. Targeted git snapshot (if vault is git-tracked + has remote OR is local snapshot).
-#      d. Retention cleanup (stubs >7d delete, substantive >7d archive).
+#      d. Retention cleanup (>7d: archive; delete only a note nobody wrote in).
 #      e. Clean up marker file.
 #   3. If no marker: normal turn end, just timestamp + retention. Skip everything else.
 #
@@ -175,7 +175,24 @@ log_err() {
 # Append turn-end timestamp to Session Log
 echo "- $DATE $TIME — turn ended ($WORKTREE_NAME)" >> "$SESSION_LOG" 2>/dev/null || true
 
-# Retention cleanup (cheap, file-system only)
+# True only for a pre-built note with nothing written under its headings. Any
+# other line, or a failure to read the file, means "keep it". Same template
+# lines as _TEMPLATE_LINE in aggregate-sessions.py.
+note_is_blank() {
+  grep -q 'session_label: "update pending"' "$1" 2>/dev/null || return 1
+  awk '
+    { sub(/\r$/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+    NR == 1 && $0 == "---" { fm = 1; next }
+    fm { if ($0 == "---") fm = 0; next }
+    $0 == "" || /^# Session/ || /^<!--.*-->$/ || /stub written by session-end-hook\.sh/ { next }
+    /^## (What happened|Decisions|Captures|To-dos filed|Delegations|Pending \/ incomplete)$/ { next }
+    { written = 1; exit }
+    END { exit (written || fm) ? 1 : 0 }
+  ' "$1" 2>/dev/null
+}
+
+# Retention cleanup (cheap, file-system only). `mv -n` so an archived note with
+# the same name is never replaced.
 for f in "$SESSIONS_DIR"/*.md; do
   [ -f "$f" ] || continue
   fname=$(basename "$f")
@@ -186,10 +203,10 @@ for f in "$SESSIONS_DIR"/*.md; do
     fdate="${fdate:0:4}-${fdate:4:2}-${fdate:6:2}"
   fi
   [[ "$fdate" > "$CUTOFF" || "$fdate" == "$CUTOFF" ]] && continue
-  if grep -q 'session_label: "update pending"' "$f" 2>/dev/null; then
+  if note_is_blank "$f"; then
     rm "$f" 2>/dev/null || true
   else
-    mv "$f" "$ARCHIVE_DIR/" 2>/dev/null || true
+    mv -n "$f" "$ARCHIVE_DIR/" 2>/dev/null || true
   fi
 done
 

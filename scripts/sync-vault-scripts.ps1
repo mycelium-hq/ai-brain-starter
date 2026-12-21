@@ -187,6 +187,11 @@ foreach ($name in $scripts) {
     }
 }
 
+# Same step as the .sh: a new session index rebuilds Last Session.md at once.
+if ((-not $DryRun) -and $Py -and ($Updated -contains "aggregate-sessions.py")) {
+    Invoke-PyLine $Py @((Join-Path $DestDir "aggregate-sessions.py")) | Out-Null
+}
+
 Note "=== sync-vault-scripts.ps1 @ $Stamp ==="
 Note "vault: $Vault"
 Note "meta:  $Meta"

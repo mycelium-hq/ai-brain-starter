@@ -37,13 +37,13 @@ File format (Sessions/ entries):
     - type: session
     - worktree: {name}   (or "main" for non-worktree sessions)
     - session_date: YYYY-MM-DD
-    - session_label: "..."  (use "update pending" for stubs to filter)
+    - session_label: "..."  ("update pending" until the note is filled in)
   Body starts with a "# Session — ..." top-level heading.
 
-Stub filtering: files with `session_label: "update pending"` are excluded
-from the aggregated view so orphaned placeholders don't pollute
-Last Session.md. A stub becomes a real entry once Claude fills in its body
-and changes the session_label.
+Stub filtering: a file still labelled "update pending" whose body is only the
+pre-built headings is left out of Last Session.md. Once anything is written
+under a heading the note counts, whatever its label says, and this script
+gives it a real label taken from its first line.
 
 Determinism rules:
   - Files sorted newest first by the date and time in the filename
@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import re
 import sys
@@ -153,16 +154,58 @@ def preamble() -> str:
     )
 
 
+PENDING_LABEL = 'session_label: "update pending"'
+
+# What the pre-built note contains before anyone writes in it. The retention
+# step in session-end-hook.sh matches the same lines.
+_TEMPLATE_LINE = re.compile(
+    r"^(?:# Session\b.*|## (?:What happened|Decisions|Captures|To-dos filed"
+    r"|Delegations|Pending / incomplete)|<!--.*-->)?$"
+)
+
+
+def _written_lines(content: str) -> list[str]:
+    """The body lines somebody wrote: not blank, not part of the template."""
+    lines = (line.strip() for line in strip_frontmatter(content).splitlines())
+    return [line for line in lines if not _TEMPLATE_LINE.match(line)]
+
+
 def is_stub(content: str) -> bool:
-    """A stub is a session file written by the session-end hook but not
-    yet filled in by Claude. Detect via the `session_label: "update
-    pending"` line in the frontmatter OR the placeholder marker in the
-    body. Stubs are excluded from the aggregator view."""
-    if 'session_label: "update pending"' in content:
-        return True
+    """True for a pre-built note nobody has written in yet.
+
+    The label alone does not decide: Claude often fills in the body and leaves
+    "update pending" in the frontmatter, and those notes were left out here."""
     if "stub written by session-end-hook.sh" in content:
         return True
-    return False
+    return PENDING_LABEL in content and not _written_lines(content)
+
+
+def label_filled_notes() -> int:
+    """Give a real label to every filled note still marked "update pending"."""
+    labelled = 0
+    for path in SESSIONS_DIR.glob("*.md"):
+        try:
+            content = path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        plain = content.replace("\r\n", "\n")
+        if PENDING_LABEL not in plain or is_stub(plain):
+            continue
+        words = re.sub(r"[*_`\[\]>#]+", "", _written_lines(plain)[0]).split()
+        label = " ".join(words).lstrip("- ")
+        if len(label) > 80:
+            label = label[:80].rsplit(" ", 1)[0] + "…"
+        line = "session_label: " + json.dumps(label or "session notes", ensure_ascii=False)
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            tmp.write_bytes(content.replace(PENDING_LABEL, line, 1).encode("utf-8"))
+            os.replace(tmp, path)
+        except OSError as e:
+            print(f"WARNING: could not label {path.name}: {e}", file=sys.stderr)
+            tmp.unlink(missing_ok=True)
+            continue
+        labelled += 1
+    return labelled
 
 
 # A date in the file name, with an optional time. The compact
@@ -351,6 +394,9 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
+    if not args.dry_run:
+        label_filled_notes()
 
     files = gather_session_files()
 

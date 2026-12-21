@@ -396,6 +396,16 @@ for m in "${VAULT_LIB_MODULES[@]}"; do
   sync_one "_lib/$m" "$STARTER_DIR/hooks/_lib/$m" "$DEST_DIR/_lib/$m"
 done
 
+# A new session index can bring back notes the old one left out, so rebuild
+# Last Session.md as soon as it lands instead of at the next goodbye.
+case " ${UPDATED[*]:-} " in
+  *" aggregate-sessions.py "*)
+    if [ "$DRY_RUN" -eq 0 ]; then
+      # shellcheck disable=SC2086  # PY_ARGS is "" or "-3"; word-splitting intended
+      VAULT_ROOT="$VAULT" "$PY_CMD" $PY_ARGS "$DEST_DIR/aggregate-sessions.py" >/dev/null 2>&1 || true
+    fi ;;
+esac
+
 # --- Summary (to stdout + a discoverable vault-side log) ----------------------
 LOG_FILE="$DEST_DIR/.vault-script-sync.log"
 summary() {
