@@ -69,6 +69,12 @@ def git_log_since_files(vault_root: Path, since_days: int, subdirs: list[str]) -
     return out
 
 
+def memory_folders(vault_root: Path, *names: str) -> list[str]:
+    """Those folders in every Meta folder this vault has, for `git log -- ...`."""
+    metas = [p.name for p in vault_root.iterdir() if p.is_dir() and p.name.endswith("Meta")]
+    return [f"{meta}/{name}/" for meta in metas or ["⚙️ Meta"] for name in names]
+
+
 def files_with_superseded_status_added(vault_root: Path, since_days: int) -> list[str]:
     """Find files where a `status: superseded` line was added to frontmatter
     in the last N days. Uses git log -G to detect the change in patches."""
@@ -81,11 +87,7 @@ def files_with_superseded_status_added(vault_root: Path, since_days: int) -> lis
         "--name-only",
         "--pretty=format:",
         "--",
-        "Meta/Decisions/",
-        "Meta/Workflows/",
-        "Meta/Exceptions/",
-        "Meta/Facts/",
-    ]
+    ] + memory_folders(vault_root, "Decisions", "Workflows", "Exceptions", "Facts")
     try:
         r = subprocess.run(
             args, cwd=str(vault_root), capture_output=True, text=True,
@@ -144,7 +146,7 @@ def render(vault_root: Path, since_days: int) -> str:
     candidates = candidate_files(vault_root, since_days)
     promoted = git_log_since_files(
         vault_root, since_days,
-        ["Meta/Workflows/", "Meta/Exceptions/", "Meta/Facts/"],
+        memory_folders(vault_root, "Workflows", "Exceptions", "Facts"),
     )
     demoted = files_with_superseded_status_added(vault_root, since_days)
     conflicts = resolver_conflict_count(vault_root)
@@ -201,7 +203,7 @@ def render(vault_root: Path, since_days: int) -> str:
     if total_human_attention > 0:
         lines.append("### One thing to do")
         if candidates:
-            lines.append(f"Review the {len(candidates)} pending promotion candidate(s) in `{candidates[0].parent.relative_to(vault_root).as_posix()}/`. For each: edit into shape, then move to `Meta/Workflows/` or `Meta/Exceptions/` (or delete if it's noise).")
+            lines.append(f"Review the {len(candidates)} pending promotion candidate(s) in `{candidates[0].parent.relative_to(vault_root).as_posix()}/`. For each: edit into shape, then move to `{candidates[0].parent.parent.name}/Workflows/` or `{candidates[0].parent.parent.name}/Exceptions/` (or delete if it's noise).")
         elif demoted:
             lines.append(f"Sanity-check the {len(demoted)} rule(s) demoted this week. If any auto-supersession was wrong, restore them with a fresh `last_verified` date.")
     else:

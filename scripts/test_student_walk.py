@@ -159,6 +159,7 @@ LABELS = {  # what somebody wrote -> the label it gets
     "<!-- two\nlines -->\nCalled the bank": "Called the bank",
     "<!-- a --> I took the job <!-- b -->": "I took the job",
     '«Sí» "quoted" \\ slash': '«Sí» "quoted" \\ slash',
+    "---\nRead [the_doc](https://example.com/a_b)": "Read the_doc",
 }
 
 
@@ -179,7 +180,11 @@ def odd_notes_are_safe(s: Student) -> None:
                        encoding="utf-8")
     before = quoting.read_bytes()
     (folder / f"{day}T11-03-main.md").write_bytes(b"---\ntype: session\n---\ncaf\xe9\n")
+    locked = folder / f"{day}T11-04-main.md"
+    locked.write_text(note("Lisbon trip\n"), encoding="utf-8")
+    locked.chmod(0o444)
     done = s.run([sys.executable, s.meta / "scripts/aggregate-sessions.py"])
+    locked.chmod(0o644)
 
     def label(path: Path) -> str:
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -249,7 +254,37 @@ def one_meta_folder(s: Student) -> None:
           "a vault with a plain Meta folder works without a second one")
 
 
-STEPS = [session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder]
+def their_own_logs_survive(s: Student) -> None:
+    """Text they kept in Last Session or Decision Log before the kit wrote those."""
+    for meta in (META, "Meta"):
+        v = Student(s.lang, s.vault.parent / f"logs {meta}", s.goodbye, s.wrote, meta=meta)
+        v.sync_vault_scripts()
+        for folder in ("Sessions", "Decisions"):
+            (v.meta / folder).mkdir(exist_ok=True)
+        (v.meta / "Sessions/2026-01-05T10-00-main.md").write_text(note(s.wrote), encoding="utf-8")
+        (v.meta / "Decisions/2026-01-05T10-00-lisbon.md").write_text(
+            "---\ntype: decision\n---\n\n## Lisbon\n", encoding="utf-8")
+        long_story = "".join(f"Day {i}: walked by the river.\n" for i in range(1500))
+        (v.meta / "Last Session.md").write_text("My first line\n" + long_story, encoding="utf-8")
+        (v.meta / "Decision Log.md").write_text(
+            "# Decision Log\n\n| 2025-12-01 | Move to the coast |\n", encoding="utf-8")
+        for _ in range(5):
+            for name in ("sessions", "decisions"):
+                v.run([sys.executable, v.meta / f"scripts/aggregate-{name}.py"])
+            for backup in v.meta.glob("*.bak-*"):
+                backup.unlink()  # the three that are kept are soon newer ones
+        texts = [p.read_text(encoding="utf-8") for sub in ("", "Sessions")
+                 for p in (v.meta / sub).glob("*.md")]
+        check(sum("My first line" in t and "Day 1499:" in t for t in texts) >= 1
+              and "Day 1499:" in (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8"),
+              f"{meta}: what they wrote in Last Session is still there after five goodbyes")
+        check(any("Move to the coast" in t for t in texts),
+              f"{meta}: what they wrote in Decision Log is still there after five goodbyes")
+        older = (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8")
+        check(older.count("Day 1499:") == 1, f"{meta}: it is kept once, not once per goodbye")
+
+
+STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder]
 
 
 def main() -> int:

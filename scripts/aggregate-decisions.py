@@ -70,6 +70,7 @@ import argparse
 import datetime as dt
 import os
 import re
+import shutil
 import sys
 import unicodedata
 from pathlib import Path
@@ -133,10 +134,18 @@ def _backup_before_write(path: Path, keep: int = 3) -> Path | None:
     vault-root guard — can never silently destroy the prior good file. Keeps
     the most recent `keep` backups (older ones pruned) so a file rebuilt on
     every session-close never fills the vault with .bak files. Returns the
-    backup path, or None when there was nothing to back up."""
+    backup path, or None when there was nothing to back up.
+
+    A file this script did not write (somebody's own log) is copied once to
+    "<name> (original)", which nothing prunes."""
     if not path.exists():
         return None
     stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    if AGGREGATOR_BEGIN not in path.read_text(encoding="utf-8"):
+        original = path.with_name(f"{path.stem} (original){path.suffix}")
+        if original.exists():
+            original = path.with_name(f"{path.stem} (original {stamp}){path.suffix}")
+        shutil.copy2(path, original)
     backup = path.with_name(f"{path.stem}.bak-{stamp}{path.suffix}")
     backup.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     for old in sorted(
