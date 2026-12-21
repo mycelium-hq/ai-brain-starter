@@ -49,11 +49,12 @@ BASH = find_bash()
 
 
 class Student:
-    def __init__(self, lang: str, root: Path, goodbye: str, wrote: str):
+    def __init__(self, lang: str, root: Path, goodbye: str, wrote: str,
+                 meta: str = META):
         self.lang, self.goodbye, self.wrote = lang, goodbye, wrote
         self.home = root / "home"
         self.vault = root / "vault"
-        self.meta = self.vault / META
+        self.meta = self.vault / meta
         (self.home / ".claude").mkdir(parents=True)
         self.meta.mkdir(parents=True)
         (self.vault / "CLAUDE.md").write_text("# Notes\n", encoding="utf-8")
@@ -76,6 +77,9 @@ class Student:
                         {"cwd": str(self.vault), **payload})
 
     def sync_vault_scripts(self):
+        if os.name == "nt":  # what a Windows student without bash runs
+            return self.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             REPO / "scripts/sync-vault-scripts.ps1", "-Vault", self.vault])
         return self.run([BASH, (REPO / "scripts/sync-vault-scripts.sh").as_posix(),
                          "--vault", self.vault.as_posix()], AI_BRAIN_PYTHON=sys.executable)
 
@@ -142,11 +146,58 @@ def session_notes_are_kept(s: Student) -> None:
     check(s.wrote in archived.get(f"{old}T10-00-main-aaaa.md", ""),
           "an old filled note is archived, not deleted", list(archived))
     check(f"{old}T12-00-main-cccc.md" in archived, "a note with only a heading of its own is kept")
-    check(f"{old}T11-00-main-bbbb.md" not in {**s.notes(), **archived},
-          "an old note nobody wrote in is cleaned up")
+    check(f"{old}T11-00-main-bbbb.md" in archived, "clean-up deletes nothing, not even an empty note")
     check(archived[f"{old}T13-00-main-dddd.md"] == "already archived"
           and f"{old}T13-00-main-dddd.md" in s.notes(),
           "archiving never replaces another note")
+
+
+LABELS = {  # what somebody wrote -> the label it gets
+    "> [!note] Lisbon plan": "Lisbon plan",
+    "- [x] Buy bread": "Buy bread",
+    "[[Maria Lopez|Maria]] called": "Maria called",
+    "<!-- two\nlines -->\nCalled the bank": "Called the bank",
+    "<!-- a --> I took the job <!-- b -->": "I took the job",
+    '«Sí» "quoted" \\ slash': '«Sí» "quoted" \\ slash',
+}
+
+
+def odd_notes_are_safe(s: Student) -> None:
+    folder = s.meta / "Sessions"
+    day = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+    paths = {}
+    for i, wrote in enumerate(LABELS):
+        paths[wrote] = folder / f"{day}T10-0{i}-main.md"
+        paths[wrote].write_text(note(wrote + "\n"), encoding="utf-8")
+    bom = folder / f"{day}T11-00-main.md"
+    bom.write_text("\ufeff" + note("Lisbon trip\n"), encoding="utf-8")
+    titled = folder / f"{day}T11-01-main.md"
+    titled.write_text(note("").replace("# Session — 2026-01-05 10:00", "# Session — Took the job"),
+                      encoding="utf-8")
+    quoting = folder / f"{day}T11-02-main.md"
+    quoting.write_text(note(f"The label said {PENDING}\n{PENDING}\n", "Fixed labels"),
+                       encoding="utf-8")
+    before = quoting.read_bytes()
+    (folder / f"{day}T11-03-main.md").write_bytes(b"---\ntype: session\n---\ncaf\xe9\n")
+    done = s.run([sys.executable, s.meta / "scripts/aggregate-sessions.py"])
+
+    def label(path: Path) -> str:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("session_label: "):
+                return json.loads(line.partition(": ")[2])
+        return ""
+
+    got = {wrote: label(path) for wrote, path in paths.items()}
+    check(got == LABELS, "labels read like a title", {k: v for k, v in got.items() if v != LABELS[k]})
+    check(label(bom) == "Lisbon trip" and label(titled) == "Took the job",
+          "a note from a Windows editor, or with only a title, gets its label",
+          [label(bom), label(titled)])
+    archived = [t for t in s.notes("Sessions/Archive").values() if f"{s.wrote}\n" in t]
+    check(bool(archived) and all(f'session_label: "{s.wrote}"' in t for t in archived),
+          "a note archived before it had a label still gets one")
+    check(quoting.read_bytes() == before, "a note that already has a label is not touched")
+    check(done.returncode == 0, "one unreadable note does not stop Last Session", done.stderr[-400:])
+    check(not list(folder.glob(".label-*")), "no leftover files")
 
 
 def update_repairs_labels(s: Student) -> None:
@@ -172,6 +223,13 @@ def one_meta_folder(s: Student) -> None:
     check(metas == [META] and any((s.meta / "Learnings").glob("*.md")),
           "a failed command does not create a second Meta folder", metas)
 
+    (s.meta / "Promotion-Candidates").mkdir()
+    (s.meta / "Promotion-Candidates/abc12345.md").write_text("candidate", encoding="utf-8")
+    report = s.run([sys.executable, REPO / "scripts/closed-loop-week-report.py",
+                    "--vault-root", s.vault])
+    check("1 promotion candidate" in report.stdout, "the weekly report finds what was learned",
+          report.stdout[:300] + report.stderr[-300:])
+
     # A vault that already has the second folder keeps using the real one.
     vault = s.vault.parent / "affected"
     (vault / "Meta" / "Learnings").mkdir(parents=True)
@@ -179,8 +237,19 @@ def one_meta_folder(s: Student) -> None:
     found = s.run([sys.executable, REPO / "scripts/_meta_resolver.py", vault]).stdout.strip()
     check(Path(found).name == META, "an extra Meta folder does not take over the journal index", found)
 
+    # A vault that came with a plain Meta folder keeps it, and only it.
+    plain = Student(s.lang, s.vault.parent / "plain", s.goodbye, s.wrote, meta="Meta")
+    plain.sync_vault_scripts()
+    (plain.meta / "Sessions").mkdir(exist_ok=True)
+    (plain.meta / "Sessions/2026-01-05T10-00-main.md").write_text(note(s.wrote), encoding="utf-8")
+    plain.run([sys.executable, plain.meta / "scripts/aggregate-sessions.py"])
+    last = plain.meta / "Last Session.md"
+    check(last.is_file() and s.wrote in last.read_text(encoding="utf-8")
+          and sorted(p.name for p in plain.vault.iterdir() if p.is_dir()) == ["Meta"],
+          "a vault with a plain Meta folder works without a second one")
 
-STEPS = [session_notes_are_kept, update_repairs_labels, one_meta_folder]
+
+STEPS = [session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder]
 
 
 def main() -> int:

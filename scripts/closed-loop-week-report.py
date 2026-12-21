@@ -35,6 +35,9 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _meta_resolver import find_meta_dir  # noqa: E402
+
 
 def git_log_since_files(vault_root: Path, since_days: int, subdirs: list[str]) -> list[str]:
     """Return relative paths of files inside `subdirs` that have git activity
@@ -101,7 +104,8 @@ def files_with_superseded_status_added(vault_root: Path, since_days: int) -> lis
 
 def candidate_files(vault_root: Path, since_days: int) -> list[Path]:
     """Files in Meta/Promotion-Candidates/ modified in the last N days."""
-    folder = vault_root / "Meta" / "Promotion-Candidates"
+    folder = (find_meta_dir(vault_root, ("Promotion-Candidates", "Learnings"))
+              or vault_root / "Meta") / "Promotion-Candidates"
     if not folder.exists():
         return []
     cutoff = datetime.now().timestamp() - since_days * 86400
@@ -154,7 +158,7 @@ def render(vault_root: Path, since_days: int) -> str:
             rel = c.relative_to(vault_root)
             lines.append(f"- [[{c.stem}]] — `{rel}`")
         if len(candidates) > 10:
-            lines.append(f"- _...{len(candidates) - 10} more in `Meta/Promotion-Candidates/`._")
+            lines.append(f"- _...{len(candidates) - 10} more in `{candidates[0].parent.relative_to(vault_root).as_posix()}/`._")
     else:
         lines.append("_No new candidates this week._")
     lines.append("")
@@ -195,7 +199,7 @@ def render(vault_root: Path, since_days: int) -> str:
     if total_human_attention > 0:
         lines.append("### One thing to do")
         if candidates:
-            lines.append(f"Review the {len(candidates)} pending promotion candidate(s) in `Meta/Promotion-Candidates/`. For each: edit into shape, then move to `Meta/Workflows/` or `Meta/Exceptions/` (or delete if it's noise).")
+            lines.append(f"Review the {len(candidates)} pending promotion candidate(s) in `{candidates[0].parent.relative_to(vault_root).as_posix()}/`. For each: edit into shape, then move to `Meta/Workflows/` or `Meta/Exceptions/` (or delete if it's noise).")
         elif demoted:
             lines.append(f"Sanity-check the {len(demoted)} rule(s) demoted this week. If any auto-supersession was wrong, restore them with a fresh `last_verified` date.")
     else:

@@ -185,17 +185,21 @@ Tell them: "Done. From now on, the first thing I do every session is read your f
 
 Copy the scripts that run inside the vault (session notes, Last Session, journal index, the save check). Never write them by hand: this command copies the current versions, and every update refreshes them.
 
+If their vault already has a folder called plain `Meta`, use that name instead of `⚙️ Meta` in every command and hook path of this phase. Never create a second one.
+
 ```bash
-bash ~/.claude/skills/ai-brain-starter/scripts/sync-vault-scripts.sh --vault "[VAULT_PATH]"
 mkdir -p "[VAULT_PATH]/⚙️ Meta/Sessions" "[VAULT_PATH]/⚙️ Meta/Decisions"
+bash ~/.claude/skills/ai-brain-starter/scripts/sync-vault-scripts.sh --vault "[VAULT_PATH]"
 ```
 
 On Windows without bash, in PowerShell:
 
 ```powershell
-& "$HOME\.claude\skills\ai-brain-starter\scripts\sync-vault-scripts.ps1" -Vault "[VAULT_PATH]"
-New-Item -ItemType Directory -Force "[VAULT_PATH]/⚙️ Meta/Sessions", "[VAULT_PATH]/⚙️ Meta/Decisions" | Out-Null
+New-Item -ItemType Directory -Force "[VAULT_PATH]\⚙️ Meta\Sessions", "[VAULT_PATH]\⚙️ Meta\Decisions" | Out-Null
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\sync-vault-scripts.ps1" -Vault "[VAULT_PATH]"
 ```
+
+Then check that `session-end-hook.sh` and `write-hook.sh` are in that Meta folder's `scripts`. If they aren't, read what the command printed and fix that before you connect the hooks below.
 
 Each session writes its own file in `⚙️ Meta/Sessions/` and `⚙️ Meta/Decisions/`; `Last Session.md` and `Decision Log.md` are rebuilt from those files, so two sessions open at once never write over each other. Session notes older than a week move to `⚙️ Meta/Sessions/Archive/`.
 

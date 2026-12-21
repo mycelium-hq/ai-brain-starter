@@ -48,7 +48,7 @@ Fires after the model's turn ends. If the marker file exists:
 1. **Haiku fallback** — if the session file body is still empty (model bailed), `scripts/session-close-fallback.py` calls Haiku 4.5 with the conversation transcript and fills the file. Flagged for next-session review.
 2. **Aggregators** — `aggregate-sessions.py` rebuilds Last Session.md, `aggregate-decisions.py` rebuilds Decision Log.md.
 3. **Targeted git snapshot** — only if vault is git-tracked. Stages explicit paths only (session file, decision files, captures, aggregated views). Never `git add -A`. Waits up to 60s for any concurrent index lock. No push.
-4. **Retention cleanup** — stubs older than 7 days deleted; substantive sessions older than 7 days archived.
+4. **Retention cleanup** — session notes older than 7 days move to `Sessions/Archive/`. Nothing is deleted.
 5. **Marker cleanup** — removes the closing-signal marker.
 
 If no marker exists (normal turn), only the cheap-path runs (timestamp log + retention sweep).

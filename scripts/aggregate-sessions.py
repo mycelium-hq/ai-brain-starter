@@ -72,7 +72,9 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 # --- VAULT_ROOT resolution ------------------------------------------------
@@ -106,7 +108,17 @@ def _resolve_vault_root() -> tuple[Path, str]:
 
 
 VAULT_ROOT, _VAULT_ROOT_SOURCE = _resolve_vault_root()
-META_DIR = VAULT_ROOT / "⚙️ Meta"
+def _meta_dir() -> Path:
+    """`⚙️ Meta`, or a plain `Meta` when that is the one this vault has."""
+    try:
+        from _meta_resolver import find_meta_dir
+        found = find_meta_dir(VAULT_ROOT, ("scripts", "Sessions", "Decisions"))
+    except Exception:  # an older vault without the resolver beside this file
+        found = None
+    return found or VAULT_ROOT / "⚙️ Meta"
+
+
+META_DIR = _meta_dir()
 SESSIONS_DIR = META_DIR / "Sessions"
 LAST_SESSION = META_DIR / "Last Session.md"
 
@@ -154,26 +166,48 @@ def preamble() -> str:
     )
 
 
-PENDING_LABEL = 'session_label: "update pending"'
+_PENDING = re.compile(r"""^session_label:[ \t]*["']?update pending["']?[ \t]*\r?$""", re.M)
 
-# What the pre-built note contains before anyone writes in it. The retention
-# step in session-end-hook.sh matches the same lines.
+# What the pre-built note contains before anyone writes in it: the title with
+# its date and the empty headings, then the lines of the older placeholder.
 _TEMPLATE_LINE = re.compile(
-    r"^(?:# Session\b.*|## (?:What happened|Decisions|Captures|To-dos filed"
-    r"|Delegations|Pending / incomplete))?$"
+    r"^(?:# Session(?: —)?(?: \d{4}-\d\d-\d\d(?:[ T]\d\d[:-]\d\d)?)?"
+    r"|## (?:What happened|Decisions|Captures|To-dos filed|Delegations"
+    r"|Pending / incomplete|Status)"
+    r"|# Session -- update pending \(.*|\*\*Date:\*\* [\d :-]+"
+    r"|\*\*Session:\*\* \*stub written by session-end-hook\.sh.*"
+    r"|This file is a placeholder\. Claude should replace the body with a full"
+    r"|session summary: what was worked on, what shipped, what's pending, any"
+    r"|open threads\. Keep the frontmatter fields valid -- `creationDate`,"
+    r"|`type: session`, `worktree`, `session_date`\.)?$"
 )
 
 
-def _is_template_line(line: str) -> bool:
-    if line.startswith("<!--") and line.endswith("-->"):
-        return True
-    return bool(_TEMPLATE_LINE.match(line))
+def _plain(content: str) -> str:
+    """The note as every editor means it: no BOM, one kind of line ending."""
+    return content.lstrip("\ufeff").replace("\r\n", "\n")
+
+
+def _frontmatter_end(plain: str) -> int:
+    """Where the frontmatter closes in a `_plain` note; 0 when it has none."""
+    end = plain.find("\n---\n", 3) if plain.startswith("---\n") else -1
+    return end + 1 if end != -1 else 0
+
+
+def _is_pending(plain: str) -> bool:
+    return bool(_PENDING.search(plain, 0, _frontmatter_end(plain)))
 
 
 def _written_lines(content: str) -> list[str]:
     """The body lines somebody wrote: not blank, not part of the template."""
-    lines = (line.strip() for line in strip_frontmatter(content).splitlines())
-    return [line for line in lines if not _is_template_line(line)]
+    text = strip_frontmatter(_plain(content))
+    kept = []
+    while "<!--" in text:  # comments are the template's, and can span lines
+        before, _, rest = text.partition("<!--")
+        kept.append(before)
+        text = rest.partition("-->")[2]
+    lines = (line.strip() for line in "".join([*kept, text]).split("\n"))
+    return [line for line in lines if not _TEMPLATE_LINE.match(line)]
 
 
 def is_stub(content: str) -> bool:
@@ -181,36 +215,56 @@ def is_stub(content: str) -> bool:
 
     The label alone does not decide: Claude often fills in the body and leaves
     "update pending" in the frontmatter, and those notes were left out here."""
-    if "stub written by session-end-hook.sh" in content:
-        return True
-    return PENDING_LABEL in content and not _written_lines(content)
+    return _is_pending(_plain(content)) and not _written_lines(content)
+
+
+def _label_from(line: str) -> str:
+    """A short plain title from the first line somebody wrote."""
+    line = re.sub(r"^(?:>\s*)*(?:\[![\w-]+\][+-]?\s*)?", "", line)   # quote, callout
+    line = re.sub(r"^(?:[-*+]|\d+\.)\s+(?:\[.\]\s+)?", "", line)    # list item, checkbox
+    line = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]", r"\1", line)  # [[note|shown]]
+    line = re.sub(r"^# Session —? ?", "", line)
+    label = " ".join(re.sub(r"[*_`\[\]>#]+", "", line).split())
+    if len(label) > 80:
+        label = label[:80].rsplit(" ", 1)[0] + "…"
+    return label or "session notes"
 
 
 def label_filled_notes() -> int:
-    """Give a real label to every filled note still marked "update pending"."""
+    """Give a real label to every filled note still marked "update pending".
+
+    Only that one line changes. A note that changed while we read it (another
+    session is writing it) is left for the next run."""
     labelled = 0
-    for path in SESSIONS_DIR.glob("*.md"):
+    for path in [*SESSIONS_DIR.glob("*.md"), *(SESSIONS_DIR / "Archive").glob("*.md")]:
+        tmp = None
         try:
-            content = path.read_bytes().decode("utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        plain = content.replace("\r\n", "\n")
-        if PENDING_LABEL not in plain or is_stub(plain):
-            continue
-        words = re.sub(r"[*_`\[\]>#]+", "", _written_lines(plain)[0]).split()
-        label = " ".join(words).lstrip("- ")
-        if len(label) > 80:
-            label = label[:80].rsplit(" ", 1)[0] + "…"
-        line = "session_label: " + json.dumps(label or "session notes", ensure_ascii=False)
-        tmp = path.with_name(path.name + ".tmp")
-        try:
-            tmp.write_bytes(content.replace(PENDING_LABEL, line, 1).encode("utf-8"))
+            if path.is_symlink():
+                continue
+            raw = path.read_bytes()
+            content = raw.decode("utf-8")
+            written = _written_lines(content)
+            if not written or not _is_pending(_plain(content)):
+                continue
+            line = "session_label: " + json.dumps(_label_from(written[0]), ensure_ascii=False)
+            new = _PENDING.sub(
+                lambda m: line + ("\r" if m.group(0).endswith("\r") else ""), content, count=1)
+            before = path.stat()
+            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".label-")
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(new.encode("utf-8"))
+            shutil.copystat(path, tmp)
+            if path.read_bytes() != raw or path.stat().st_mtime_ns != before.st_mtime_ns:
+                continue
             os.replace(tmp, path)
+            labelled += 1
+        except UnicodeDecodeError:
+            continue
         except OSError as e:
             print(f"WARNING: could not label {path.name}: {e}", file=sys.stderr)
-            tmp.unlink(missing_ok=True)
-            continue
-        labelled += 1
+        finally:
+            if tmp is not None and os.path.exists(tmp):
+                os.unlink(tmp)
     return labelled
 
 
@@ -261,7 +315,7 @@ def gather_session_files(include_stubs: bool = False) -> list[Path]:
     ]
     if not include_stubs:
         all_files = [
-            p for p in all_files if not is_stub(p.read_text(encoding="utf-8"))
+            p for p in all_files if not is_stub(p.read_text(encoding="utf-8", errors="replace"))
         ]
     return sorted(all_files, key=_session_sort_key, reverse=True)
 
@@ -293,7 +347,7 @@ def build_aggregate(files: list[Path], keep: int, max_lines: int = 0) -> str:
     top = files[:keep]
     blocks = []
     for f in top:
-        body = strip_frontmatter(f.read_text(encoding="utf-8")).rstrip()
+        body = strip_frontmatter(_plain(f.read_text(encoding="utf-8", errors="replace"))).rstrip()
         if max_lines > 0:
             body = truncate_body(body, max_lines, f)
         blocks.append(body)

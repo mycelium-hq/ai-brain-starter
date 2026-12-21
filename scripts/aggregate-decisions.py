@@ -105,7 +105,17 @@ def _resolve_vault_root() -> tuple[Path, str]:
 
 
 VAULT_ROOT, _VAULT_ROOT_SOURCE = _resolve_vault_root()
-META_DIR = VAULT_ROOT / "⚙️ Meta"
+def _meta_dir() -> Path:
+    """`⚙️ Meta`, or a plain `Meta` when that is the one this vault has."""
+    try:
+        from _meta_resolver import find_meta_dir
+        found = find_meta_dir(VAULT_ROOT, ("scripts", "Sessions", "Decisions"))
+    except Exception:  # an older vault without the resolver beside this file
+        found = None
+    return found or VAULT_ROOT / "⚙️ Meta"
+
+
+META_DIR = _meta_dir()
 DECISIONS_DIR = META_DIR / "Decisions"
 DECISION_LOG = META_DIR / "Decision Log.md"
 DECISION_LOG_ARCHIVE = META_DIR / "Decision Log Archive.md"
