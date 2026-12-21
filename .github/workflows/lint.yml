@@ -184,6 +184,11 @@ jobs:
       - name: vendored skills match skills-lock.json (hash only, no network)
         run: python3 scripts/skills_lock.py
 
+      # One skill body over the limit stops the sync that serves every skill to
+      # members. It has happened twice.
+      - name: every skill body fits the served size limit
+        run: python3 scripts/check-skill-body-size.py
+
       - name: scripts/test_*.py suites (globbed - a dormant suite is not a passing one)
         run: |
           set -euo pipefail
