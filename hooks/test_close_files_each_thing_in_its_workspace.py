@@ -129,7 +129,7 @@ try:
         # 9. Asked before the writes, and no broadcast elsewhere without a yes.
         if "ASK BEFORE PHASE 2" not in text or "WAIT for the answer" not in text:
             failures.append("team vault: the question is not asked before the writes")
-        if "Phase 1.8 posts only to this workspace" not in text:
+        if "team broadcast goes only to this workspace" not in text:
             failures.append("team vault: the team broadcast can still post to another workspace")
         if "committed in ITS vault" not in text:
             failures.append("team vault: writes outside this vault are left uncommitted")

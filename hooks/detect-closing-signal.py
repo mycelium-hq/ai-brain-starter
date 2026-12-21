@@ -775,11 +775,11 @@ _YES_RE = re.compile(
     r"|h[aá]zlo|ci[eé]rrala|sim|pode)\b[^?]{0,40}$", re.IGNORECASE)
 
 
-def said_yes_to_closing(prompt: str, confidence: str | None,
-                        transcript_path: str | None) -> bool:
-    """True when Claude's last message asked to close and this answers yes."""
-    if not transcript_path or not (confidence == "ambiguous" or _YES_RE.match(prompt)):
-        return False
+def last_reply(transcript_path: str | None) -> str | None:
+    """The last text Claude wrote in this session. "" when it has not answered
+    yet, None when there is no transcript to tell by."""
+    if not transcript_path:
+        return None
     last = ""
     try:
         with open(transcript_path, "r", encoding="utf-8", errors="replace") as f:
@@ -791,10 +791,16 @@ def said_yes_to_closing(prompt: str, confidence: str | None,
                 except json.JSONDecodeError:
                     continue
                 if rec.get("type") == "assistant" and not rec.get("isSidechain"):
-                    last = _record_text(rec).strip() or last
+                    last = _record_text(rec).strip() or last or "(no text)"
     except OSError:
-        return False
-    return last.rstrip("*_ \n").endswith(tuple(CLOSE_QUESTIONS.values()))
+        return None
+    return last
+
+
+def said_yes_to_closing(prompt: str, confidence: str | None, reply: str | None) -> bool:
+    """True when Claude's last message asked to close and this answers yes."""
+    return bool(reply) and (confidence == "ambiguous" or bool(_YES_RE.match(prompt))) \
+        and reply.rstrip("*_ \n").endswith(tuple(CLOSE_QUESTIONS.values()))
 
 
 def active_session_goal(transcript_path: str | None) -> str | None:
@@ -1630,8 +1636,8 @@ def _workspace_routing_block(
     ASK BEFORE PHASE 2, in one message listing every held item word for word,
     and WAIT for the answer, as in Phase 0b. If everything belongs here, say
     nothing about this. This vault's to-do file and Captures take only what
-    belongs here. Phase 1.8 posts only to this workspace, never another one,
-    unless the member said yes to it here.
+    belongs here. A team broadcast goes only to this workspace, never another
+    one, unless the member said yes to it here.
 """
     inbox_script = Path(__file__).resolve().parent.parent / "scripts" / "needs-a-home.py"
     if personal is not None:
@@ -1855,13 +1861,6 @@ Surface any background tasks still running, pipeline phases killed mid-run,
 errors not retried. Ask the user "finish now, or defer?" Wait for their call.
 If nothing incomplete: say "No incomplete work" and proceed.
 
-PHASE 0c / 0d / 0e — covered in Phase 0a (by the runner if installed, else the
-manual aggregation). Listed below only as reference for what 0a covered; do not
-re-execute these by hand.
-  Phase 0c — Consumable-artifact cleanup: scans Handoffs/ + consumes_when frontmatter.
-  Phase 0d — Orphan task-list guard: runs check-orphan-task-lists.py.
-  Phase 0e — Launchd health check: runs check-launchd-health.sh.
-
 PHASE 1 — Single-pass conversation scan (compose all in memory before writing):
   • Belief shifts: did the user end the session believing something different?
   • Journal seeds: VERBATIM quotes where they revealed a belief, observation,
@@ -2002,15 +2001,21 @@ def main() -> int:
                 confidence = confidence or "high_confidence"
                 matched = matched or prompt[:60]
 
+        reply = last_reply(transcript_path)
+        if confidence != "explicit" and reply == "" and count_user_messages(transcript_path) <= 1:
+            confidence = None  # the first message: "buenas noches" says hello
         if confidence in (None, "ambiguous") and said_yes_to_closing(
-                prompt, confidence, transcript_path):
+                prompt, confidence, reply):
             confidence, matched = "high_confidence", "yes to closing the session"
             signal_seen["matched"] = matched
 
         if confidence == "ambiguous":
             # Nothing is written and no marker is left: this may be an answer in
-            # the middle of a task.
-            emit_context(unclear_goodbye_note(matched or ""))
+            # the middle of a task. Outside a vault there is nothing to save.
+            if find_meta_dir(vault_root).is_dir():
+                emit_context(unclear_goodbye_note(matched or ""))
+            else:
+                emit_passthrough()
             return 0
 
         if confidence is None:
