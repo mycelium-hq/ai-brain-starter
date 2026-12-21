@@ -54,6 +54,7 @@ def git_log_since_files(vault_root: Path, since_days: int, subdirs: list[str]) -
     try:
         r = subprocess.run(
             args, cwd=str(vault_root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
             check=False, timeout=30,
         )
     except subprocess.SubprocessError:
@@ -88,6 +89,7 @@ def files_with_superseded_status_added(vault_root: Path, since_days: int) -> lis
     try:
         r = subprocess.run(
             args, cwd=str(vault_root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
             check=False, timeout=30,
         )
     except subprocess.SubprocessError:
