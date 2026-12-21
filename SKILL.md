@@ -80,7 +80,7 @@ This setup has 25 phases (0-24). Each phase is stored in its own file under `pha
 | 4 | `phases/phase-04-claude-md.md` | Build their CLAUDE.md (interview + template). Template at `templates/generated/claude-md-template.md` |
 | 5 | `phases/phase-05-context-layer.md` | Context notes, session hooks, aggregator scripts, decision log, graph-context-hook, panel-trigger-hook |
 | 6-9 | `phases/phase-06-09-tools-templates.md` | Tool routing, import existing notes, templates, verify all skills |
-| 10a | `phases/phase-10a-journaling.md` | Daily journaling setup: interview, floor framework, skill generation, trigger |
+| 10a | `phases/phase-10a-journaling.md` | Daily journaling setup: interview, floor framework, their answers saved in notes |
 | 10b | `phases/phase-10b-panel-roster.md` | `/journal` routing + the daily reminder |
 | 11 | `phases/phase-11-external-tools.md` | Connect email/calendar/Slack/CRM, meeting tool wiring |
 | 12-17 | `phases/phase-12-17-imports-rules.md` | Book notes, health data, concept taxonomy, backup, Obsidian rules, tool check. Obsidian rules template at `templates/generated/obsidian-rules-template.md` |
@@ -140,7 +140,7 @@ finishing. Look at the artifacts:
 | Vault folders exist, but no filled `CLAUDE.md` | 3b | **4** |
 | `<vault>/CLAUDE.md` with real content (not a skeleton) | 4 | **5** |
 | `<vault>/⚙️ Meta/Last Session.md` + `Current Priorities.md` | 5 | **6-9** |
-| `<vault>/About me/Accountability.md` | 10a | **10b** |
+| `<vault>/About me/Accountability.md` **and** the floor notes in `<vault>/📝 Notes/Floors/` (the first journal entry makes the first one alone) | 10a | **10b** |
 | `<vault>/⚙️ Meta/scripts/run-insights.sh` (`.ps1` on Windows) | 18 | **19** |
 
 The skill folders in `~/.claude/skills/` prove nothing here: phase 0 installs them all.

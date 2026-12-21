@@ -185,7 +185,7 @@ Tell them: "Done. From now on, the first thing I do every session is read your f
 
 Copy the scripts that run inside the vault (session notes, Last Session, journal index, the save check). Never write them by hand: this command copies the current versions, and every update refreshes them.
 
-If their vault already has a folder called plain `Meta`, use that name instead of `⚙️ Meta` in every command and hook path of this phase. Never create a second one.
+If their vault has a folder called plain `Meta` and no `⚙️ Meta`, use `Meta` in every command and hook path of this phase. If it has both, use `⚙️ Meta`. Never create a second one.
 
 ```bash
 mkdir -p "[VAULT_PATH]/⚙️ Meta/Sessions" "[VAULT_PATH]/⚙️ Meta/Decisions"
