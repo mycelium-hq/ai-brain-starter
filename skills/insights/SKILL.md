@@ -454,11 +454,13 @@ After updating floor notes, scan this week's journal entries for missing wikilin
 
 ### 8. System health audit (monthly only, skip for /weekly)
 
-Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup:
+Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
 
 - **Patrick Collison** (Stripe co-founder, speed + quality) on whether the system is enabling fast, high-quality work or adding overhead
 - **Keith Rabois** (PayPal/Square exec, operational clarity) on whether there's unnecessary complexity that should be cut
 - **One rotating panelist relevant to the month's themes** on whether the vault structure is actually serving the work that matters most right now
+
+For a voice they removed, take another panelist they kept.
 
 The panel should answer: *"What's one thing about this setup that's slowing you down that you haven't noticed?"*
 

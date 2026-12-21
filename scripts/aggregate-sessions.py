@@ -77,6 +77,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _vault_index import take_turn, write_index
+
 # --- VAULT_ROOT resolution ------------------------------------------------
 # Ground truth is THIS script's own location: ⚙️ Meta/scripts/ → 2 levels up
 # is the vault this physical copy belongs to. A VAULT_ROOT env var is honored
@@ -108,6 +110,8 @@ def _resolve_vault_root() -> tuple[Path, str]:
 
 
 VAULT_ROOT, _VAULT_ROOT_SOURCE = _resolve_vault_root()
+
+
 def _meta_dir() -> Path:
     """`⚙️ Meta`, or a plain `Meta` when that is the one this vault has."""
     try:
@@ -125,28 +129,11 @@ LAST_SESSION = META_DIR / "Last Session.md"
 AGGREGATOR_BEGIN = "<!-- aggregate-sessions:BEGIN -->"
 AGGREGATOR_END = "<!-- aggregate-sessions:END -->"
 LEGACY_HEADER = "## Legacy (pre-split) historical entries"
-
-
-def _backup_before_write(path: Path, keep: int = 3) -> Path | None:
-    """Write a timestamped backup of `path` before it is overwritten, so a
-    bad aggregation — or a wrong-vault run that somehow slips past the
-    vault-root guard — can never silently destroy the prior good file. Keeps
-    the most recent `keep` backups (older ones pruned) so a file rebuilt on
-    every session-close never fills the vault with .bak files. Returns the
-    backup path, or None when there was nothing to back up."""
-    if not path.exists():
-        return None
-    stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    backup = path.with_name(f"{path.stem}.bak-{stamp}{path.suffix}")
-    backup.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    for old in sorted(
-        path.parent.glob(f"{path.stem}.bak-*{path.suffix}"), reverse=True
-    )[keep:]:
-        try:
-            old.unlink()
-        except OSError:
-            pass
-    return backup
+LEGACY_FILE = SESSIONS_DIR / "legacy-pre-split.md"
+LEGACY_POINTER = (
+    "*Older entries moved to `Sessions/legacy-pre-split.md`. Read that file "
+    "when you need historical context.*"
+)
 
 
 def preamble() -> str:
@@ -174,11 +161,11 @@ _TEMPLATE_LINE = re.compile(
     r"^(?:# Session(?: —)?(?: \d{4}-\d\d-\d\d(?:[ T]\d\d[:-]\d\d)?)?"
     r"|## (?:What happened|Decisions|Captures|To-dos filed|Delegations"
     r"|Pending / incomplete|Status)"
-    r"|# Session -- update pending \(.*|\*\*Date:\*\* [\d :-]+"
-    r"|\*\*Session:\*\* \*stub written by session-end-hook\.sh.*"
+    r"|# Session (?:--|—) update pending \(.*|\*\*Date:\*\* [\d :-]+"
+    r"|(?:\*\*Session:\*\* )?\*?stub written by session-end-hook\.sh.*"
     r"|This file is a placeholder\. Claude should replace the body with a full"
     r"|session summary: what was worked on, what shipped, what's pending, any"
-    r"|open threads\. Keep the frontmatter fields valid -- `creationDate`,"
+    r"|open threads\. Keep the frontmatter fields valid (?:--|—) `creationDate`,"
     r"|`type: session`, `worktree`, `session_date`\.)?$"
 )
 
@@ -224,7 +211,9 @@ def _label_from(line: str) -> str:
     line = re.sub(r"^(?:[-*+]|\d+\.)\s+(?:\[.\]\s+)?", "", line)    # list item, checkbox
     line = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]", r"\1", line)  # [[note|shown]]
     line = re.sub(r"^# Session —? ?", "", line)
-    label = " ".join(re.sub(r"[*_`\[\]>#]+", "", line).split())
+    line = re.sub(r"\[([^\]]*)\]\([^)\s]*\)", r"\1", line)           # [shown](link)
+    line = re.sub(r"(?<!\w)_+|_+(?!\w)|[*`\[\]>#]+", "", line)
+    label = " ".join(line.split())
     if len(label) > 80:
         label = label[:80].rsplit(" ", 1)[0] + "…"
     return label or "session notes"
@@ -239,21 +228,23 @@ def label_filled_notes() -> int:
     for path in [*SESSIONS_DIR.glob("*.md"), *(SESSIONS_DIR / "Archive").glob("*.md")]:
         tmp = None
         try:
-            if path.is_symlink():
+            if path.is_symlink() or not os.access(path, os.W_OK):  # or locked
                 continue
             raw = path.read_bytes()
             content = raw.decode("utf-8")
             written = _written_lines(content)
             if not written or not _is_pending(_plain(content)):
                 continue
-            line = "session_label: " + json.dumps(_label_from(written[0]), ensure_ascii=False)
+            title = next((w for w in written if re.search(r"\w", w)), "")
+            line = "session_label: " + json.dumps(_label_from(title), ensure_ascii=False)
             new = _PENDING.sub(
                 lambda m: line + ("\r" if m.group(0).endswith("\r") else ""), content, count=1)
             before = path.stat()
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".label-")
             with os.fdopen(fd, "wb") as fh:
                 fh.write(new.encode("utf-8"))
-            shutil.copystat(path, tmp)
+            shutil.copymode(path, tmp)
+            os.utime(tmp, ns=(before.st_atime_ns, before.st_mtime_ns))
             if path.read_bytes() != raw or path.stat().st_mtime_ns != before.st_mtime_ns:
                 continue
             os.replace(tmp, path)
@@ -263,8 +254,11 @@ def label_filled_notes() -> int:
         except OSError as e:
             print(f"WARNING: could not label {path.name}: {e}", file=sys.stderr)
         finally:
-            if tmp is not None and os.path.exists(tmp):
-                os.unlink(tmp)
+            try:
+                if tmp is not None:
+                    os.unlink(tmp)
+            except OSError:
+                pass  # it became the note
     return labelled
 
 
@@ -455,6 +449,12 @@ def main() -> int:
         )
         return 1
 
+    turn = take_turn(META_DIR)  # held until this function returns
+    if turn is None:
+        print("Another run is rebuilding this file; it will include these notes next time.",
+              file=sys.stderr)
+        return 0
+
     if not args.dry_run:
         label_filled_notes()
 
@@ -470,7 +470,7 @@ def main() -> int:
     aggregate_block = build_aggregate(files, args.keep, args.max_lines)
 
     if LAST_SESSION.exists() and not args.no_legacy:
-        existing = LAST_SESSION.read_text(encoding="utf-8")
+        existing = LAST_SESSION.read_text(encoding="utf-8", errors="replace")
         legacy = extract_legacy(existing)
     else:
         legacy = ""
@@ -487,17 +487,19 @@ def main() -> int:
     if len(new_content.encode("utf-8")) > MAX_BYTES:
         print(
             f"WARNING: output would be {len(new_content.encode('utf-8')):,} bytes "
-            f"(cap: {MAX_BYTES:,}). Truncating legacy to fit.",
+            f"(cap: {MAX_BYTES:,}). Moving older entries to their own file.",
             file=sys.stderr,
         )
-        # Rebuild without legacy, add a pointer instead
+        # Rebuild without legacy; what was there goes to its own file first.
+        legacy = re.sub(r"\*(?:Legacy content exceeded|Older entries moved)[^*]*\*", "", legacy).strip()
         new_content = preamble() + aggregate_block
-        new_content += (
-            f"\n\n---\n\n{LEGACY_HEADER}\n\n"
-            "*Legacy content exceeded size cap and was moved to "
-            "`⚙️ Meta/Sessions/legacy-pre-split.md`. Read that file "
-            "when you need historical context.*\n"
-        )
+        if legacy and not args.dry_run:
+            kept = LEGACY_FILE.read_text(encoding="utf-8", errors="replace") if LEGACY_FILE.exists() else ""
+            if legacy not in kept:
+                with LEGACY_FILE.open("a", encoding="utf-8") as fh:
+                    fh.write(("\n\n---\n\n" if kept else "") + legacy + "\n")
+        if legacy or LEGACY_FILE.exists():
+            new_content += f"\n\n---\n\n{LEGACY_HEADER}\n\n{LEGACY_POINTER}\n"
 
     if args.dry_run:
         print(f"--- DRY RUN ---")
@@ -507,8 +509,7 @@ def main() -> int:
             print(f"  - {f.name}")
         return 0
 
-    backup = _backup_before_write(LAST_SESSION)
-    LAST_SESSION.write_text(new_content, encoding="utf-8")
+    backup = write_index(LAST_SESSION, new_content, AGGREGATOR_BEGIN)
     print(
         f"Aggregated {min(args.keep, len(files))} of {len(files)} session(s) "
         f"into {LAST_SESSION.name} ({len(new_content):,} bytes)"

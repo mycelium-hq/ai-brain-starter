@@ -81,7 +81,7 @@ Most "Claude is broken" reports trace to one of:
 |---|---|---|---|
 | 1 | CLAUDE.md present + has Vault Map | Re-run /setup-brain Phase 4 | Add the Vault Map section by hand |
 | 2 | ⚙️ Meta/ + scripts/ + rules/ present | Re-run /setup-brain Phase 3 | Create the missing subfolder |
-| 3 | ai-brain-starter + daily-journal skills installed | Re-run bootstrap | **A missing `daily-journal` is usually a STALLED INSTALL, not a missing skill.** That skill is built in Phase 10a, so its absence means setup stopped before Phase 10 and every later phase never ran. Do not tell them to install one skill — that leaves the rest of the install missing. Point them at `docs/RESUME_INSTALL.md` and offer to resume. Only treat it as a genuinely missing skill if the vault also shows Phase 18+ artifacts (`⚙️ Meta/journal-index.json`), which would mean the install DID get past 10 |
+| 3 | ai-brain-starter + daily-journal skills installed | Re-run bootstrap | Re-run bootstrap, which puts every bundled skill back. To see whether setup itself stopped halfway, use the table in the starter's `SKILL.md` ("Highest artifact present") and offer to resume |
 | 4 | Hooks registered + graph-context-hook parses | Phase 5 wires hooks; bash -n the script | - |
 | 5 | journal-index.json valid + fresh | Delete and rebuild via build-journal-index.py | Re-run /weekly to refresh |
 | 6 | git, python3 (jq optional) on PATH | brew install / winget install | Optional tools missing |

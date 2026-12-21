@@ -159,6 +159,7 @@ LABELS = {  # what somebody wrote -> the label it gets
     "<!-- two\nlines -->\nCalled the bank": "Called the bank",
     "<!-- a --> I took the job <!-- b -->": "I took the job",
     '«Sí» "quoted" \\ slash': '«Sí» "quoted" \\ slash',
+    "---\nRead [the_doc](https://example.com/a_b)": "Read the_doc",
 }
 
 
@@ -179,7 +180,11 @@ def odd_notes_are_safe(s: Student) -> None:
                        encoding="utf-8")
     before = quoting.read_bytes()
     (folder / f"{day}T11-03-main.md").write_bytes(b"---\ntype: session\n---\ncaf\xe9\n")
+    locked = folder / f"{day}T11-04-main.md"
+    locked.write_text(note("Lisbon trip\n"), encoding="utf-8")
+    locked.chmod(0o444)
     done = s.run([sys.executable, s.meta / "scripts/aggregate-sessions.py"])
+    locked.chmod(0o644)
 
     def label(path: Path) -> str:
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -256,8 +261,19 @@ def their_choices_survive_an_update(s: Student) -> None:
     journal = skills / "daily-journal"
     journal.mkdir(parents=True)
     (journal / "SKILL.md").write_text(f"# Daily journal\n\n- {habit}\n", encoding="utf-8")
-    where = {"ABS_SYNC_STARTER_DIR": str(REPO), "ABS_SYNC_INSTALL_DIR": str(skills),
-             "ABS_SKILL_DIR": str(REPO)}
+    # A kit with a history of its own: CI checks this repo out without one.
+    kit = s.home / "kit"
+    bundled = kit / "skills/daily-journal/SKILL.md"
+    bundled.parent.mkdir(parents=True)
+    git = ["git", "-C", kit, "-c", "user.name=t", "-c", "user.email=t@example.com",
+           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"]
+    s.run([*git, "init", "-q"])
+    for text in ("# Daily journal\n\nversion one\n", "# Daily journal\n\nversion two\n"):
+        bundled.write_bytes(text.encode())
+        s.run([*git, "add", "."])
+        s.run([*git, "commit", "-qm", "kit"])
+    where = {"ABS_SYNC_STARTER_DIR": str(kit), "ABS_SYNC_INSTALL_DIR": str(skills),
+             "ABS_SKILL_DIR": str(kit)}
 
     def sync(*args: str):
         return s.run([sys.executable, REPO / "scripts/sync-skills.py", *args], **where)
@@ -277,14 +293,54 @@ def their_choices_survive_an_update(s: Student) -> None:
     check("--answers-moved" not in session_start() and copies[0].is_file(),
           "once moved, nobody is asked again and the copy stays", moved.stdout + moved.stderr)
 
-    # The bundled skill, or an older one the kit shipped, holds nothing of theirs.
-    (journal / "SKILL.md.bak-2026-01-01-0900").write_bytes(
-        (REPO / "skills/daily-journal/SKILL.md").read_bytes())
-    check("--answers-moved" not in session_start(), "the kit's own journal is not taken for theirs")
+    # An older journal the kit shipped, even with Windows line endings, is not theirs.
+    old = journal / "SKILL.md.bak-2026-01-01-0900"
+    old.write_bytes(b"# Daily journal\r\n\r\nversion one\r\n")
+    check("--answers-moved" not in session_start(), "the kit's own older journal is not taken for theirs")
+    old.write_text(f"# Daily journal\n\n- {habit}, again\n", encoding="utf-8")
+    (kit / ".git/shallow").write_text(
+        s.run([*git, "rev-parse", "HEAD"]).stdout, encoding="utf-8")
+    check("--answers-moved" not in session_start(), "a kit without its history asks nothing")
 
 
-STEPS = [session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder,
-         their_choices_survive_an_update]
+
+def their_own_logs_survive(s: Student) -> None:
+    """Text they kept in Last Session or Decision Log before the kit wrote those."""
+    for meta in (META, "Meta"):
+        v = Student(s.lang, s.vault.parent / f"logs {meta}", s.goodbye, s.wrote, meta=meta)
+        v.sync_vault_scripts()
+        for folder in ("Sessions", "Decisions"):
+            (v.meta / folder).mkdir(exist_ok=True)
+        (v.meta / "Sessions/2026-01-05T10-00-main.md").write_text(note(s.wrote), encoding="utf-8")
+        (v.meta / "Decisions/2026-01-05T10-00-lisbon.md").write_text(
+            "---\ntype: decision\n---\n\n## Lisbon\n", encoding="utf-8")
+        long_story = "".join(f"Day {i}: walked by the river.\n" for i in range(1500))
+        (v.meta / "Last Session.md").write_text("My first line\n" + long_story, encoding="utf-8")
+        (v.meta / "Decision Log.md").write_text(
+            "# Decision Log\n\n| 2025-12-01 | Move to the coast |\n", encoding="utf-8")
+        # Two sessions that close together, then four more goodbyes.
+        pairs = [subprocess.Popen([sys.executable, str(v.meta / f"scripts/aggregate-{name}.py")],
+                                  env=v.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                 for name in ("sessions", "decisions") for _ in range(4)]
+        check(all(p.wait(timeout=180) == 0 for p in pairs), f"{meta}: goodbyes at the same time work")
+        for _ in range(4):
+            for name in ("sessions", "decisions"):
+                v.run([sys.executable, v.meta / f"scripts/aggregate-{name}.py"])
+            for backup in v.meta.glob("*.bak-*"):
+                backup.unlink()  # the three that are kept are soon newer ones
+        texts = [p.read_text(encoding="utf-8") for sub in ("", "Sessions")
+                 for p in (v.meta / sub).glob("*.md")]
+        check(sum("My first line" in t and "Day 1499:" in t for t in texts) >= 1
+              and "Day 1499:" in (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8"),
+              f"{meta}: what they wrote in Last Session is still there after five goodbyes")
+        check(any("Move to the coast" in t for t in texts),
+              f"{meta}: what they wrote in Decision Log is still there after five goodbyes")
+        older = (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8")
+        check(older.count("Day 1499:") == 1, f"{meta}: it is kept once, not once per goodbye")
+
+
+STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
+         update_repairs_labels, one_meta_folder, their_choices_survive_an_update]
 
 
 def main() -> int:

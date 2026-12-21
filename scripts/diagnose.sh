@@ -121,7 +121,7 @@ if [ -d "$SKILLS_DIR" ]; then
   if [ -d "$SKILLS_DIR/daily-journal" ] || [ -f "$SKILLS_DIR/daily-journal/SKILL.md" ]; then
     ok "daily-journal skill installed"
   else
-    warn "daily-journal skill not installed" "/setup-brain Phase 10a creates it."
+    warn "daily-journal skill not installed" "Re-run bootstrap: it installs every bundled skill."
   fi
 else
   # shellcheck disable=SC2088  # literal ~ in user-facing message, not a path
