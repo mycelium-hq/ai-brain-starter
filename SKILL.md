@@ -140,7 +140,7 @@ finishing. Look at the artifacts:
 | Vault folders exist, but no filled `CLAUDE.md` | 3b | **4** |
 | `<vault>/CLAUDE.md` with real content (not a skeleton) | 4 | **5** |
 | `<vault>/⚙️ Meta/Last Session.md` + `Current Priorities.md` | 5 | **6-9** |
-| `<vault>/About me/Accountability.md` **and** the floor notes in `<vault>/📝 Notes/Floors/` (the first journal entry makes the first one alone) | 10a | **10b** |
+| `<vault>/About me/Accountability.md` **and** all 34 floor notes in `<vault>/📝 Notes/Floors/` (journaling alone makes the first, and only a few of the second) | 10a | **10b** |
 | `<vault>/⚙️ Meta/scripts/run-insights.sh` (`.ps1` on Windows) | 18 | **19** |
 
 The skill folders in `~/.claude/skills/` prove nothing here: phase 0 installs them all.
