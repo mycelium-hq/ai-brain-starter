@@ -1,45 +1,61 @@
 {
   "language": "es",
   "_comment": "Spanish closing signals. Includes Colombian, Mexican, Argentine variants.",
-
   "explicit": [
     "^/(cerrar|terminar|bye|chao)\\b",
     "(?:^|\\s)/(cerrar|terminar|bye|chao)\\b"
   ],
-
   "high_confidence": [
     "^(ok(ay)?[,.\\s]+)?cha[ou]+\\b",
-    "^(ok(ay)?[,.\\s]+)?cha[ou]+!*$",
-    "\\bnos vemos\\b",
-    "\\bhasta (luego|mañana|pronto|la próxima)\\b",
-    "\\bbuenas noches\\b",
-    "\\bya (está|estuvo|fue)[,.!\\s]*(gracias)?[!.\\s]*$",
-    "\\bya quedó[,.!\\s]*(gracias)?[!.\\s]*$",
-    "\\b(eso|esto) es todo\\b",
-    "\\blisto[,.!\\s]*(gracias)?[!.\\s]*$",
-    "\\bgracias,? (eso|esto) es todo\\b",
-    "\\bnos hablamos\\b",
-    "\\bme voy[.!?\\s]*$",
-    "\\bcerremos (acá|aquí|esto|por (hoy|ahora))\\b",
     "\\b(cerr(emos|ar|amos|á)|cierr(a|e|en|as|o))\\s+(la\\s+|esta\\s+|mi\\s+)?[csz]esi[oó]n\\b",
-    "\\b(termin(amos|emos)|listo)\\s+por\\s+(hoy|ahora)\\b",
-    "\\bya\\s+termin(amos|é)\\b",
-    "\\btermin(emos|amos)\\s+(esto|aquí|acá|por\\s+hoy)\\b",
-    "\\bya\\s+estuvo\\s+por\\s+(hoy|ahora)\\b",
-    "\\bya\\s+fue\\s+(por\\s+(hoy|ahora))\\b",
-    "\\bes\\s+todo\\s+por\\s+(hoy|ahora)[,.!\\s]*(gracias)?[!.\\s]*$",
-    "\\bhasta luego\\b",
-    "^chao+[!.\\s]*$",
-    "^bye+[!.\\s]*$",
-    "^listo[!.\\s]*$",
-    "^gracias[!.\\s]*$",
-    "^muchas gracias[!.\\s]*$",
-    "\\bdale,?\\s+chao\\b",
-    "\\bok(ay)?,?\\s+chao\\b",
     "^cierra[!.\\s]*$",
     "^cerr[áa][!.\\s]*$"
   ],
-
+  "_goodbyes_comment": "A goodbye is the whole message, or its own sentence or clause at the end of it. `goodbyes` are the phrases that close the session, `maybe` the ones that only might (they ask one short question first), and `courtesies` the words that can stand around either (\"ok, thanks, bye!\"). The hook joins them: see _whole() in detect-closing-signal.py. Say \"nos hablamos mañana\" inside a request and nothing closes.",
+  "goodbyes": [
+    "cha[ou]+",
+    "bye+",
+    "nos vemos(?: (?:mañana|luego|pronto|el \\w+|la próxima(?: semana)?|en \\w+ \\w+))?",
+    "hasta (?:luego|mañana|pronto|la próxima|la vista|el \\w+)",
+    "buenas noches",
+    "(?:ya )?(?:con )?(?:(?:eso|esto) )?es todo por (?:hoy|ahora)",
+    "(?:con )?(?:eso|esto) es todo",
+    "nos hablamos(?: (?:mañana|luego|pronto|después|el \\w+))?",
+    "me voy(?: a (?:dormir|descansar|acostar(?:me)?|la cama))?",
+    "(?:ya )?(?:terminamos|terminemos|listo|cerremos|estuvo|fue|terminé) por (?:hoy|ahora)",
+    "(?:ya )?(?:terminamos|terminemos|cerremos)(?: (?:esto|aquí|acá))?"
+  ],
+  "maybe": [
+    "listo",
+    "(?:muchas |mil )?gracias",
+    "ya (?:está|estuvo|fue|quedó|terminé)"
+  ],
+  "courtesies": [
+    "ok(?:ay)?",
+    "bueno",
+    "dale",
+    "vale",
+    "perfecto",
+    "genial",
+    "súper",
+    "excelente",
+    "listo",
+    "pues",
+    "y",
+    "entonces",
+    "(?:muchas |mil )?gracias(?: por todo)?",
+    "ya está",
+    "chao",
+    "bye",
+    "por (?:hoy|ahora)",
+    "mañana",
+    "luego",
+    "que descanses",
+    "(?:un )?abrazos?",
+    "claude",
+    "amig[oa]",
+    "descansa"
+  ],
   "ambiguous": [
     "^ok(ay)?[!.\\s]*$",
     "^dale[!.\\s]*$",
@@ -50,13 +66,11 @@
     "^va[!.\\s]*$",
     "^creo que ya[!.\\s]*$"
   ],
-
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
     "^[\\s]*🙏[\\s]*$",
     "^[\\s]*✌️?[\\s]*$"
   ],
-
   "false_positive_guards": [
     {
       "_comment": "Don't match 'chao' or 'bye' inside quotes",
@@ -87,9 +101,7 @@
       "pattern": "\\b(chao|chau|listo|hasta luego|nos vemos|gracias)\\b[^?]*\\?\\s*$"
     }
   ],
-
   "_strict_guards_comment": "Spanish counterparts of the en.json strict_guards tier (codified 2026-05-25). Required because false_positive_guards do NOT override an explicit/high_confidence match — see detect-closing-signal.py: 'Strong tiers (explicit, high_confidence) override FP guards'. Without this tier, every Spanish FP guard above is dead code against a high_confidence hit, and Spanish/Portuguese users had no way to suppress meta-discussion of the cascade.",
-
   "strict_guards": [
     {
       "_comment": "Meta-discussion / debugging of the close cascade itself ('por qué se cierra sola la sesión', 'arregla el regex de cierre de sesión', 'el hook de cierre dispara mal'). Requires a diagnostic/interrogative word + a close verb + a session/cascade noun, so a bare imperative close ('cierra esta sesión') is NOT suppressed. [csz] on the noun covers seseo spelling (cesión/sesión/zesión sound identical in Colombian and most Latin American Spanish).",
@@ -126,9 +138,12 @@
     {
       "_comment": "RELAYED SPEECH — the user asks Claude to TELL SOMEONE ELSE a phrase that happens to be a close signal ('dile a Ana que ya quedó', 'avísale que listo', 'contéstale que hasta luego'). The close phrase is message CONTENT addressed to a third party, not a sign-off to Claude. Strict because 'ya quedó' and bare 'listo' are high_confidence, so a weak-tier guard cannot override them. Requires a reporting verb BEFORE 'que' AND a close phrase right after it, so a bare 'ya quedó' still fires.",
       "pattern": "\\b(d[íi]le|d[íi]gale|d[íi]les|dices|digas|diga|av[íi]sale|av[íi]sele|escr[íi]bele|escr[íi]bale|cu[ée]ntale|com[ée]ntale|resp[óo]ndele|cont[ée]stale|recu[ée]rdale|advi[ée]rtele|m[áa]ndale|env[íi]ale|diciendo|dici[ée]ndole)\\b[^\\n]{0,50}\\bque\\b\\s*(ya\\s+qued[óo]|ya\\s+est[áa]|ya\\s+es\\s+todo|es\\s+todo|listo|gracias|chao|chau|nos\\s+vemos|hasta\\s+luego|hasta\\s+ma[ñn]ana|buenas\\s+noches|me\\s+voy)\\b"
+    },
+    {
+      "_comment": "A one-sentence request to write or tell somebody something ends in THEIR goodbye, not the user's: 'escríbele a Juan que nos hablamos mañana', 'dile que gracias, buenas noches'.",
+      "pattern": "^\\W*(?:por favor\\W+|porfa\\W+|y\\s+)?(?:d[íi][lgc][ae]?[lns]?[eo]?s?|escr[íi]b[ea]l[ea]s?|cont[ée]stal[ea]s?|resp[óo]nd[ea]l[ea]s?|m[áa]nd[ae]l[ea]s?|env[íi][ae]l[ea]s?|av[íi]s[ae]l[ea]s?|cu[ée]nt[ae]l[ea]s?|recu[ée]rd[ae]l[ea]s?)\\b[^.!?\\n]*$"
     }
   ],
-
   "_negations_comment": "Negation words, one regex each, matched as whole words (case-insensitive). A match of a strong-tier pattern (explicit, high_confidence) or of the user's own closingSignals.custom phrases is cancelled when one of these stands within a few words before it in the same clause: 'no cerremos esta sesión', 'no es todo por hoy', 'no vamos a cerrar la sesión', 'nunca cerramos la sesión sin guardar'. A clause ends at . ! ? ; : , a newline or 'pero', so 'no, cerremos esta sesión' still closes. Spanish 'no' negates the verb that follows it, so it is listed here; the English pack leaves bare 'no' out because in English it is usually a reply. Each pack's words apply only to that pack's own patterns; the user's custom phrases get every loaded pack's words.",
   "negations": [
     "no",

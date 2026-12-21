@@ -37,7 +37,7 @@ The model receives the injected context and runs the creative phases:
 1. **Phase 0b — incomplete-work gate.** Surface any background tasks still running, killed mid-run, or pipeline phases that didn't complete. Wait for the user's call ("finish now, or defer?").
 2. **Phase 1 — single-pass conversation scan** for: belief shifts, journal seeds (verbatim), writing notes, actionable content, to-dos, decisions, delegations, time tracking entry.
 3. **Phase 2 — batch writes** to the pre-built shell + per-decision files.
-4. **Phase 3 — final summary** in one line + warm goodbye.
+4. **Phase 4 — final summary** in one line + warm goodbye.
 
 The model never re-runs the deterministic work the hook already did.
 

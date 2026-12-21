@@ -44,6 +44,10 @@ These rules ship to every user's vault CLAUDE.md via Phase 4 / `templates/genera
 
 **The pattern:** `SKILL.md` is a thin router that tells Claude which phase file to read next. Each phase file lives in `phases/` and is under 10k tokens (one Read call). Large embedded templates (CLAUDE.md template, obsidian rules, team-weekly skill) live in `templates/generated/` and are referenced by pointer from the phase files. Adding a new phase means creating a file in `phases/` and adding a row to the routing table in `SKILL.md`.
 
+## Before you finish a change here
+
+CI covers syntax, cross-references and the tests. Check by hand what it can't: run each new script once with `--help` or the smallest input, look for new files no doc mentions, and reread the text for anything that says "this blocks X" about something a student has to install first.
+
 ## Setup phase files (phases/)
 - `phase-00-install.md` — install efficiency tools (brew, python, node, graphify, MCPs)
 - `phase-01-welcome.md` — language detection, mode detection, welcome interview

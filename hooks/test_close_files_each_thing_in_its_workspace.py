@@ -82,7 +82,7 @@ def close(vault: Path) -> str:
         timestamp_file="2026-11-06T18-00", worktree="main", vault_root=vault,
         meta_dir=meta, session_file=meta / "Sessions" / "s.md",
         decisions_dir=meta / "Decisions", captures_file=meta / "Session Captures.md",
-        pending_outcomes=[], is_trivial=False, is_ambiguous=False,
+        pending_outcomes=[], is_trivial=False,
         journal_seeds=seeds, others=mod.other_workspaces(vault),
     )
 

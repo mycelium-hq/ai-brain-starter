@@ -82,7 +82,6 @@ MEANING_PINS = {
     "1": ("scan the conversation", "conversation scan"),
     "2": ("write to the vault", "batch writes"),
     "2b": ("commit", "vault-safe-commit"),
-    "3": ("functional audit", "functional audit"),
     "4": ("goodbye", "final summary"),
 }
 
