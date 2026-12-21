@@ -19,7 +19,8 @@ def run(body: str) -> subprocess.CompletedProcess:
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_bytes(f"---\nname: demo\n---\n{body}\n".encode("utf-8"))
         return subprocess.run(
-            [sys.executable, str(CHECK), tmp], capture_output=True, text=True, check=False
+            [sys.executable, str(CHECK), tmp], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", check=False
         )
 
 
