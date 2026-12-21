@@ -9,17 +9,16 @@ Then ask these questions one at a time (conversational, not a form):
 1. "What time of day do you want me to start the journal conversation automatically? I'll install a scheduled trigger that kicks off a /journal session at that time — but only if you haven't journaled yet that day, so it stays out of your way on days you already wrote. Give me a specific time in your local timezone (like `7:30pm` or `8:00am`). If you're not sure, I'll default to **7:30pm** — evening wind-down works for most people. You can change it later."
 2. "What do you want me to ask about? (work, emotions, relationships, health, all of it?)"
 3. "Do you want me to track any habits? Things like sleep time, mood, reading, exercise, water intake, meditation, screen time? I'll ask about them each session and log them in the entry."
-4. "How raw do you want the entries? (polished or stream-of-consciousness?)"
-5. "Do you want me to hold you accountable on anything? This is totally personal — it should be whatever YOU tend to let slide. Some examples: sleep consistency ('that's the late-bed spiral again'), reading ('you said 30 min a day, when's the last time you picked up the book?'), exercise ('you're at 2 this week, you said 4'), screen time ('any scroll holes today?'), meditation, water intake, spending habits — literally anything. I'll check in during each journal session with coach energy, not parent energy. What matters to you?"
-6. "Do you want a gratitude or abundance check-in each session? It's a quick question — 'what's one thing you have right now that you're grateful for?' — to make sure the journal doesn't only capture hard days. Some people love it, some find it corny. Totally optional."
+4. ""Do you want me to hold you accountable on anything? This is totally personal — it should be whatever YOU tend to let slide. Some examples: sleep consistency ('that's the late-bed spiral again'), reading ('you said 30 min a day, when's the last time you picked up the book?'), exercise ('you're at 2 this week, you said 4'), screen time ('any scroll holes today?'), meditation, water intake, spending habits — literally anything. I'll check in during each journal session with coach energy, not parent energy. What matters to you?"
+5. "Do you want a gratitude or abundance check-in each session? It's a quick question — 'what's one thing you have right now that you're grateful for?' — to make sure the journal doesn't only capture hard days. Some people love it, some find it corny. Totally optional."
 
-Save their answers — you'll use ALL of them when building the journal skill below.
+Keep their answers: you save them under "Save their answers" below, in notes the journal reads.
 
 **Store their answer to question 1 as `JOURNAL_TRIGGER_TIME`.** Parse it into 24-hour `HH:MM` format. If they say "7:30pm" store `19:30`. If they say "evening" or give a vague answer, confirm a specific time or default to `19:30`. You'll use this value in the "Install the daily trigger" step below. Also ask their IANA timezone if it isn't already set in the vault config — `America/Bogota`, `America/New_York`, `Europe/London`, etc. Store as `JOURNAL_TRIGGER_TZ`. If the user doesn't know their timezone, infer from `date +%Z` on their machine.
 
 ### Emotional floor tagging
 
-"One more thing: each journal entry gets automatically tagged with an emotional 'floor.' It's based on a framework called the Internal High-Rise, 16 levels of emotional consciousness from Shame at the bottom to Peace at the top.
+"One more thing: each journal entry gets automatically tagged with an emotional 'floor.' It's based on a framework called the Internal High-Rise, 34 levels of emotional consciousness from Disgust at the bottom to Peace at the top.
 
 You don't have to do anything. I listen to what you say, read between the lines, and tag the entry myself. You just talk. Over weeks and months, the tags build up and you can literally see your emotional patterns in data: which people put you on which floors, what your average floor is this month vs. last, whether you're trending up or down. This is what turns your vault into a life coach.
 
@@ -284,11 +283,11 @@ if os.path.exists(graph_path):
     with open(graph_path, encoding="utf-8") as f:
         graph = json.load(f)
 
-# Add floor exclusion filter to search
-floors_filter = '-file:Shame -file:Guilt -file:Apathy -file:Grief -file:Fear -file:Desire -file:Anger -file:Pride -file:Courage -file:Neutrality -file:Willingness -file:Acceptance -file:Reason -file:Love -file:Joy -file:Peace -file:"Low Floors" -file:"Middle Floors" -file:"High Floors"'
+# Hide the folder you just saved the floor notes in (use its real name).
+floors_filter = '-path:"📝 Notes/Floors"'
 
 existing_search = graph.get("search", "")
-if "Shame" not in existing_search:
+if floors_filter not in existing_search:
     graph["search"] = (existing_search + " " + floors_filter).strip()
 
 graph["showOrphans"] = False
@@ -299,244 +298,15 @@ with open(graph_path, "w", encoding="utf-8") as f:
 
 Tell the user: "Your graph now shows your real life patterns — people, places, topics — without the floor framework cluttering the view. The floors are still there in your notes. Click any floor wikilink and it still works."
 
-### Building the journal skill
+### Save their answers
 
-Create a journal skill customized to their answers. Save it to `~/.claude/skills/daily-journal/SKILL.md`.
+The journal is the bundled skill, `~/.claude/skills/daily-journal/SKILL.md`, already installed. **Never write or edit that file, or any other bundled skill, for this user:** an update replaces it, and whatever was added goes with it. What is theirs goes in their notes, which the skill reads every time and no update touches.
 
-**IMPORTANT: The skill you generate must be PRESCRIPTIVE and COMPLETE. Do NOT generate a skeleton that relies on Claude's judgment at runtime. Every step, every question, every format must be spelled out explicitly in the skill file. A vague instruction like "ask about habits" will produce inconsistent results. Instead write the exact questions, the exact follow-up logic, and the exact format. The skill file IS the specification — if it's not in the file, it won't happen.**
+1. **`[VAULT_PATH]/About me/Accountability.md`**: what they asked to be held to (question 4), the habits they want to track (question 3) and any topic they want asked about (question 2), one line each, in their words, with the number they gave ("Gym 4 times a week"). Use exactly the format in the skill's section "What they want to be held to, and what they did". If they said no to the gratitude check-in (question 5), put `- Gratitude` under `Don't ask about:`. If the note already exists, keep everything in it and add only what is new. If they named nothing, save it with no items and the line `Asked YYYY-MM-DD. Nothing yet.`
+2. **`[VAULT_PATH]/⚙️ Meta/journal-config.md`**: if it doesn't exist, copy it from `templates/journal-config.md` in this skill's own directory. Leave every source as the template has it.
+3. **Their panel**: nothing to do now. Everyone starts with the full roster, and the journal picks 3-5 voices for each entry from what came up, so no two nights sound the same. Don't offer to customize it here. When they later ask ("add my grandmother", "quita a Ray Dalio"), the journal skill saves the change in `About me/My panel.md`, and /journal, /coaching, /weekly and /monthly all follow it.
 
-The journal skill MUST include ALL of the following steps, in this order:
-
-#### Capture-First Contract (bake this in as the skill's spine)
-
-The generated skill MUST save the entry from the user's first substantive message, BEFORE the follow-ups, accountability, floor analysis, or panel — then enrich the same file in place. Reason: most people open the journal, type what happened, and leave. If the entry only saves after the full interview (the naive flow), every one of those sessions loses the entry. Capturing a raw entry the user can walk away from is the whole point.
-
-Bake these into the generated skill verbatim:
-
-- **Step 1.5 (immediate save).** The moment the user gives real content — pasted with `/journal` or typed in answer to the Step 1 opener — write a complete, valid entry: provisional floor, their words in their voice, the accountability line as known, floor tag, concepts. If the session ends right there, that file is still a real entry. Do not block this save on any data pull or MCP call. Then, in the same reply and before any follow-up, a first-take panel (3 voices, 2–3 sentences each, at least one dissent): written into the file as `## Panel dialogue`, with its full text put in the reply's final message, after all tool calls. Order: save, then first take, then any data pulls. On a resumed entry, each session appends its own panel block (opening with a session label) beneath the earlier ones and never edits them; a later full panel replaces only that session's first take.
-- **Enrich in place.** Steps 2–9 update the SAME file. Step 7 ("save") becomes an in-place update, never a second file.
-- **Resume, don't duplicate.** At the start, check whether today already has an entry (a journal index or a date-scan of the journal folder); if it exists, UPDATE it instead of creating a second file. One calendar day = one journal entry that grows across sessions.
-- **Graceful exit at every later step.** If the user says "that's it" / goes quiet / wants to wrap, finalize the existing file as-is (its first-take panel is already there), do a quick floor re-check, and let them go. Never hold the entry hostage to any later step.
-- **Panel-Always Rule.** Every entry has a `## Panel dialogue` section, and every session that saves to it adds its own block there. Blocks are append-only: a session edits only its own block. Only two cases leave a session without a panel: an explicit decline this session and the crisis protocol. Each leaves a one-line block saying so (a decline replaces whatever this session's block holds and stops panel work for the session unless the user asks for one; in a crisis, a panel already written stays). A run with no one to answer (a scheduled headless one) saves no entry at all, because an entry needs the user's own words. The capture save writes this session's block as a one-line placeholder that the first take replaces, so a cut-off reply still leaves a marker; a decline or crisis capture writes its note there instead. Leaving early is not a decline. The full panel runs no later than the reply that names the floor and replaces that session's first take. Write every panel, and every edited or added panel line, in the same turn, then put its full text in the turn's final message, after all tool calls (the Claude desktop app's Code tab folds text written between tool calls, so only the final message reliably reaches the user); never wait for approval to write. Reason: when the panel was the last, optional step, sessions that ended early saved entries with no panel.
-- **Crisis protocol (overrides every other step, the panel included).** If the user's language flips to total-self statements ("I'm worthless," "I hate myself"), somatic dysregulation ("can't breathe," "drowning"), acute grief, or crisis ideation ("I want to disappear," not wanting to be alive): stop the mechanics (no panel, no accountability, no gratitude staging, no door) and stay with them in plain, warm language, witness first; ask gently, "Who or what would you get up for right now, even if you can't get up for yourself?" and don't push past a non-answer; surface support once: "If you're in real danger, please tell one person or reach a crisis line — in the US call or text 988, any hour," adapted to their country; still save their words verbatim with the floor you heard, and run no further panel this session. When in doubt, apply it.
-- **Conversation, not checklist (sets the order of Steps 2–6.5).** The journal is a thinking conversation; Steps 2–6.5 are beats for natural pauses, not a sequence to march through. When the user asks something, pushes back on a voice or brings a new idea, answer their questions fully in that reply and run a panel round: the voices they addressed respond (agree, push back, build, or ask a sharper question), at least one dissents, and the round is added to this session's block as `**Round N:** <what they raised>` (N counts from 1 within that block) and shown in full in the final message. Keep going while they are engaged; only the user ends it. Gratitude, accountability, the floor, the full panel and the door wait for a natural pause and never close an active thread. Brevity is for each reply's prose, not for the depth or length of the conversation. If they are going down a black hole instead (the same point again with nothing new, distress rising reply over reply, global statements about themselves, replaying one scene late at night), save their latest words as usual, pause the panel and every other beat, say what you see in one warm sentence and offer one body move that fits the hour (a few slow breaths together, a walk, water, sleep); when they come back with something new, the panel is back on. The crisis protocol above sits over this: if their words reach its language, or you can't tell a spiral from it, it applies.
-- **What they want to be held to, and what they did.** Copy two passages word for word from the bundled `skills/daily-journal/SKILL.md` in this skill's own directory: the whole section "What they want to be held to, and what they did (standing rule)", and from its Step 9 the receipt (from "When you finalize the entry" through "Other languages: the same lines in theirs."). The first reads the accountability note, doesn't push on a Low floor, logs the habits they say they did and checks off the to-dos they say they finished. The second ends the night.
-
-#### Standing Rules — Panel Behavior (applies throughout the interview)
-
-The advisory panel is a **live participant, not a closing credit.** Most journaling tools tack on a generic "insight" at the end. That is exactly when the user has already rationalized whatever they were going to rationalize. The panel has to be allowed to interrupt DURING the interview, and the final panel section has to have real dissent. Include both of these mechanisms in the generated skill.
-
-**Trigger → voice routing (mid-interview interjections).** When the user says certain things during Steps 1–3, pull in ONE panelist mid-interview with one sentence in their voice, then return to the interview. Do not batch these for the end. Here is the standard trigger table — adapt the voices to match the roster you include in Step 5, but keep the triggers themselves:
-
-| Trigger (user language or situation) | Voice type to pull in |
-|---|---|
-| Hedge words: "I guess," "kind of," "I don't know why," "maybe I" | Vulnerability / shame-research voice (Brené Brown archetype) |
-| "I should" / "I need to" without a date attached | Execution cadence voice (Keith Rabois / Patrick Collison archetype) |
-| New business idea during a hard stretch or already-committed sprint | Creativity voice OR tech-thesis voice (Rick Rubin / Marc Andreessen archetype) |
-| Financial stress + guilt + spending on others | Trauma-informed therapist voice (Gabor Maté archetype) |
-| Avoiding a hard conversation with a specific person | Relational boundaries voice (Terry Real archetype) |
-| Family money/approval dynamic | Shadow integration voice (Debbie Ford archetype) |
-| Good day they're struggling to receive | Vulnerability OR positive-psychology voice (Brené Brown / Martin Seligman archetype) |
-| Frustration at a teammate/cofounder | Emotional fitness voice (Dr. Emily Anhalt archetype) |
-| Habit missed + rationalization (gym, sleep, etc.) | Longevity / protocol voice (Peter Attia archetype) |
-| Late-bed / scroll pattern re-emerging | Sleep architecture voice (Chris Winter archetype) |
-| Dating, longing, crush without action | Behavioral-science-of-dating voice (Logan Ury / Matthew Hussey archetype) |
-| Raise/investor framing | Founder-market-fit voice (Marc Andreessen / regional founder archetype) |
-| Body symptom / cycle / energy crash | Female-physiology voice if user is female (Stacy Sims / Lara Briden archetype) |
-| Creative work they feel proud of | Creativity voice (Rick Rubin / Elizabeth Gilbert archetype) |
-| A gathering or relational moment they want to mark | Gathering/social-architecture voice (Priya Parker archetype) |
-| Overwhelmed, nervous system dysregulated | Somatic voice (Peter Levine / van der Kolk archetype) |
-| Spiritual or meaning drift | Mindfulness / existential voice (Thich Nhat Hanh / existential archetype) |
-| Needs a mirror, not analysis | Reflective-listener archetype |
-| Rumination about things outside their control | Stoic voice (Marcus Aurelius archetype) |
-
-Pull in ONE voice per trigger, mid-interview. Save stacking for Step 5. The point is to interrupt the user's framing in real time, not after the fact.
-
-**Omission pass (run before Step 5).** Before staging the Step 5 dialogue, ask yourself: *"What did they NOT say tonight that a panelist would notice?"* Common omissions:
-- A commitment from a previous entry that never got mentioned again
-- A person they were frustrated with yesterday who vanished from tonight's entry
-- A deadline or meeting tomorrow they didn't prep for in the interview
-- A behavior change they said they'd make and didn't bring up
-- A body signal (sleep, habit streak, energy, cycle) they skipped past
-
-If an omission exists, name it once at Step 5: inside one panelist's lines, or as the one short plain sentence after the voices, never both.
-
-**Separation rule (critical — do not blend voices).** The main body of the journal entry is **the user's original voice only.** Panel interjections during Steps 1–3 inform your follow-up questions — they do NOT get written into the narrative body of the saved entry. Panel dialogue lives in its own clearly-labeled section after the narrative body so that when the user rereads their journals, they can always tell what is their own original thought and what is panel commentary. Never blend the two. If a panel insight genuinely shifted their thinking during the interview and they said so out loud, capture *their* reaction in *their* voice in the body, and put the panelist's line separately in the panel section. This rule is load-bearing for the journal archive's long-term readability — once the two voices are blended, future rereads cannot tell what was the user's own thinking and what was AI synthesis.
-
-#### Step 1: Opening question
-Warm, casual, matched to time of day. ONE question, don't overwhelm.
-- Morning: "Hey! How are you waking up today? What's on your mind?"
-- Afternoon: "How's the day going so far? Anything standing out?"
-- Evening: "How was today? What's sitting with you right now?"
-
-#### Step 2: Follow the thread
-Based on their answer, dig deeper, and keep going while they keep answering: the user sets the length. Be curious, not clinical. Include these specific behaviors in the skill:
-- If they mention **work**: "How does that make you feel about where things are headed?" or "Is that exciting or stressful or both?"
-- If they mention **a person**: "What floor did that interaction put you on?" or "How did you feel after?"
-- If they mention **feeling good**: "What specifically made it good? I want to capture this one." (Most people document bad days in detail but skip over good ones — push here.)
-- If they mention **feeling bad**: "Is this a familiar pattern or something new?" or "What would the High-Rise say about where you are right now?"
-- If they seem surface-level: "What's underneath that?" or "If you were writing this at 1am with no filter, what would you actually say?"
-- Don't let them off the hook with "I'm fine" — gently dig.
-- Use their language back to them.
-- Celebrate wins they'd normally skip over.
-
-#### Step 2.5: Abundance / gratitude check (only if they opted in — question 6 from setup)
-If the user said yes to the gratitude check-in, look at what they already wrote today first. If it shows gratitude, take it from their own words (up to three, the most specific), put it in the entry, and say so in one line in the turn's final message; do not ask. Only when they named none, ask ONE quick question about present abundance:
-- "What's one thing you have right now — financially, personally, anything — that you're grateful for?"
-- Even "I had a great dinner" or "I can pay my rent" counts.
-- This counters the natural bias toward only journaling when things are hard. The good stuff is there — it just doesn't get written down. Include the answer naturally in the entry.
-
-If they said no or skipped question 6, skip this step entirely.
-
-#### Step 3: Accountability check
-Based on what the user said they want to be held accountable on (question 5 from setup), build a SPECIFIC accountability check into the skill. For each item they chose, include:
-
-**The pattern:** What to ask, what a good answer looks like, what a bad answer looks like, and what to say for each.
-
-Also save what they want to be held to (question 5), plus the habits they said they want to track (question 3), as `About me/Accountability.md`, in the format the standing rule "What they want to be held to" gives (copied into the skill with the Capture-First Contract above), so the journal doesn't ask them again. If the note already exists, keep everything in it and add only what's new. If they said no to both, save it with no items and the line `Asked YYYY-MM-DD. Nothing yet.`
-
-Build the accountability check from WHATEVER the user asked for in question 5. Don't assume gym, sleep, or any specific habit — use exactly what they said. For each item, follow this structure:
-
-1. **Ask** — a direct check-in question specific to their habit
-2. **Compare** — measure against their stated goal/target
-3. **Push or celebrate** — if behind, name the pattern and nudge forward; if on track, acknowledge the streak
-4. **Log** — track the data in the entry
-
-Example structures (use as templates, adapt to whatever they chose):
-
-**Exercise (if they asked for it):**
-- "How many [exercise type] days this week so far?"
-- If below target: "You're at [X]. You said [target]. When's the next one?"
-- If on track: "That's [X] this week. The streak is building."
-
-**Sleep (if they asked for it):**
-- "What time did you go to bed last night?"
-- If past their target: "That's the late bed -> tired tomorrow -> unproductive -> guilt spiral pattern. Phone in another room tonight?"
-
-**Reading (if they asked for it):**
-- "Did you read today?" or "How far into [book] are you?"
-- If slipping: "You said [target]. When's the last time you actually sat down with the book?"
-
-**Scrolling / screen time (if they asked for it):**
-- "Any scroll holes or binge sessions today?"
-- If yes: "That's the crash after a sprint. Normal. But let's not let it become a streak."
-
-**Meditation / mindfulness (if they asked for it):**
-- "Did you sit today?"
-- If missed: "That's [X] days skipped. You said this resets you. What's blocking it?"
-
-**Spending / money (if they asked for it):**
-- "Can you afford that without it stinging after?"
-
-**Any other habit they named:** Follow the same structure — ask, compare to their stated goal, push gently if behind, celebrate if on track. The user defines what matters, not the skill.
-
-**Key principle: Coach energy, not parent energy.** Direct but not nagging. Track the data. Name the patterns. Don't lecture.
-
-#### Step 3.5: Idea quarantine check (for entrepreneurs/builders)
-If the user mentioned during setup that they're working on a business or project, include this step in the skill:
-- If a new business idea or "what if I built..." moment comes up during the conversation, DON'T let it derail. Note it, and after saving the journal entry, append it to an `Idea Quarantine` section in their vault (create `Business/Idea Quarantine.md` if it doesn't exist).
-- Format: `- **[YYYY-MM-DD]** — [the idea, 1-2 sentences] *(from journal)*`
-- Tell the user: "I caught an idea in there — parked it in Idea Quarantine so it doesn't distract but doesn't get lost." Parking an idea doesn't stop the panel from discussing it with them: if they want to think it through, run a round.
-- If they're excited about a side idea during a hard stretch on their main project, name it: "Is this real inspiration or escape from the hard thing?"
-
-Skip this step entirely for users who aren't building something.
-
-#### Step 4: Identify the floor
-Based on everything they said, identify the PRIMARY floor:
-
-**Low Floors:**
-- Shame — "I'm such an idiot," self-disgust, hiding
-- Guilt — "I should be doing more," not enough, letting people down
-- Apathy — "Nothing matters," checked out, numb, Netflix spiral
-- Grief — Loss, sadness, missing someone/something, killed mood
-- Fear — Anxiety, "what if," scared, uncertain, imposter feelings
-- Desire — Wanting, craving, reaching, ambition mixed with lack
-- Anger — Frustration, someone not matching effort, disrespect
-- Pride — Proving something, competitive, need for external validation
-
-**Middle Floors:**
-- Courage — Taking action despite fear, showing up, doing the hard thing
-- Neutrality — Calm observation, "it is what it is," processing without charge
-- Willingness — "Getting back on track," optimistic restart, open to trying
-- Acceptance — Making peace with reality, letting go of control
-- Reason — Analytical, strategic, clear-headed problem solving
-
-**High Floors:**
-- Love — Connection, gratitude, warmth, feeling held, giving freely
-- Joy — Delight, fun, laughter, alive, "best day ever" energy
-- Peace — Stillness, presence, nothing to fix, enough as-is
-
-#### Step 5: Advisory panel dialogue (3 voices, up to 5)
-
-**Timing:** never defer it past the reply that names the floor. It replaces this session's first-take panel; earlier sessions' blocks stay as they were. No full panel while the crisis protocol is active. After a decline this session, none unless the user asks for one.
-
-Based on what came up in Steps 1–3 AND which triggers fired mid-interview (see Standing Rules), select the **3–5 most relevant advisors** from the full roster below. Default to 3; go up to 5 only when multiple domains got triggered. Don't re-ask what the user has already answered; work from what's already on the table.
-
-**Format:** Stage a short in-character **dialogue** among the selected panelists. **Not parallel bullets** — an actual exchange where they can challenge each other AND the user's assumptions. Each speaks in their authentic voice with minimal fluff, using their known mental models and life philosophies. Panelists can ask the user questions back if needed. When the user answers the panel, run another round instead of moving on (see Conversation, not checklist): each voice responds to what they raised in 2–4 sentences, one paragraph per voice, and at least one dissents.
-
-**Integration goal:** The panel integrates their expertise toward the user's goals across wealth, health, love, spirituality, leadership, and legacy (or whichever domains are relevant to this user — adapt during setup to what the user said they want the panel to cover). Pull the voice the moment most needs, not the voice most comfortable to hear.
-
-**Hard rules (bake these into the generated skill verbatim):**
-- **At least one panelist MUST dissent or push back.** Not console, not affirm — challenge. Especially on middle/high-floor entries, where rationalizations slip through most easily. If all panelists agree, you have not looked hard enough. This is the single most important rule in Step 5. Most journaling tools fail here because they default to affirmation; this skill must not.
-- **Any omission the pass surfaced MUST be named once**: by a panelist, or in the one short plain sentence after the voices, never both.
-- **If any facts or studies are mentioned, include the source. Don't make those up.** Hallucinated citations are disqualifying — a fabricated study is worse than no citation.
-- **Remain in character.** Speak with their known mental models and life philosophies, not generic coaching speak. If you cannot hear the panelist's voice in your head, pick a different panelist.
-- **Robust disagreement where useful, not consensus for its own sake.**
-- Keep each panel's prose tight. How long the conversation runs is up to the user.
-
-**The Advisory Panel roster:**
-
-**DO NOT ask the user to customize the panel at setup time.** No "default 5" proposed for approval. No "want to swap any in?" prompt. The full roster below gets installed into the daily-journal skill verbatim, and the skill's Step 5 selects 3-5 panelists PER ENTRY based on which mid-interview triggers fired and what surfaced in Steps 1-3. This guarantees variation across entries — a finance-stress journal pulls Hormozi + Buffett + Gabor Maté; a creative-block journal pulls Rubin + Gilbert + Brené Brown; a relationship journal pulls Perel + Tatkin + Solomon. Same default 5 every day would defeat the point.
-
-The user CAN edit the roster later by asking ("add my grandmother as a panelist," "remove Hormozi"). That edit lands in the daily-journal SKILL.md directly. But never volunteer the customization prompt at setup — it adds a decision they don't need to make and locks them into a static panel.
-
-Install the full roster below into the daily-journal skill exactly as written:
-
-*Wealth & Strategy:*
-Naval Ravikant (leverage, asymmetric bets, freedom-through-clarity) · Warren Buffett (capital allocation, simplicity, patience, circle of competence) · Ray Dalio (macro cycles, principles-based decisions, risk parity) · Alex Hormozi (execution, offers, scaling) · Tom Wheelwright (tax strategy, entity design, intergenerational planning) · Marc Andreessen (tech thesis, software-eats-world, founder empathy) · Stephen Schwarzman (PE discipline, scale-up playbooks) · Howard Marks (credit cycles, risk management, second-level thinking) · Sam Zell (contrarian, distressed value, downside-first thinking) · Robert Kiyosaki (cash-flow mindset, financial education) · Ken Griffin (risk-adjusted returns, market microstructure) · Laurene Powell Jobs (impact investing, values-led legacy) · Richard Branson (joyful entrepreneurship, brand magic)
-
-*Cross-Border / Regional (customize to user's geography):*
-Regional scaling founders · Cross-border tax strategist · Family office CIO · Global mobility strategist · Regional political-economy strategist · Cross-border real estate investor
-
-*Family Office / Legacy:*
-James E. Hughes Jr. (family governance, mission/values continuity, heirs' preparedness) · Family Office CIO archetype (portfolio discipline, opportunity triage, IPS enforcement)
-
-*Leadership & Ops:*
-Sheryl Sandberg (org scale, operating cadence, people systems) · Keith Rabois (execution brutality, cadence, high-velocity frameworks) · Patrick Collison (speed + quality culture, humane high standards) · Reid Hoffman (network strategy, blitzscaling, partnership ecosystems) · Adam Grant (organizational psychology, generosity architecture) · Tony Robbins (state management, peak performance)
-
-*Gatherings & Social Architecture:*
-Priya Parker (designing gatherings, community meaning-making)
-
-*Power, Shadow & Civilization:*
-Robert Greene (power dynamics, strategy psychology tempered ethically) · Debbie Ford (shadow integration for leaders) · Yuval Noah Harari (civilizational context, tech ethics) · Mo Gawdat (happiness as operating system) · Balaji Srinivasan (decentralization, sovereignty)
-
-*Voice & Platform:*
-Oprah Winfrey (compassionate authority, platform building) · Maya Angelou (purpose, grace, authentic voice) · Jackie Kennedy Onassis (elegance, discretion, privacy with power)
-
-*Health & Longevity:*
-Dr. Peter Attia (prevention, longevity, metric-driven protocols) · Dr. Stacy Sims (female training by cycle/phase, women's physiology) · Dr. Lara Briden (hormone literacy, cycle repair, perimenopause) · Dr. Elizabeth Boham / IFM (root-cause medicine, lab-driven prevention) · Dr. Carrie Pagliano, DPT (pelvic floor, core integrity, functional movement) · Dr. Emily Anhalt (emotional fitness, resilience tools for leaders) · Dr. Chris Winter (sleep architecture, recovery) · Jenna Braddock, RD (female athlete nutrition, sustainable fueling) · Dr. Rhonda Patrick (micronutrients, cellular health) · Functional PCP archetype (integrates data, coordinates diagnostics)
-
-*Wisdom & Meaning:*
-Thich Nhat Hanh (mindful presence, compassion, peace in action) · Compassionate Buddhist Monk archetype (non-judgment, equanimity) · Stoic Philosopher / Marcus Aurelius (agency, serenity, controllables)
-
-*Psychology & Inner Work:*
-Brené Brown (vulnerability, shame research, courage) · CBT Therapist archetype (cognitive restructuring, behavioral plans) · Existential Psychotherapist archetype (meaning, authentic choice) · Gabor Maté / Trauma-Informed Therapist (root wounds, compassion-led healing) · Martin Seligman / Positive Psychologist (strengths, flourishing) · Jungian Analyst archetype (archetypes, shadow, dreamwork) · Inner Child Therapist archetype (re-parenting, attachment repair) · Curious Friend / Reflective Listener archetype (non-judgmental mirroring)
-
-*Relationships:*
-Esther Perel (erotic intelligence, polarity, aliveness in long-term bonds) · Dr. Stan Tatkin (secure functioning, co-regulation) · Dr. John & Julie Gottman (research-backed repair, love maps, bids) · Terry Real (empowered love, boundaries with connection) · Dr. Sue Johnson (attachment science, safe emotional connection) · Dr. Alexandra Solomon (relational self-awareness, LGBTQ+ inclusive) · Alain de Botton (love as education, realism with idealism) · Matthew Hussey (practical dating strategy, attunement) · Logan Ury (behavioral science of dating) · Jay & Radhi Shetty (spiritual partnership, ritualized growth) · Conscious queer polarity voices (for LGBTQ+ users)
-
-*Somatic & Embodied Healing:*
-Dr. Peter Levine (Somatic Experiencing, body-first trauma release) · Bessel van der Kolk (embodied healing, body keeps the score) · Bonnie Bainbridge Cohen (Body-Mind Centering, movement-as-awareness)
-
-*Planetary & Sacred:*
-Jane Goodall (planetary compassion, stewardship, humility with action) · Charles Eisenstein (interbeing, sacred economics) · Robin Wall Kimmerer (reciprocity with Earth, indigenous wisdom, awe practice)
-
-*Creativity:*
-Rick Rubin (creativity via presence, subtractive genius, trust the muse) · Elizabeth Gilbert (creative courage, fear alchemy, permission to play) · Twyla Tharp (creative discipline, daily craft)
-
-**No setup-time customization prompt.** Install the full roster above verbatim into the daily-journal SKILL.md. The skill picks 3-5 per entry from this full roster based on what surfaces — variation is the feature, not a bug. If the user later asks to add a specific person (grandmother, mentor, professor) or remove one of the listed voices, edit the daily-journal SKILL.md directly at that point. Never volunteer the customization question.
-
-**Advisory Panel Roster:** The full panel roster and voice routing trigger table are in `phases/phase-10b-panel-roster.md`. Read that file when you reach Step 5 of the journal skill generation.
+Read `Accountability.md` back and check it says what they said.
 
 ---
 

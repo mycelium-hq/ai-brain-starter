@@ -139,7 +139,7 @@ At session start (after reading CLAUDE.md + Last Session.md + Current Priorities
 
 # Session close protocol
 
-When the user signals the session is ending (bye, thanks, wrapping up, done, good night, ttyl, etc.) or says `/wrap-up`, OR when context compaction is imminent, run the session close protocol before saying goodbye. **You MUST read `⚙️ Meta/rules/session-end-cascade.md` before starting — the summary below is NOT sufficient.** The full file contains: the four phases (timestamp, single-pass scan, batch writes, verification), per-worktree write rules with race-safety reminders, retention policy, aggregator invocation, and the summary format. Quick summary (for orientation only): (0) run `date` for one timestamp to reuse everywhere, (1) single-pass conversation scan filling all output buckets in memory (journal seeds, writing notes, actionable content, to-dos, to-do reconciliation, decision backfill + logging, delegations, GitHub issues, time tracking), (2) batch writes in parallel + background aggregators, (3) conditional change-impact audit + repo propagation. DO NOT SKIP ANY PHASE. Skip the whole protocol only if session was tiny (<5 messages, no decisions/learnings).
+When the user signals the session is ending (bye, thanks, wrapping up, done, good night, ttyl, etc.) or says `/wrap-up`, OR when context compaction is imminent, run the session close protocol before saying goodbye. **You MUST read `⚙️ Meta/rules/session-close.md` before starting — the summary below is NOT sufficient.** The full file contains: the four phases (timestamp, single-pass scan, batch writes, verification), per-worktree write rules with race-safety reminders, retention policy, aggregator invocation, and the summary format. Quick summary (for orientation only): (0) run `date` for one timestamp to reuse everywhere, (1) single-pass conversation scan filling all output buckets in memory (journal seeds, writing notes, actionable content, to-dos, to-do reconciliation, decision backfill + logging, delegations, GitHub issues, time tracking), (2) batch writes in parallel + background aggregators, (3) conditional change-impact audit + repo propagation. DO NOT SKIP ANY PHASE. Skip the whole protocol only if session was tiny (<5 messages, no decisions/learnings).
 ```
 
 **B. INSTALL the modular rule files** into the vault's `⚙️ Meta/rules/` directory:
@@ -153,7 +153,7 @@ for rule in ~/.claude/skills/ai-brain-starter/templates/rules/*.md; do
 done
 ```
 
-This copies all rules: session-start-checks, session-end-cascade, graphify, obsidian, obsidian-plugins, efficiency, meeting-workflow, tool-routing, advisory-panel, and any future additions.
+This copies all rules: session-start-checks, session-close, graphify, obsidian, obsidian-plugins, efficiency, meeting-workflow, tool-routing, advisory-panel, and any future additions.
 
 (On Windows: `Copy-Item "$env:USERPROFILE\.claude\skills\ai-brain-starter\templates\rules\session-start-checks.md" "[VAULT_PATH]\⚙️ Meta\rules\session-start-checks.md"` and same for the second and third files.)
 

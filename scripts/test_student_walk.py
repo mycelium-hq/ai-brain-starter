@@ -249,7 +249,42 @@ def one_meta_folder(s: Student) -> None:
           "a vault with a plain Meta folder works without a second one")
 
 
-STEPS = [session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder]
+def their_choices_survive_an_update(s: Student) -> None:
+    """Setup used to write a journal skill of their own over the bundled one."""
+    habit = {"en": "Swim twice a week", "es": "Nadar dos veces por semana"}[s.lang]
+    skills = s.home / ".claude/skills"
+    journal = skills / "daily-journal"
+    journal.mkdir(parents=True)
+    (journal / "SKILL.md").write_text(f"# Daily journal\n\n- {habit}\n", encoding="utf-8")
+    where = {"ABS_SYNC_STARTER_DIR": str(REPO), "ABS_SYNC_INSTALL_DIR": str(skills),
+             "ABS_SKILL_DIR": str(REPO)}
+
+    def sync(*args: str):
+        return s.run([sys.executable, REPO / "scripts/sync-skills.py", *args], **where)
+
+    def session_start() -> str:
+        return s.run([sys.executable, REPO / "hooks/surface-deployed-hooks-behind.py"],
+                     {"hook_event_name": "SessionStart"}, **where).stdout
+
+    sync()
+    copies = [p for p in journal.glob("SKILL.md.bak-*")
+              if habit in p.read_text(encoding="utf-8")]
+    check(len(copies) == 1, "an update keeps a copy of their own journal skill", copies)
+    asked = session_start()
+    check(bool(copies) and copies[0].name in asked and "About me/Accountability.md" in asked,
+          "the next session is asked to move their choices into their notes", asked[:400])
+    moved = sync("--answers-moved")
+    check("--answers-moved" not in session_start() and copies[0].is_file(),
+          "once moved, nobody is asked again and the copy stays", moved.stdout + moved.stderr)
+
+    # The bundled skill, or an older one the kit shipped, holds nothing of theirs.
+    (journal / "SKILL.md.bak-2026-01-01-0900").write_bytes(
+        (REPO / "skills/daily-journal/SKILL.md").read_bytes())
+    check("--answers-moved" not in session_start(), "the kit's own journal is not taken for theirs")
+
+
+STEPS = [session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder,
+         their_choices_survive_an_update]
 
 
 def main() -> int:

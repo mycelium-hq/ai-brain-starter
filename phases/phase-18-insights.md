@@ -92,11 +92,7 @@ print(f"Indexed {len(entries)} entries")
 
 Run it: `python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py"`
 
-Then create the skill file at `~/.claude/skills/insights/SKILL.md`:
-
-```
-**Insights skill template:** Read the full template from `templates/generated/insights-skill-template.md` and save it to `~/.claude/skills/insights/SKILL.md`. Replace `[VAULT_PATH]` with the user's actual vault path.
-```
+The `/weekly` and `/monthly` skill is already installed (`~/.claude/skills/insights/SKILL.md`). Never write or edit that file: an update replaces it.
 
 Then add routing to the user's CLAUDE.md so `/weekly` and `/monthly` work as slash commands:
 
