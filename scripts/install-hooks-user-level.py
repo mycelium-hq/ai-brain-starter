@@ -20,8 +20,8 @@ Safety:
   - Custom user hooks NEVER removed (we only add ai-brain-starter entries)
   - Idempotent: a second run detects already-installed hooks via fingerprint
   - --dry-run shows the planned merge without writing
-  - --uninstall removes ONLY the ai-brain-starter entries (matched by
-    fingerprint substring); leaves everything else intact
+  - --uninstall removes ONLY the ai-brain-starter entries (matched by where
+    each command runs from, see is_kit_command); leaves everything else intact
 
 Usage:
   python3 install-hooks-user-level.py                          # install
@@ -1458,33 +1458,125 @@ def merge_hooks(existing: dict, new_template: dict) -> tuple[dict, dict]:
     return merged, summary
 
 
-def remove_abs_hooks(existing: dict) -> tuple[dict, int]:
-    """Remove all ABS-owned hook entries. Returns (cleaned, count_removed)."""
+# Uninstall asks a stricter question than is_abs_owned(). A file name alone is not
+# enough there: a person may have a hook of their own called, say,
+# lint-vault-frontmatter.py, and uninstall must leave it. So a command is the kit's
+# only when it runs from somewhere the kit puts things.
+_INSTALLED_KIT = ".claude/skills/ai-brain-starter/"  # deleted by uninstall
+_KIT_FOLDER_RE = re.compile(r"ai-brain-starter/(?:hooks|scripts|skills)/")
+_HOME_HOOK_RE = re.compile(r"\.claude/hooks/([\w.-]+\.(?:py|sh))(?![\w.-])")
+_VAULT_SLOT = "[VAULT_PATH]"
+# Forms older releases wired, which the current template no longer lists.
+_OLD_VAULT_SCRIPT_RE = re.compile(
+    r"Meta/scripts/(?:session-end-hook|graph-context-hook|write-hook|originals-hook"
+    r"|skill-usage-tracker)\.sh(?![\w.-])"
+)
+_OLD_ECHO_RE = re.compile(
+    r"""^echo '\{.*"(?:additionalContext|systemMessage)":\s*"(?:"""
+    r"SESSION START: CLAUDE\.md is already auto-loaded"
+    r"|MANDATORY SESSION PROTOCOL: Before responding to the user"
+    r"|BEFORE COMPACTING: You are about to lose context\. Before compaction"
+    r"|SESSION ENDING\. Before you stop: update )"
+)
+# A path written in Windows 8.3 short form ("AI-BRA~1"), quoted or bare.
+_SHORT_PATH_RE = re.compile(r"""[A-Za-z]:[\\/][^"']*?~\d[^"']*(?=")|[^\s"']*~\d[^\s"']*""")
+
+
+def _with_long_paths(command: str) -> str:
+    """The command with Windows 8.3 short paths spelled out.
+
+    The installer writes short paths when the user name is not ASCII, and none of
+    the folder names below would match them."""
+    if os.name != "nt":
+        return command
+    return _SHORT_PATH_RE.sub(lambda m: os.path.realpath(m.group(0)), command)
+
+
+def _kit_vault_patterns(template: dict) -> list[re.Pattern[str]]:
+    """The template's vault-script commands, with any vault path in the slot."""
+    return [
+        re.compile(".+".join(re.escape(part) for part in cmd.split(_VAULT_SLOT)))
+        for cmd in _template_commands(template)
+        if _VAULT_SLOT in cmd
+    ]
+
+
+def _kit_script_names(template: dict) -> set[str]:
+    """File names of the scripts the kit wires, today or in an earlier release."""
+    shipped = {name for cmd in _template_commands(template)
+               for name in _SCRIPT_RE.findall(cmd)}
+    return shipped | ABS_OWNED_BASENAMES | ABS_RETIRED_BASENAMES
+
+
+def is_kit_command(command: str, vault_patterns: list[re.Pattern[str]],
+                   script_names: set[str]) -> bool:
+    """True when uninstall should remove this hook command."""
+    cmd = _with_long_paths(command).replace("\\", "/")  # Windows paths
+    if _INSTALLED_KIT in cmd and _KIT_FOLDER_RE.search(cmd):
+        return True
+    # Another copy of the kit, such as a clone: a person may keep a script of
+    # their own in it, so the file name has to be one the kit wires too.
+    if _KIT_FOLDER_RE.search(cmd) and script_names & set(_SCRIPT_RE.findall(cmd)):
+        return True
+    if any(fp in cmd for fp in ABS_RETIRED_FINGERPRINTS):
+        return True
+    ours = HOME_HOOKS_INSTALLER_DEPLOYS | ABS_OWNED_BASENAMES | ABS_RETIRED_BASENAMES
+    if any(name in ours for name in _HOME_HOOK_RE.findall(cmd)):
+        return True
+    if _OLD_VAULT_SCRIPT_RE.search(cmd) or _OLD_ECHO_RE.match(command):
+        return True
+    return any(p.fullmatch(command) for p in vault_patterns)
+
+
+def remove_abs_hooks(existing: dict, template: dict) -> tuple[dict, int]:
+    """Remove every hook the kit registered. Returns (cleaned, count_removed).
+
+    Everything else stays exactly as it was, including empty groups and events
+    that were already empty before."""
     cleaned = json.loads(json.dumps(existing))
     removed = 0
     if "hooks" not in cleaned:
         return cleaned, 0
+    vault_patterns = _kit_vault_patterns(template)
+    script_names = _kit_script_names(template)
     for event, groups in list(cleaned["hooks"].items()):
         new_groups = []
+        emptied = 0
         for g in groups:
-            kept_hooks = []
-            for h in g.get("hooks", []):
-                if is_abs_owned(h.get("command", "")):
-                    removed += 1
-                    continue
-                kept_hooks.append(h)
-            if kept_hooks:
-                new_g = dict(g)
-                new_g["hooks"] = kept_hooks
-                new_groups.append(new_g)
-            elif "matcher" in g and not kept_hooks:
-                # Matcher group emptied — drop
-                pass
-        if new_groups:
-            cleaned["hooks"][event] = new_groups
-        else:
+            hooks = g.get("hooks", [])
+            kept = [h for h in hooks
+                    if not is_kit_command(h.get("command", ""), vault_patterns,
+                                          script_names)]
+            removed += len(hooks) - len(kept)
+            if len(kept) == len(hooks):
+                new_groups.append(g)
+            elif kept:
+                new_groups.append({**g, "hooks": kept})
+            else:
+                emptied += 1
+        if emptied and not new_groups:
             del cleaned["hooks"][event]
+        else:
+            cleaned["hooks"][event] = new_groups
     return cleaned, removed
+
+
+def _settings_shape_ok(settings) -> bool:
+    """The parts of settings.json uninstall walks have the shape it expects."""
+    if not isinstance(settings, dict):
+        return False
+    hooks = settings.get("hooks", {})
+    return isinstance(hooks, dict) and all(
+        isinstance(groups, list)
+        and all(
+            isinstance(g, dict)
+            and isinstance(g.get("hooks", []), list)
+            and all(isinstance(h, dict) and isinstance(h.get("command", ""), str)
+                    for h in g.get("hooks", []))
+            for g in groups
+        )
+        for groups in hooks.values()
+    )
 
 
 def _is_retired(command: str) -> bool:
@@ -2214,10 +2306,21 @@ def main() -> int:
             print(f"ERROR: existing {settings_path} is not valid JSON: {e}", file=sys.stderr)
             print("Refusing to proceed. Fix the JSON or use --settings to point elsewhere.")
             return 2
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"ERROR: cannot read {settings_path}: {e}", file=sys.stderr)
+            print("Refusing to proceed. Nothing was changed.", file=sys.stderr)
+            return 2
 
     # === uninstall path ===
     if args.uninstall:
-        cleaned, removed = remove_abs_hooks(existing)
+        if not _settings_shape_ok(existing):
+            print(f"ERROR: the hooks in {settings_path} are not in the shape Claude Code "
+                  "expects, so they cannot be read safely. Nothing was changed.",
+                  file=sys.stderr)
+            return 2
+        # The template as shipped: `template` has had its vault slots resolved, or
+        # the vault hooks dropped, for this run's --vault-path.
+        cleaned, removed = remove_abs_hooks(existing, load_hooks_template(hooks_template_path))
         if removed == 0:
             if not args.quiet:
                 print(f"No ai-brain-starter hooks found in {settings_path}. Nothing to remove.")

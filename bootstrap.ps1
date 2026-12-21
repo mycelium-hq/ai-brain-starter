@@ -1063,6 +1063,7 @@ if (-not (Have claude) -and $DryRun) {
 if (Have claude) { Ok (T "Claude Code installed" "Claude Code instalado") }
 
 # ─── pipx ─────────────────────────────────────────────────────────────────────
+# ai-brain:pipx:start
 if (-not (Have pipx) -and $DryRun) {
     Dry "would: <resolved-python> -m pip install --user pipx"
 } elseif (-not (Have pipx) -and -not $PythonExe) {
@@ -1076,9 +1077,13 @@ if (-not (Have pipx) -and $DryRun) {
     # real install here under EAP=Stop. Exit code decides success, not stderr.
     if (-not (Run-Native { & $PythonExe @PythonArgs -m pip install --user pipx })) { Err "pip install pipx failed" }
     [void](Run-Native { & $PythonExe @PythonArgs -m pipx ensurepath })
+    # ensurepath writes the user PATH in the registry: pipx.exe sits in Python's
+    # own Scripts folder, which this session has not seen yet.
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 if (Have pipx) { Ok "pipx" } else { Err "pipx install failed" }
+# ai-brain:pipx:end
 
 # ─── fastmcp ──────────────────────────────────────────────────────────────────
 # Framework for building custom MCP servers in minimal Python. Needed when

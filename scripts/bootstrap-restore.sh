@@ -88,7 +88,7 @@ find_backups() {
   if [[ "$SINCE_DAYS" -gt 0 ]]; then
     local cutoff_epoch
     cutoff_epoch=$(($(date +%s) - SINCE_DAYS * 86400))
-    for f in "${before_filter[@]}"; do
+    for f in ${before_filter[@]+"${before_filter[@]}"}; do
       # Epoch mtime of $f, cross-platform. GNU/Linux `stat -c %Y` first, then
       # BSD/macOS `stat -f %m`, validating each result is a plain integer
       # before trusting it -- see PORTABILITY.md #1. A raw `A || B` exit-code
@@ -109,7 +109,7 @@ find_backups() {
       fi
     done
   else
-    for f in "${before_filter[@]}"; do
+    for f in ${before_filter[@]+"${before_filter[@]}"}; do
       echo "$f"
     done
   fi

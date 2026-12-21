@@ -144,6 +144,12 @@ jobs:
             Write-Host "::error::connect-github.ps1 guided sign-in suite failed (exit $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
+          # tickets#8897: pipx is found in the run that installs it.
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_pipx_path.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::bootstrap.ps1 pipx PATH suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_vault_backup_ps1_settings_race.ps1"
           if ($LASTEXITCODE -ne 0) {
             Write-Host "::error::vault-backup.ps1 settings suite failed (exit $LASTEXITCODE)"
@@ -320,6 +326,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+
+      # tickets#8897: uninstall must know its own hooks by their 8.3 short paths.
+      - name: uninstall recognises Windows short paths
+        shell: pwsh
+        run: python scripts/test_uninstall_short_paths.py
 
       # The journal self-heal's WINDOWS repair (mycelium-hq/tickets#77).
       # heal-journal-guard.py repairs a missing journal-preflight.py by launching
