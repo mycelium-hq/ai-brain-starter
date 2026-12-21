@@ -70,10 +70,11 @@ import argparse
 import datetime as dt
 import os
 import re
-import shutil
 import sys
 import unicodedata
 from pathlib import Path
+
+from _vault_index import take_turn, write_index
 
 # --- VAULT_ROOT resolution ------------------------------------------------
 # Ground truth is THIS script's own location: ⚙️ Meta/scripts/ → 2 levels up
@@ -106,6 +107,8 @@ def _resolve_vault_root() -> tuple[Path, str]:
 
 
 VAULT_ROOT, _VAULT_ROOT_SOURCE = _resolve_vault_root()
+
+
 def _meta_dir() -> Path:
     """`⚙️ Meta`, or a plain `Meta` when that is the one this vault has."""
     try:
@@ -126,36 +129,6 @@ AGGREGATOR_END = "<!-- aggregate-decisions:END -->"
 LEGACY_HEADER = "## Legacy (pre-split) historical decisions"
 
 INLINE_WINDOW_MONTHS_DEFAULT = 6
-
-
-def _backup_before_write(path: Path, keep: int = 3) -> Path | None:
-    """Write a timestamped backup of `path` before it is overwritten, so a
-    bad aggregation — or a wrong-vault run that somehow slips past the
-    vault-root guard — can never silently destroy the prior good file. Keeps
-    the most recent `keep` backups (older ones pruned) so a file rebuilt on
-    every session-close never fills the vault with .bak files. Returns the
-    backup path, or None when there was nothing to back up.
-
-    A file this script did not write (somebody's own log) is copied once to
-    "<name> (original)", which nothing prunes."""
-    if not path.exists():
-        return None
-    stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    if AGGREGATOR_BEGIN not in path.read_text(encoding="utf-8"):
-        original = path.with_name(f"{path.stem} (original){path.suffix}")
-        if original.exists():
-            original = path.with_name(f"{path.stem} (original {stamp}){path.suffix}")
-        shutil.copy2(path, original)
-    backup = path.with_name(f"{path.stem}.bak-{stamp}{path.suffix}")
-    backup.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    for old in sorted(
-        path.parent.glob(f"{path.stem}.bak-*{path.suffix}"), reverse=True
-    )[keep:]:
-        try:
-            old.unlink()
-        except OSError:
-            pass
-    return backup
 
 
 def preamble() -> str:
@@ -541,6 +514,12 @@ def main() -> int:
         )
         return 1
 
+    turn = take_turn(META_DIR)  # held until this function returns
+    if turn is None:
+        print("Another run is rebuilding this file; it will include these notes next time.",
+              file=sys.stderr)
+        return 0
+
     files = gather_decision_files()
 
     if not files:
@@ -567,7 +546,7 @@ def main() -> int:
         )
 
     if DECISION_LOG.exists() and not args.no_legacy:
-        existing = DECISION_LOG.read_text(encoding="utf-8")
+        existing = DECISION_LOG.read_text(encoding="utf-8", errors="replace")
         legacy = extract_legacy(existing)
     else:
         legacy = ""
@@ -609,16 +588,14 @@ def main() -> int:
             print(f"  ... +{len(archive_files) - 20} more")
         return 0
 
-    log_backup = _backup_before_write(DECISION_LOG)
-    DECISION_LOG.write_text(new_content, encoding="utf-8")
+    log_backup = write_index(DECISION_LOG, new_content, AGGREGATOR_BEGIN)
     print(
         f"Aggregated {len(inline_files)} inline decision(s) into "
         f"{DECISION_LOG.name} ({len(new_content):,} bytes)"
         + (f" [backup: {log_backup.name}]" if log_backup else "")
     )
     if archive_content is not None:
-        archive_backup = _backup_before_write(DECISION_LOG_ARCHIVE)
-        DECISION_LOG_ARCHIVE.write_text(archive_content, encoding="utf-8")
+        archive_backup = write_index(DECISION_LOG_ARCHIVE, archive_content, AGGREGATOR_BEGIN)
         print(
             f"Archived {len(archive_files)} closed decision(s) to "
             f"{DECISION_LOG_ARCHIVE.name} ({len(archive_content):,} bytes)"

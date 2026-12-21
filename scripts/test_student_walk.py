@@ -268,7 +268,12 @@ def their_own_logs_survive(s: Student) -> None:
         (v.meta / "Last Session.md").write_text("My first line\n" + long_story, encoding="utf-8")
         (v.meta / "Decision Log.md").write_text(
             "# Decision Log\n\n| 2025-12-01 | Move to the coast |\n", encoding="utf-8")
-        for _ in range(5):
+        # Two sessions that close together, then four more goodbyes.
+        pairs = [subprocess.Popen([sys.executable, str(v.meta / f"scripts/aggregate-{name}.py")],
+                                  env=v.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                 for name in ("sessions", "decisions") for _ in range(4)]
+        check(all(p.wait(timeout=180) == 0 for p in pairs), f"{meta}: goodbyes at the same time work")
+        for _ in range(4):
             for name in ("sessions", "decisions"):
                 v.run([sys.executable, v.meta / f"scripts/aggregate-{name}.py"])
             for backup in v.meta.glob("*.bak-*"):
