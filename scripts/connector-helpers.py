@@ -43,6 +43,8 @@ Usage:
 
 Exit codes: 0 done / nothing to do, 1 a step failed or was refused, 2 usage or Claude Code's command is missing.
 """
+# exit-contract: NOT-A-CHECKER -- moves connector entries into helper files and back; exit 0 means it did what was asked,
+#   1 or 2 means it refused or failed
 import argparse
 import datetime
 import json
@@ -570,7 +572,7 @@ def claude(*args):
     if exe is None:
         return None
     try:
-        return subprocess.run([exe] + list(args), capture_output=True, text=True, timeout=90)
+        return subprocess.run([exe] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
     except (OSError, subprocess.TimeoutExpired):
         return None
 

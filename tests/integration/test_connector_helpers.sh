@@ -142,7 +142,8 @@ if ! grep -rq '\${' "$AGENTS"; then pass "no \${VARIABLE} reference is ever writ
 if ! grep -rq 'b-FAKE-not-a-real\|made-up-value' "$AGENTS" "$STATE" "$BACKUPS"; then pass "no key is in any helper file, backup or state"; else fail "a key leaked"; fi
 cmp -s "$AGENTS/zed.md" "$WORK/zed.before" && pass "a helper file the person wrote is untouched" || fail "zed.md changed"
 B="$(find "$BACKUPS" -name 'whatsapp-*.json' | head -1)"
-if [ -n "$B" ] && [ "$(stat -c %a "$B" 2>/dev/null || stat -f %Lp "$B")" = 600 ]; then pass "the backup is readable only by its owner"; else fail "backup missing or readable by others"; fi
+perm=$(ls -ld "$B" 2>/dev/null | cut -c1-10)   # no stat: its permission letters differ between GNU and BSD (PORTABILITY.md #1)
+if [ -n "$B" ] && [ "$perm" = "-rw-------" ]; then pass "the backup is readable only by its owner"; else fail "backup missing or readable by others"; fi
 if python3 - "$BACKUPS" "$WORK/list.before" <<'PY'
 import glob, json, os, sys
 before = json.load(open(sys.argv[2]))["mcpServers"]
