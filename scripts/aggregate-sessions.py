@@ -160,14 +160,20 @@ PENDING_LABEL = 'session_label: "update pending"'
 # step in session-end-hook.sh matches the same lines.
 _TEMPLATE_LINE = re.compile(
     r"^(?:# Session\b.*|## (?:What happened|Decisions|Captures|To-dos filed"
-    r"|Delegations|Pending / incomplete)|<!--.*-->)?$"
+    r"|Delegations|Pending / incomplete))?$"
 )
+
+
+def _is_template_line(line: str) -> bool:
+    if line.startswith("<!--") and line.endswith("-->"):
+        return True
+    return bool(_TEMPLATE_LINE.match(line))
 
 
 def _written_lines(content: str) -> list[str]:
     """The body lines somebody wrote: not blank, not part of the template."""
     lines = (line.strip() for line in strip_frontmatter(content).splitlines())
-    return [line for line in lines if not _TEMPLATE_LINE.match(line)]
+    return [line for line in lines if not _is_template_line(line)]
 
 
 def is_stub(content: str) -> bool:
