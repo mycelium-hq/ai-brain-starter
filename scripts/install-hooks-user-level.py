@@ -547,9 +547,10 @@ def _hook_script_args(cmd: str) -> list[str]:
     tail = cmd[m.end():]
     # The path regex excludes quote characters, so a QUOTED path leaves its
     # closing quote at the head of the tail. Drop it, or that quote opens a new
-    # string and the whole masking clause tokenizes as one bogus argument.
-    quote = cmd[m.start() - 1] if m.start() else ""
-    if quote in ("'", '"') and tail[:1] == quote:
+    # string and the whole masking clause tokenizes as one bogus argument. It is a
+    # closing one when an odd number came before: in "C:/John Smith/x.py" the
+    # match starts at "Smith", so the character before it says nothing.
+    if tail[:1] in ("'", '"') and cmd[:m.start()].count(tail[0]) % 2:
         tail = tail[1:]
     lex = shlex.shlex(tail, posix=True)
     lex.whitespace_split = True
@@ -929,9 +930,7 @@ def _probe_interpreter(argv: list[str]) -> str | None:
 
     Executing the candidate is what filters the Store alias stub; requiring the
     major version back is what keeps a python2 or a shim from passing. The
-    returned sys.executable is the thing `py -3` costs 21 ms per spawn to work
-    out (its own launcher process re-reads the PEP 514 registry every time), so
-    resolving it ONCE here is the entire point."""
+    returned sys.executable is what ABS_WIN_ABS_INTERPRETER=1 writes down."""
     import subprocess
 
     try:
@@ -1171,8 +1170,8 @@ def _posix_python() -> str:
 
     NOT COVERED: a PATH entry that is a symlink into a venv (it reads as an
     ordinary interpreter), a conda environment or a pyenv shim (neither has a
-    `pyvenv.cfg`), and the Windows launcher (_windows_launcher), which has the
-    same pin. A hook pinned to one of those breaks the same way when it goes.
+    `pyvenv.cfg`), and a Windows launcher written as a path
+    (ABS_WIN_ABS_INTERPRETER=1). A hook pinned to one of those breaks the same way when it goes.
     """
     override = os.environ.get("ABS_POSIX_PYTHON")
     if override:
@@ -1334,10 +1333,9 @@ def platformize_template_for_windows(
 
         <interpreter> "<abs>/scripts/hook_runner.py" --fallback silent "<abs>/<hook>.py"
 
-    <interpreter> comes from _windows_launcher(): the absolute path `py -3`
-    resolves to when that path can be PROVEN to parse bare in every shell on
-    this machine, else the bare `py -3` / `python` / `python3` it came from.
-    See that function for why the spelling is not a free choice.
+    <interpreter> comes from _windows_launcher(): `py -3` / `python` / `python3`,
+    with `-X utf8` when every shell on this machine runs it that way. See that
+    function for why the spelling is not a free choice.
 
     hook_runner.py reproduces the masking semantics of the shell forms (see
     its docstring): missing script -> fallback JSON; exit 2 -> real block
@@ -2558,8 +2556,8 @@ def _dead_interpreters(cmd: str) -> list[str]:
     """Absolute interpreter paths in the [PYTHON] slots of `cmd` that name no file.
 
     Only an absolute path can be tested: a bare `python3` is looked up on the PATH when
-    the hook runs. Not read on Windows, where the launcher is a different spelling and
-    its pin is not covered (see _posix_python)."""
+    the hook runs. Not read on Windows, where the launcher is a bare name unless
+    ABS_WIN_ABS_INTERPRETER=1 asked for a path."""
     if _is_windows():
         return []
     dead: list[str] = []

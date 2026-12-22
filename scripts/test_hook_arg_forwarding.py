@@ -138,6 +138,11 @@ def test_arg_extraction(ins) -> None:
         ('py -3 "C:\\R\\hook_runner.py" --fallback silent "C:\\U\\x.py"', []),
         ('py -3 "C:\\R\\hook_runner.py" --fallback silent "C:\\U\\x.py" --test',
          ["--test"]),
+        # An account called "John Smith": without its --test this hook looked like the
+        # plain one, and only one of the two was kept (tickets#8918).
+        ('py -3 "C:\\John Smith\\hook_runner.py" --fallback silent "C:\\John Smith\\x.py" --test',
+         ["--test"]),
+        ('py -3 "C:\\John Smith\\hook_runner.py" --fallback silent "C:\\John Smith\\x.py"', []),
         # a backslash is a path separator on Windows, never an escape
         ("python3 ~/x.py --cfg C:\\a\\b.json || true", ["--cfg", "C:\\a\\b.json"]),
         # unparseable tail -> claim nothing rather than guess
