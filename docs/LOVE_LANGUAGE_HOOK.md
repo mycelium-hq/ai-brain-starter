@@ -16,7 +16,7 @@ The hook is silent when:
 
 ## How to add love language data
 
-Two options. The hook reads both formats.
+Two options. The hook reads both formats, with or without the double brackets around the title.
 
 ### Option 1: H2 section (clean)
 

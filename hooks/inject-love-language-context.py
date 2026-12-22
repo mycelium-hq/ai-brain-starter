@@ -122,8 +122,9 @@ def extract_love_language_section(content: str) -> Optional[str]:
     """Return the markdown section starting at a [[5 Love Languages]] heading.
 
     Handles both H2-style (## [[5 Love Languages]]) and Roam-template-style
-    (  * [[5 Love Languages]] indented bullet). Stops at the next heading
-    or sibling top-level bullet.
+    (  * [[5 Love Languages]] indented bullet), with or without the brackets: the
+    kit's own example card has none. Stops at the next heading or sibling
+    top-level bullet.
     """
     lines = content.splitlines()
     section_lines = []
@@ -132,19 +133,19 @@ def extract_love_language_section(content: str) -> Optional[str]:
 
     for line in lines:
         if not in_section:
-            if re.match(r"^#{2,3}\s+\[\[5 Love Languages\]\]", line):
+            if re.match(r"^#{2,3}\s+(\[\[)?5 Love Languages\b", line):
                 in_section = True
                 section_lines.append(line)
                 indent_anchor = None
                 continue
-            m = re.match(r"^(\s*)\*\s+\[\[5 Love Languages\]\]\s*$", line)
+            m = re.match(r"^(\s*)\*\s+(?:\[\[5 Love Languages\]\]|5 Love Languages)\s*$", line)
             if m:
                 in_section = True
                 section_lines.append(line)
                 indent_anchor = m.group(1)
                 continue
         else:
-            if re.match(r"^#{1,3}\s", line) and "[[5 Love Languages]]" not in line:
+            if re.match(r"^#{1,3}\s", line) and "5 Love Languages" not in line:
                 break
             if indent_anchor is not None:
                 m = re.match(r"^(\s*)\*\s", line)

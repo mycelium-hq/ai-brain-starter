@@ -148,6 +148,15 @@ with tempfile.TemporaryDirectory() as tmp:
     run(PRE_COMPACT, {"session_id": "p-1"}, home, vault)
     check("love-language: after a compaction it lands once more", "MADE-UP GIFTS" in ll("p-1"))
 
+    # The kit's own example card, copied for a real person as it is: its title has no brackets.
+    example = HOOKS.parent / "templates" / "CRM-examples" / "example-author-maintainer.md"
+    copied = crm / "Lucía Ñandú.md"
+    copied.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
+    os.utime(copied, (later + 5, later + 5))
+    from_example = context(run(LOVE_LANGUAGE, {"prompt": "Escríbele a Lucía Ñandú", "session_id": "p-3"}, home, vault))
+    check("love-language: a card copied from the kit's example works",
+          "Quality time — 35%" in from_example and "How this card auto-populates" not in from_example, from_example[:300])
+
     # A session in a worktree checkout of the vault reads the vault's own cards, not the checkout's older copy.
     checkout = vault / ".claude" / "worktrees" / "t8403"
     (checkout / "👤 CRM").mkdir(parents=True)
