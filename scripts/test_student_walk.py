@@ -11,6 +11,7 @@ Plain script, no pytest (CI runs scripts/test_*.py directly on 3.9).
 """
 from __future__ import annotations
 
+import hashlib
 import datetime as dt
 import json
 import os
@@ -679,11 +680,16 @@ def updates_reach_their_vault(s: Student) -> None:
         + hook("python3 ~/.claude/hooks/vault-context.py") + hook(own, copies),
         "SessionStart": [{"hooks": None}, 7], "Stop": hook(save), "PostToolUse": hook(look)}}
     settings.write_text(json.dumps(before, ensure_ascii=False, indent=2), encoding="utf-8")
-    (scripts / "session-end-hook.sh").write_text("# an old one\n", encoding="utf-8")
+    old_one = b"# an old one\n"
+    (scripts / "session-end-hook.sh").write_bytes(old_one)
 
     skills = s.home / ".claude/skills"
     kit = skills / "ai-brain-starter"
     (kit / "scripts").mkdir(parents=True, exist_ok=True)
+    # An update replaces a hook script only when the kit once shipped it: list it.
+    listed = (REPO / "scripts/shipped-versions.txt").read_text(encoding="utf-8")
+    (kit / "scripts/shipped-versions.txt").write_text(
+        listed + f"{hashlib.sha256(old_one).hexdigest()}  scripts/session-end-hook.sh\n", encoding="utf-8")
     for name in ("sync-skills.py", "sync-vault-scripts.sh", "sync-vault-scripts.ps1", "heal-journal-guard.py",
                  "_meta_resolver.py", "session-end-hook.sh"):
         shutil.copyfile(REPO / "scripts" / name, kit / "scripts" / name)

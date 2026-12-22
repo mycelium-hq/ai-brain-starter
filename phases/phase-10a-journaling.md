@@ -91,8 +91,6 @@ aliases: [english variants + translations in every language the user journals in
 
 **Movement:** To move up from here, [1-2 sentences on what helps]
 
-**Read more:** [Internal Design — The High-Rise Model on Substack](https://adelaidadiazroa.substack.com/s/internal-design)
-
 ## All entries on this floor
 
 ```dataview
@@ -201,8 +199,6 @@ Floors 1–18. You're responding to the world, not choosing. These are the react
 
 **Floors in this tier:** [[Disgust]], [[Shame]], [[Embarrassment]], [[Guilt]], [[Apathy]], [[Resignation]], [[Confusion]], [[Loneliness]], [[Boredom]], [[Grief]], [[Disappointment]], [[Hurt]], [[Fear]], [[Frustration]], [[Desire]], [[Anger]], [[Contempt]], [[Pride]]
 
-**Read more:** [Internal Design — The High-Rise Model on Substack](https://adelaidadiazroa.substack.com/s/internal-design)
-
 ## Recent entries on these floors
 
 ```dataview
@@ -227,8 +223,6 @@ Floors 19–24. You're starting to choose how you respond. These are the transit
 
 **Floors in this tier:** [[Courage]], [[Hope]], [[Neutrality]], [[Willingness]], [[Acceptance]], [[Reason]]
 
-**Read more:** [Internal Design — The High-Rise Model on Substack](https://adelaidadiazroa.substack.com/s/internal-design)
-
 ## Recent entries on these floors
 
 ```dataview
@@ -252,8 +246,6 @@ aliases: [high floors, generative floors]
 Floors 25–34. You're creating, not reacting. Trust, compassion, humility, belonging, love, gratitude, excitement, wonder, joy, peace — the generative floors. These aren't destinations you reach permanently. They're floors you visit, live in for stretches, and return to.
 
 **Floors in this tier:** [[Trust]], [[Compassion]], [[Humility]], [[Belonging]], [[Love]], [[Gratitude]], [[Excitement]], [[Wonder]], [[Joy]], [[Peace]]
-
-**Read more:** [Internal Design — The High-Rise Model on Substack](https://adelaidadiazroa.substack.com/s/internal-design)
 
 ## Recent entries on these floors
 

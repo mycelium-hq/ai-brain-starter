@@ -1,6 +1,6 @@
 # Daily journal: data sources, config and morning pairing
 
-Read this when SKILL.md Step 0 sends you here<!-- vault-only -->: after the preflight<!-- /vault-only -->. It holds the journal config (0-pre), each per-source pull (0a through 0h), the opt-in rationale, the seeds display, and the data parts of Steps 2.5, 3 and 3.5.
+Read this when SKILL.md Step 0 sends you here. It holds the journal config (0-pre), each per-source pull (0a through 0h), the opt-in rationale, the seeds display, and the data parts of Steps 2.5, 3 and 3.5.
 
 **Pull each source below whose toggle is on in `journal-config.md` (read it first: 0-pre), for the whole window since the last entry — make EVERY one that is on:**
 

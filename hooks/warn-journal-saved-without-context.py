@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Block journal-file saves when Step 0's context preflight never ran.
 
-Enforces Step 0 of daily-journal SKILL.md:
-  "Run `journal-preflight.py` FIRST — the literal first tool call of every
-   /journal, before the opener. Non-negotiable."
+Enforces Step 0 of daily-journal SKILL.md: the preflight runs before the opener,
+or right after the first save and its first take when the user has already written something.
+
+The first save is never refused. It carries `entry_status: captured`, and a
+check that fails must not cost the person what they wrote. What needs the marker
+is every later save of an entry past that stage.
 
 The preflight writes a marker at `<vault>/⚙️ Meta/.journal-context/<date>.json`
 (also `Meta/...` for non-emoji vaults) recording that every configured source
 was pulled. This guard is the backstop for when the model skips Step 0: if a
 journal entry for <date> is about to be saved and that marker is ABSENT, the
-save is blocked with instructions to run the preflight first.
+save is blocked with instructions to run the preflight.
 
 Codified 2026-07-07 after a /journal session shipped the opener with ZERO
 context (no calendar / messages / RescueTime / activity) — the user had to ask
@@ -58,6 +61,9 @@ _START = r"(?:^|[/\"'}])"
 _EMOJI = r"[^\w/\n\"'&|;<>]*"
 JOURNAL_PATH_RE = re.compile(_START + _EMOJI + _FOLDER + "/" + _MONTH + r"/[^/\"']+\.md")
 CREATION_DATE_RE = re.compile(r"creationDate:\s*(\d{4}-\d{2}-\d{2})")
+# The capture stage, as a frontmatter line (or one inside a script's string).
+CAPTURE_RE = re.compile(r"""(?m)(?:^|\\n)entry_status:[ \t]*["']?captured\b""")
+ENRICHED_RE = re.compile(r"""entry_status:[ \t]*["']?enriched\b""")
 DAY_BOUNDARY = (3, 45)  # 3:45am — entries before this belong to the prior day
 
 
@@ -209,6 +215,20 @@ def _resolve_root(text, cwd):
     return None
 
 
+def _captured_on_disk(vault, text):
+    """True when every entry `text` names is on disk and still at the capture stage."""
+    tails = [m.group(0).lstrip("/\"'}") for m in JOURNAL_PATH_RE.finditer(text)]
+    for tail in tails:
+        try:
+            with open(os.path.join(vault, tail), encoding="utf-8", errors="replace") as f:
+                front = f.read(4000).split("\n---")[0]
+        except OSError:
+            return False
+        if not CAPTURE_RE.search(front):
+            return False
+    return bool(tails)
+
+
 def _marker_exists(vault, date_iso):
     for meta in ("⚙️ Meta", "Meta"):
         if os.path.exists(os.path.join(vault, meta, ".journal-context", f"{date_iso}.json")):
@@ -304,6 +324,14 @@ vault = _resolve_root(
 if not vault:
     sys.exit(0)  # can't locate vault -> fail open
 
+# The save that keeps their words waits on nothing: a capture save, or adding to an
+# entry still marked captured. Matched on the raw text: _norm turns "\n" into "/n".
+raw = tool_input.get("content" if tool_name == "Write" else "command", "") or ""
+if not ENRICHED_RE.search(raw):
+    named = blob if (tool_name == "Write" or interp_write) else _strip_heredocs(blob)
+    if CAPTURE_RE.search(raw) or (tool_name == "Bash" and _captured_on_disk(vault, named)):
+        sys.exit(0)
+
 dm = CREATION_DATE_RE.search(blob)
 date_iso = dm.group(1) if dm else _target_today()
 
@@ -328,6 +356,8 @@ err = (
     f"  1. {shlex.quote(sys.executable)} {shlex.quote(preflight)}\n"
     "  2. Make the calendar + email + Slack + health MCP pulls it prints.\n"
     "  3. Fold the context into ## Today + a context_sources: frontmatter block.\n\n"
+    "If the preflight cannot run, keep the entry at `entry_status: captured`:\n"
+    "that save always goes through. Tell them the context pull failed.\n\n"
     "Bypass (addendum / pre-contextualized entry): JOURNAL_CONTEXT_BYPASS=1"
 )
 # JSON-decision output (exit 0) — NOT exit 2. This is the public-installer-compatible

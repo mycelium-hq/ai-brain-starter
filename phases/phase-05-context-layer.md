@@ -109,9 +109,9 @@ Both are wired into `hooks.json` with file-exists guards — if the user removes
 
 ```bash
 # Install the conditional ones that apply to your setup:
-cp ~/.claude/skills/ai-brain-starter/hooks/block-raw-vault-git.py ~/.claude/hooks/
-cp ~/.claude/skills/ai-brain-starter/hooks/block-vault-git-fullwalk.py ~/.claude/hooks/
-cp ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/block-raw-vault-git.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/block-vault-git-fullwalk.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
 ```
 
 The two git-guard hooks DETECT the vault from the path each command targets — any ancestor directory holding a `Meta`-suffixed folder counts — so they protect every vault on the machine, not one. `VAULT_ROOT` is only a fallback for when detection finds nothing; setting it is optional and it does NOT scope them to a single vault. **Leaving it unset does not disable them**: if you keep notes in a folder with a `Meta` subfolder, these hooks will fire there. Emergency bypass for blocked git commands: `GIT_VAULT_BYPASS=1 git ...` — that prefix applies to the command it prefixes, not to the whole line, and `export GIT_VAULT_BYPASS=1` disarms them for the session.
@@ -162,7 +162,7 @@ If the vault uses `/graphify` to build a knowledge graph, install the **graph-co
 
 Why: telling Claude in CLAUDE.md to "always read the graph first" works some of the time. Injecting a routing reminder AT the moment of the matching prompt — with the file's mtime so staleness is visible — is more reliable, especially in long sessions where the static reminder fires only once.
 
-Copy `scripts/graph-context-hook.sh` from this repo into `[VAULT_PATH]/⚙️ Meta/scripts/`, then **configure it from `~/.claude/settings.json` -> `env`**, not by editing the file: set `VAULT_ROOT`, `PRIMARY_GRAPH`, `PRIMARY_PATTERN`, `PRIMARY_LABEL`, `SECONDARY_GRAPH`, `SECONDARY_PATTERN`, `SECONDARY_LABEL`, and `STALE_DAYS` there (set `SECONDARY_GRAPH` to `""` if you only have one graph). Editing the CONFIG block at the top of the file also works, but `install-hooks-user-level.py` copies this script into the vault unconditionally on every auto-update (roughly every six days), so a direct edit is overwritten without warning; the env values are not touched by that copy. Test with:
+Copy `scripts/graph-context-hook.sh` from this repo into `[VAULT_PATH]/⚙️ Meta/scripts/` (`cp -n`: a file already there is theirs, so leave it), then **configure it from `~/.claude/settings.json` -> `env`**, not by editing the file: set `VAULT_ROOT`, `PRIMARY_GRAPH`, `PRIMARY_PATTERN`, `PRIMARY_LABEL`, `SECONDARY_GRAPH`, `SECONDARY_PATTERN`, `SECONDARY_LABEL`, and `STALE_DAYS` there (set `SECONDARY_GRAPH` to `""` if you only have one graph). Editing the CONFIG block at the top of the file also works, but the file then counts as theirs: updates leave it as it is, so later fixes to the script no longer reach them. Test with:
 
 ```bash
 echo '{"hook_event_name":"UserPromptSubmit","prompt":"<your test phrase>"}' | bash "[VAULT_PATH]/⚙️ Meta/scripts/graph-context-hook.sh"

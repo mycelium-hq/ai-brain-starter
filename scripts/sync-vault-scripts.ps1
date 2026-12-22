@@ -163,7 +163,21 @@ if ($scripts.Count -eq 0) {
 
 if (-not $DryRun) { New-Item -ItemType Directory -Force -Path (Join-Path $DestDir "_lib") | Out-Null }
 
-$Created = @(); $Updated = @(); $BackedUp = @(); $Absent = @(); $Errors = @()
+$Created = @(); $Updated = @(); $BackedUp = @(); $Absent = @(); $Errors = @(); $Kept = @()
+
+# Same rule as the .sh: a hook file of the person's own is never replaced.
+$HookScripts = @("session-end-hook.sh", "write-hook.sh", "graph-context-hook.sh")
+function Test-KitShipped($name, $path) {
+    $listFile = Join-Path $StarterDir "scripts/shipped-versions.txt"
+    if (-not (Test-Path -LiteralPath $listFile)) { return $false }
+    $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $path).ProviderPath)
+    $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes).Replace("`r", "")
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $sum = -join ($sha.ComputeHash([Text.Encoding]::GetEncoding(28591).GetBytes($text)) | ForEach-Object { $_.ToString("x2") })
+    if (Select-String -LiteralPath $listFile -SimpleMatch -Quiet -Pattern "$sum  scripts/$name") { return $true }
+    # Setup once had Claude type the session-end hook by hand; that one deletes waiting notes.
+    return ($name -eq "session-end-hook.sh" -and $text.Contains('session_label: "update pending"'))
+}
 
 foreach ($name in $scripts) {
     $from = "scripts"; if ($name.StartsWith("_lib/")) { $from = "hooks" }
@@ -174,6 +188,10 @@ foreach ($name in $scripts) {
         $same = $false
         try { $same = ((Get-FileHash $src).Hash -eq (Get-FileHash $dest).Hash) } catch { $same = $false }
         if ($same) { continue }
+        if (($HookScripts -contains $name) -and -not (Test-KitShipped $name $dest)) {
+            $Kept += "$name (yours: you wrote or changed it, so it was left as it is. The kit's copy is $src)"
+            continue
+        }
         if ($DryRun) { $Updated += "$name (would update)"; continue }
         try {
             Copy-Item -LiteralPath $dest -Destination "$dest.bak-$Stamp" -Force
@@ -204,6 +222,8 @@ Note "meta:  $Meta"
 Note ("Created:   {0}" -f $Created.Count);   foreach ($f in $Created)  { Note "  + $f" }
 Note ("Updated:   {0}" -f $Updated.Count);   foreach ($f in $Updated)  { Note "  ~ $f" }
 Note ("Backed up: {0}" -f $BackedUp.Count);  foreach ($f in $BackedUp) { Note "  b $f" }
+# Not Note: a file of theirs left alone is said even under -Quiet.
+if ($Kept.Count) { Write-Output ("Skipped:   {0}" -f $Kept.Count); foreach ($f in $Kept) { Write-Output "  s $f" } }
 Note ("Absent:    {0}" -f $Absent.Count)
 Note ("Errors:    {0}" -f $Errors.Count);    foreach ($f in $Errors)   { Note "  ! $f" }
 

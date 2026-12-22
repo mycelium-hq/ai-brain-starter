@@ -431,11 +431,7 @@ creationDate: YYYY-MM-DD
 
 ## [[Connection|Connected]]
 [[Adjacent Floor]] | [[Related Concept]]
-
-**Substack:** [Internal Design](https://adelaidadiazroa.substack.com/s/internal-design) | [Diseño Interior](https://adelaidadiazroa.substack.com/s/internal-design)
 ```
-
-**Existing notes:** Check each updated floor note for the bilingual Substack line at the bottom. Add if missing.
 
 Over time, clicking `[[Fear]]` won't show a textbook definition. It'll show YOUR fear: what triggers it, who brings it, what moves you out of it, and how it's changed over the months.
 

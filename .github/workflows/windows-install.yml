@@ -338,6 +338,11 @@ jobs:
         shell: pwsh
         run: python scripts/test_uninstall_hooks.py
 
+      # tickets#8897: a person's own hook with one of our file names is never replaced.
+      - name: install and sync keep the person's own hooks
+        shell: pwsh
+        run: python scripts/test_install_keeps_own_hooks.py
+
       # The journal self-heal's WINDOWS repair (mycelium-hq/tickets#77).
       # heal-journal-guard.py repairs a missing journal-preflight.py by launching
       # sync-vault-scripts.ps1 through pwsh or powershell. The end-to-end install
