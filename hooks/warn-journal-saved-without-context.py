@@ -2,7 +2,7 @@
 """Block journal-file saves when Step 0's context preflight never ran.
 
 Enforces Step 0 of daily-journal SKILL.md: the preflight runs before the opener,
-or right after the first save when the user has already written something.
+or right after the first save and its first take when the user has already written something.
 
 The first save is never refused. It carries `entry_status: captured`, and a
 check that fails must not cost the person what they wrote. What needs the marker

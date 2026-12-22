@@ -238,7 +238,7 @@ One calendar day = ONE journal entry that grows across sessions (an afternoon ch
 ### Step 0: Pull data sources per opt-in config (ALWAYS — config-gated)
 
 <!-- vault-only -->
-**0-RUN. Their words first, then the preflight.** If they have already written something, save it (Step 1.5) before this; nothing they wrote waits on a pull or a check. If they haven't, this is the first tool call of the `/journal`, before the opener. Non-negotiable either way.
+**0-RUN. Their words first, then the preflight.** If they have already written something, save it and add its first take (Steps 1.5 and 1.5b) before this; nothing they wrote waits on a pull or a check. If they haven't, this is the first tool call of the `/journal`, before the opener. Non-negotiable either way.
 
 ```
 python3 "⚙️ Meta/scripts/journal-preflight.py"
