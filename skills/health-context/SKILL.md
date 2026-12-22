@@ -11,11 +11,11 @@ This skill is invoked WITH another skill, never standalone. It's the "look up wh
 
 ## When to use
 
-- User invokes `/journal` or `/daily-journal`: pull `health_journal_context(today)` and prompt with HRV, sleep duration, sleep efficiency, steps, workouts
+- User invokes `/journal` or `/daily-journal`, and `body_health: on` in the `data_sources` at the top of `journal-config.md` (in the Meta folder): pull `health_journal_context(today)` and prompt with HRV, sleep duration, sleep efficiency, steps, workouts
 - User invokes `/coaching`: pull `health_coaching_context(start, end, vault_root)` for the coaching window
 - User invokes `/panel` or strategy/decision question fires the advisory panel: pull `health_panel_context(today, vault_root)` for delta-vs-7d
 - User invokes `/patterns`: pull `health_floor_correlation(metric, days, vault_root)` for HRV-vs-Floor and other biometric-vs-Floor patterns
-- User invokes `/weekly` or `/monthly` (insights): pull `health_weekly_rollup(week_start)` and fold into the review
+- User invokes `/weekly` or `/monthly` (insights), and `body_health: on` as above: pull `health_weekly_rollup(week_start)` and fold into the review
 
 Do NOT use for:
 - Querying live data without a prior import (suggest `/ingest-health` first)
@@ -34,7 +34,7 @@ If health-mcp is not registered, has no data, or the tool call errors:
 
 ### Inside daily-journal
 
-When the journal skill assembles its prompt, call `health_journal_context(date)` for today. Add to the prompt:
+Only when `body_health: on` in `journal-config.md`; it is off until the user says yes, and with it off you read and mention nothing. When the journal skill assembles its prompt, call `health_journal_context(date)` for today. Add to the prompt:
 
 ```
 Body context (today, from health-mcp):
@@ -79,7 +79,7 @@ When the patterns skill runs, call `health_floor_correlation(metric, days, vault
 
 ### Inside insights (weekly / monthly)
 
-When the insights skill runs `/weekly` or `/monthly`, call `health_weekly_rollup(week_start)` for each week in the review. Add to the rendered review:
+Only when `body_health: on` in `journal-config.md`, or the user asks for it in this chat. When the insights skill runs `/weekly` or `/monthly`, call `health_weekly_rollup(week_start)` for each week in the review. Add to the rendered review:
 
 - HRV avg / min / max
 - RHR avg / min / max
@@ -99,12 +99,12 @@ Never hardcode a path. Pass as a tool argument every call.
 
 ## Invocation pattern
 
-This skill does not have its own `/` slash command. It piggybacks on the host skill via the host skill's invocation. The host skill MUST call health-context at the start of its prompt-assembly phase, before LLM synthesis, so the body data is available throughout.
+This skill does not have its own `/` slash command. It piggybacks on the host skill via the host skill's invocation. When the user's health data is on for it, the host skill calls health-context at the start of its prompt-assembly phase, before LLM synthesis, so the body data is available throughout.
 
 Example (inside daily-journal's orchestrator):
 
 ```python
-# Inside daily-journal
+# Inside daily-journal, only with body_health: on
 try:
     body = await call_tool("health_journal_context", {"date_str": today.isoformat()})
     prompt += f"\nBody today: HRV {body['hrv_ms']}ms, RHR {body['rhr_bpm']} bpm, sleep {body['sleep_asleep_min']}min..."

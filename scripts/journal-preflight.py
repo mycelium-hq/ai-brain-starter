@@ -77,6 +77,11 @@ SOURCE_FETCHERS = {
 }
 
 
+# On without asking: numbers and notes that are the person's own. Every other
+# source reads messages, mail, a calendar or health, and waits for their yes.
+OWN_DATA = {"rescuetime", "session_captures", "todays_activity"}
+
+
 def _first_dir(*cands):
     for c in cands:
         p = os.path.join(VAULT, c)
@@ -99,20 +104,23 @@ def target_today():
 
 
 def read_config():
-    """Return (toggles dict, relational_names list). Fail-open: unknown/missing => all
-    sources ON (a silently-off source is the bug we're killing)."""
-    toggles = {k: True for k in SOURCE_FETCHERS}
+    """Return (toggles dict, relational_names list). Without the config, or for a
+    source it doesn't name, only the person's own data is on."""
+    toggles = {k: k in OWN_DATA for k in SOURCE_FETCHERS}
     toggles["live_refresh"] = True   # drain WhatsApp/iMessage exports before reading (live, not saved)
     relational = list(RELATIONAL_DEFAULTS)
     try:
-        txt = open(CONFIG, encoding="utf-8").read()
+        txt = open(CONFIG, encoding="utf-8-sig", errors="replace").read()
     except OSError:
         return toggles, relational
-    m = re.search(r"data_sources:\s*\n(.*?)(?:\n[A-Za-z_]+:|\n---)", txt, re.S)
+    # Only the settings at the top: the note goes on with examples that turn
+    # everything on.
+    top = re.match(r"\s*---[ \t]*\n(.*?)(?:\n---|\n```|\Z)", txt, re.S)
+    m = re.search(r"(?m)^data_sources[ \t]*:[^\n]*\n((?:[ \t#][^\n]*(?:\n|\Z)|\n)*)", top.group(1) if top else "")
     for line in (m.group(1).splitlines() if m else []):
-        mm = re.match(r"\s+([A-Za-z0-9_]+):\s*(on|off)\b", line)
+        mm = re.fullmatch(r"\s+([A-Za-z0-9_]+)[ \t]*:\s*[\"']?(\w+)[\"']?\s*(?:#.*)?", line)
         if mm and mm.group(1) in toggles:
-            toggles[mm.group(1)] = (mm.group(2) == "on")
+            toggles[mm.group(1)] = mm.group(2).lower() in ("on", "true", "yes", "si", "sí")
     rm = re.search(r"relational_priority:\s*\[([^\]]*)\]", txt)
     if rm:
         relational += [x.strip().strip("'\"").lower() for x in rm.group(1).split(",") if x.strip()]
@@ -151,7 +159,7 @@ def _fetcher(name):
     return p if os.path.exists(p) else None
 
 
-def refresh_message_exports(timeout=25, fresh_min=15):
+def refresh_message_exports(channels, timeout=25, fresh_min=15):
     """LIVE layer: drain WhatsApp/iMessage exports BEFORE reading, so the journal sees
     near-real-time messages instead of the 4h-cron snapshot ('look at live, not saved').
     FRESHNESS-AWARE: skip a channel already refreshed within `fresh_min` — so the common
@@ -159,6 +167,8 @@ def refresh_message_exports(timeout=25, fresh_min=15):
     (bounded) drain. On timeout/error, proceed with the on-disk copy. Returns refreshed."""
     done = []
     for w, ch in (("whatsapp-export-vault.sh", "WhatsApp"), ("imessage-export-vault.sh", "iMessage")):
+        if ch.lower() not in channels:
+            continue
         wp = os.path.expanduser(f"~/.local/bin/{w}")
         if not os.path.exists(wp):
             continue
@@ -305,13 +315,26 @@ def main():
     refreshed = []
     if toggles.get("whatsapp_24h") or toggles.get("imessage_24h"):
         if toggles.get("live_refresh", True):
-            refreshed = refresh_message_exports()
+            refreshed = refresh_message_exports(
+                [c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")])
         fp = _fetcher("journal-messages-fetch.py")
         if fp:
             # The interpreter already running this script, never a bare "python3": PATH can
             # put a shim first that refuses `python3 <script>` (exit 1), which leaves this
             # section as the shim's advice text instead of the messages.
             body, ok = _run([sys.executable, fp, "--since", since, "--until", until_d.isoformat()])
+            # The reader prints both apps; a yes to one is not a yes to the other. The
+            # last heading that names an app says whose lines these are.
+            asked = {c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")}
+            if len(asked) == 1:
+                kept, app = [], None
+                for line in body.splitlines(True):
+                    if line.startswith("#"):
+                        named = re.sub(r"[\s-]", "", line.lower())
+                        app = next((c for c in ("whatsapp", "imessage") if c in named), app)
+                    if app in asked:
+                        kept.append(line)
+                body = "".join(kept)
             body, rel_surfaced, probe = compress_surface_probe(body, relational)
             sections.append(("MESSAGES — family/partner + emotional threads in full; rest one-line (raw on disk)", body))
             (pulled if ok and body else failed).append("messages")
@@ -432,10 +455,13 @@ def main():
     print(f"_pulled: {', '.join(marker['sources_pulled']) or 'none'}"
           f" | failed: {', '.join(marker['sources_failed']) or 'none'}"
           f" | MCP-pending: {', '.join(marker['sources_pending_mcp']) or 'none'}_")
+    if not os.path.exists(CONFIG):
+        print("_journal-config.md doesn't exist yet, so messages, mail, calendar and health were left "
+              "alone. Create it (step 0-pre). If they turn a source on, run this again._")
     if rel_surfaced:
         print(f"_⭐ relational threads surfaced: {', '.join(rel_surfaced)}_")
     if probe:
-        print("\n★ PROBE THESE IN THE INTERVIEW (things she may not bring up herself — ask 'you haven't mentioned…'):")
+        print("\n★ PROBE THESE IN THE INTERVIEW (things they may not bring up themselves — ask 'you haven't mentioned…'):")
         for p in probe:
             print(f"  - {p}")
     for title, body in sections:
@@ -444,7 +470,9 @@ def main():
 
     if pending_mcp:
         print(f"\n{'='*72}\n## ▶ MCP PULLS THE SKILL MUST STILL MAKE (preflight can't call MCP)\n{'='*72}")
-        cal = f"time_min='{since}T00:00:00-05:00', time_max='{until_d.isoformat()}T23:59:59-05:00'"
+        zone = datetime.datetime.now().astimezone().strftime("%z")
+        zone = f"{zone[:3]}:{zone[3:]}"  # this computer's own
+        cal = f"time_min='{since}T00:00:00{zone}', time_max='{until_d.isoformat()}T23:59:59{zone}'"
         if "calendar" in pending_mcp:
             print(f"- CALENDAR: list the window's events with your connected calendar tool "
                   f"(list_events on Google's Calendar MCP, cal_list_events({cal}, verbose=true) on older installs) "

@@ -8,6 +8,8 @@ When the user types /weekly or /monthly, generate an insight report from their r
 
 > **`[VAULT_PATH]`** = the user's notes folder, the one that holds their `CLAUDE.md`. Folder names there may carry an emoji (`📓 Journals`, `⚙️ Meta`) or be in their language: use the one that exists.
 
+**Headless mode** (a scheduled job or `--print`, nobody to answer): write the report and nothing else. The index rebuild is fine; every step that edits or moves another note is not: no floor note, no rope added to one, no wikilinks in journal entries, no merged patterns, no decision filled in or archived. Put what you would have added in the report itself, and skip any question.
+
 ## Language
 
 Generate the entire report in the language the user writes in. If Spanish, all sections — coach, therapist, panel, floor notes — are in Spanish.
@@ -144,7 +146,7 @@ Goal: surface 1-2 connections invisible from sequential reading. The graph sees 
 
 The body has its own data and its own arc. When biometric / cycle / sleep / nutrition / lab data is available, it answers questions journals alone can't: which Floor-low days were physiology and which were content; whether the recovery score's "rest more" was the right prescription or whether the actual signal was "eat enough"; whether a Floor pattern this month is anniversary-coupled to the same month two years ago; whether a nutrient deficiency is masquerading as a low-mood pattern.
 
-**If the `health` MCP is not registered or returns errors, skip this entire section silently.** Graceful degradation, never block the main report.
+**Only when `body_health: on` in the `data_sources` at the top of `journal-config.md` (in the Meta folder), or the user asks for it in this chat. Otherwise, or if the `health` MCP is not registered or returns errors, skip this entire section silently.** Graceful degradation, never block the main report.
 
 #### Tools to call (weekly)
 

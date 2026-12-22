@@ -550,6 +550,9 @@ def reports_run_on_their_clock(s: Student) -> None:
     check(done.returncode == 0 and "Finished weekly report" in said and "report done" in said
           and "/insights" in seen.read_text(encoding="utf-8"), "the weekly report runs and says so",
           said + done.stdout + done.stderr)
+    asked = seen.read_text(encoding="utf-8")
+    check(0 < asked.find("write only two notes") < asked.find("insights/SKILL.md"),
+          "nobody is there, so the report is told first to change no other note", asked)
     if windows and os.environ.get("CI"):  # it would change a real computer's schedule
         saved = report("-Install", "-At", "07:30", path=path)
         due = s.run(["powershell", "-NoProfile", "-Command",
@@ -585,10 +588,61 @@ def first_weeks_check_in_once(s: Student) -> None:
           "the first weeks' question comes once, by the day they installed", seen)
 
 
+def private_until_they_say_yes(s: Student) -> None:
+    config = s.meta / "journal-config.md"
+    config.unlink(missing_ok=True)
+    chat = s.vault / "\U0001f916 AI Chats/Slack/work/ana.md"
+    chat.parent.mkdir(parents=True)
+    chat.write_text("PRIVATE-CHAT\n", encoding="utf-8")
+    (s.meta / "Email Needs You.md").write_text("PRIVATE-MAIL\n", encoding="utf-8")
+    private = {"whatsapp_24h", "imessage_24h", "email", "slack", "calendar", "body_health"}
+
+    def first_look() -> tuple[str, set]:
+        out = s.run([sys.executable, s.meta / "scripts/journal-preflight.py"]).stdout
+        marker = max((s.meta / ".journal-context").glob("*.json"))
+        return out, set(json.loads(marker.read_text(encoding="utf-8"))["config_enabled"])
+
+    out, on = first_look()
+    check(not on & private and "PRIVATE" not in out and "MCP PULLS" not in out,
+          "before they choose, the journal reads no messages, mail, calendar or health", [on, out[:600]])
+    shutil.copyfile(REPO / "templates/journal-config.md", config)
+    out, on = first_look()
+    check(not on & private and "session_captures" in on and "PRIVATE" not in out,
+          "the settings note as it comes keeps them off", [on, out[:600]])
+    config.write_text(config.read_text(encoding="utf-8").replace("  slack: off", "  slack: on"), encoding="utf-8")
+    out, on = first_look()
+    check(on & private == {"slack"} and "PRIVATE-CHAT" in out and "PRIVATE-MAIL" not in out,
+          "a yes to one source turns on that one", [on, out[:600]])
+    # The rest of that note is examples, one of them with everything on.
+    chosen = config.read_text(encoding="utf-8")
+    (s.meta / "scripts/journal-messages-fetch.py").write_text(
+        "print('# Messages\\n## WhatsApp\\n### Mom\\n## pasted\\nFROM-WHATSAPP\\n## iMessage\\n### Dad\\nFROM-IMESSAGE')\n",
+        encoding="utf-8")
+    config.write_text(chosen.replace("  imessage_24h: off", "  imessage_24h: on\n  live_refresh: off", 1), encoding="utf-8")
+    out, on = first_look()
+    check("FROM-IMESSAGE" in out and "FROM-WHATSAPP" not in out,
+          "a yes to iMessage shows no WhatsApp", [on, out[:600]])
+    for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
+        config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
+        out, on = first_look()
+        check(on & private == still, f"an example in the note is never taken for their choice ({line})", on)
+    config.write_text(chosen.replace("  slack: on", "  slack: on | off", 1), encoding="utf-8")
+    check(not first_look()[1] & private, "a half-written choice is not a yes")
+
+    look = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('c', sys.argv[1]); "
+            "c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c); print(c._health_in_journal(sys.argv[2]))")
+    for choice in ("off", "on"):
+        config.write_text(chosen.replace("  body_health: off", f"  body_health: {choice}", 1), encoding="utf-8")
+        said = s.run([sys.executable, "-c", look, REPO / "hooks/coach-auto-prescribe-on-journal.py", s.vault])
+        check(said.stdout.strip() == str(choice == "on"),
+              f"with health {choice}, the coach {'adds' if choice == 'on' else 'adds no'} health to their journal", said.stderr)
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
          update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
          goodbye_only_on_goodbye, documented_commands_run,
-         reports_run_on_their_clock, first_weeks_check_in_once]
+         reports_run_on_their_clock, first_weeks_check_in_once,
+         private_until_they_say_yes]
 
 
 def main() -> int:

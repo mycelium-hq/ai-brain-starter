@@ -31,7 +31,8 @@ What it does:
      credentials set, only if the last import is > 24h old. Multi-day
      catch-up if user has been absent.
   2. Backfill yesterday's journal entry via
-     scripts/backfill-journal-body-context.py.
+     scripts/backfill-journal-body-context.py, when journal-config.md has
+     `body_health: on`.
   3. Look up today's coach prescription; if none, create one via the
      coach.decide_workout_type decision tree.
   4. Surface a one-line summary as additionalContext.
@@ -48,6 +49,8 @@ Granular bypass: HEALTH_AUTO_SYNC_BYPASS=1 (skips only the sync step).
 """
 from __future__ import annotations
 
+# utf8-stdout-ok: json.dumps escapes non-ASCII characters before writing.
+import importlib.util
 import json
 import os
 import subprocess
@@ -79,6 +82,7 @@ def _find_repo_root() -> Path | None:
 
 def _read_profile() -> dict | None:
     """Read coach-profile.yaml from VAULT_ROOT/Meta/coach-profile.yaml."""
+    # vault-root-ok: one coach per computer, in the vault the person set it up in
     vroot = os.environ.get("VAULT_ROOT")
     if not vroot:
         return None
@@ -100,6 +104,21 @@ def _read_profile() -> dict | None:
             except Exception:
                 return None
     return None
+
+
+def _health_in_journal(vault_root: str) -> bool:
+    """`body_health: on` in the vault's journal-config.md, read by the journal's own reader."""
+    for meta in ("⚙️ Meta", "Meta"):
+        script = Path(vault_root) / meta / "scripts" / "journal-preflight.py"
+        if script.is_file():
+            try:
+                spec = importlib.util.spec_from_file_location("_journal_preflight", str(script))
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return bool(mod.read_config()[0].get("body_health"))
+            except Exception:
+                return False
+    return False
 
 
 def _emit_silent() -> None:
@@ -347,8 +366,8 @@ def main() -> int:
         script = repo_root / "scripts" / "backfill-journal-body-context.py"
         if script.is_file():
             yesterday = today - timedelta(days=1)
-            vroot = os.environ.get("VAULT_ROOT", "")
-            if vroot:
+            vroot = os.environ.get("VAULT_ROOT", "")  # vault-root-ok: the vault that profile came from
+            if vroot and _health_in_journal(vroot):
                 try:
                     proc = subprocess.run(
                         # sys.executable, not /usr/bin/python3: that absolute
@@ -356,7 +375,8 @@ def main() -> int:
                         [sys.executable or "python3", str(script),
                          "--start", yesterday.isoformat(), "--end", yesterday.isoformat(),
                          "--vault-root", vroot, "--llm-model", "python"],
-                        capture_output=True, text=True, timeout=30, check=False,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace",
+                        timeout=30, check=False,
                     )
                     if proc.returncode == 0 and "backfilled" in proc.stdout:
                         last_line = [l for l in proc.stdout.splitlines() if "Done" in l]
