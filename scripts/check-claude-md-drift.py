@@ -63,7 +63,7 @@ def parse_claude_md(claude_md: Path) -> dict:
     """Extract sections from CLAUDE.md."""
     if not claude_md.is_file():
         return {}
-    text = claude_md.read_text(encoding="utf-8")
+    text = claude_md.read_text(encoding="utf-8", errors="replace")
     out = {"raw": text, "sections": {}}
     current = None
     buffer = []
@@ -146,13 +146,13 @@ def collect_recent_corpus(vault: Path, days: int) -> str:
             for f in d.glob("*.md"):
                 if f.is_file() and f.stat().st_mtime >= cutoff:
                     try:
-                        sources.append(f.read_text(encoding="utf-8"))
+                        sources.append(f.read_text(encoding="utf-8", errors="replace"))
                     except OSError:
                         pass
     captures = meta / "Session Captures.md"
     if captures.is_file() and captures.stat().st_mtime >= cutoff:
         try:
-            sources.append(captures.read_text(encoding="utf-8"))
+            sources.append(captures.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             pass
     j = find_journals_dir(vault)
@@ -160,7 +160,7 @@ def collect_recent_corpus(vault: Path, days: int) -> str:
         for f in j.rglob("*.md"):
             if f.is_file() and f.stat().st_mtime >= cutoff:
                 try:
-                    sources.append(f.read_text(encoding="utf-8"))
+                    sources.append(f.read_text(encoding="utf-8", errors="replace"))
                 except OSError:
                     pass
     return "\n\n".join(sources)
@@ -225,7 +225,7 @@ def render_report(report: dict) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))
+    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))  # vault-root-ok: --vault-root always wins, and the skills pass it; run by hand, the env var or this folder
     ap.add_argument("--days", type=int, default=90)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--quiet", action="store_true")

@@ -50,11 +50,13 @@ mkdir -p "$base/single/Meta/Decisions"
 check "single plain Meta -> picks it" \
   "$base/single/Meta" "$(python3 "$RESOLVER" "$base/single" Decisions)"
 
-# --- Fixture C: neither variant has the subfolder (documented fallback) ------
+# --- Fixture C: neither variant has the subfolder -> the human folder --------
+# A new vault has no Decisions/ yet, so this fallback decides where the journal
+# index and session notes go.
 mkdir -p "$base/nosub/Meta"
 mkdir -p "$base/nosub/⚙️ Meta"
-check "neither has subfolder -> first sorted Meta" \
-  "$base/nosub/Meta" "$(python3 "$RESOLVER" "$base/nosub" Decisions)"
+check "neither has subfolder -> human emoji Meta" \
+  "$base/nosub/⚙️ Meta" "$(python3 "$RESOLVER" "$base/nosub" Decisions)"
 
 # --- Fixture D: no Meta folder at all -> non-zero exit, no output ------------
 mkdir -p "$base/empty"

@@ -70,6 +70,15 @@ Maintenance runbook:
 import os
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from _meta_resolver import find_journal_dir
+except ImportError:  # copied without its neighbour, or next to an older one
+    def find_journal_dir(vault):
+        names = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios", "📓 Diario", "Diario")
+        return next((p for p in (Path(vault) / n for n in names) if p.is_dir()), None)
 
 VAULT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -112,15 +121,6 @@ def _detect_team_vault(vault_path: str) -> str:
     return ""
 
 
-def _find_journal_dir(vault_path: str) -> str:
-    """Locate the journals folder. Tries common names; falls back to emoji form."""
-    for name in ("📓 Journals", "Journals", "📔 Journal", "Journal"):
-        p = os.path.join(vault_path, name)
-        if os.path.isdir(p):
-            return p
-    return os.path.join(vault_path, "📓 Journals")
-
-
 def _discover_subdirs(parent: str) -> list:
     """List immediate subdirectories of `parent`, skipping hidden and excluded."""
     if not parent or not os.path.isdir(parent):
@@ -135,7 +135,7 @@ def _discover_subdirs(parent: str) -> list:
 
 
 TEAM_VAULT_PREFIX = _detect_team_vault(VAULT)
-JOURNAL_DIR = _find_journal_dir(VAULT)
+JOURNAL_DIR = str(find_journal_dir(VAULT) or os.path.join(VAULT, "📓 Journals"))
 
 # Concept directories scanned for the personal-scope term list.
 # Hardcoded defaults cover the ai-brain-starter standard folder layout;
@@ -154,6 +154,7 @@ else:
         os.path.join(VAULT, "🧠 Psychology"),
         os.path.join(VAULT, "Psychology"),
         os.path.join(VAULT, "📝 Notes"),
+        os.path.join(VAULT, "📝 Notas"),
         os.path.join(VAULT, "Notes"),
         os.path.join(VAULT, "🌱 Curiosities"),
         os.path.join(VAULT, "👤 CRM"),

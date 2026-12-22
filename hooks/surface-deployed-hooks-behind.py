@@ -156,7 +156,9 @@ def _skill_drift_message() -> str | None:
     """MYC-3076: surface bare `~/.claude/skills/<name>` copies whose SKILL.md has
     fallen behind the clone's bundled copy. Uses sync-skills.classify_drift (the
     skill-model source of truth) so it reports exactly what a sync would touch.
-    Honors the same pin escape-hatch; any error -> None (fail open)."""
+    Also the one-time move of the choices in an older journal skill
+    (answers_message). Honors the same pin escape-hatch; any error -> None
+    (fail open)."""
     settings_path = Path(
         os.environ.get("ABS_SETTINGS_JSON")
         or (Path.home() / ".claude" / "settings.json")
@@ -174,7 +176,12 @@ def _skill_drift_message() -> str | None:
             os.environ.get("ABS_SYNC_INSTALL_DIR")
             or (Path.home() / ".claude" / "skills")
         )
-        return ss.drift_message(ss.classify_drift(clone_skills, install_root))
+        drifts = ss.classify_drift(clone_skills, install_root)
+        own = ss.own_journal_copies(clone_skills, install_root)
+        if own:  # one request about the journal, not two that disagree
+            drifts = [d for d in drifts if d["name"] != "daily-journal"]
+        parts = (ss.drift_message(drifts), ss.answers_message(own))
+        return "\n\n".join(p for p in parts if p) or None
     except Exception:
         return None
 
@@ -424,9 +431,11 @@ def _drift_message() -> str | None:
     committed = _committed_by_event(template, owned_basenames, depends_on_vault, deploy_skips)
     deployed = _deployed_by_event(settings, owned_basenames)
 
+    # Never ask for the developer checks this account left out.
+    left_out = getattr(installer, "left_out_hooks", lambda _dir: set())(settings_path.parent)
     missing: dict[str, set[str]] = {}
     for event, bns in committed.items():
-        gap = bns - deployed.get(event, set())
+        gap = bns - deployed.get(event, set()) - left_out
         if gap:
             missing[event] = gap
 

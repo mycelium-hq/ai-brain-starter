@@ -83,6 +83,9 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _meta_resolver import find_meta_dir  # noqa: E402
+
 try:
     import yaml
 except ImportError:
@@ -477,8 +480,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     vault_root = args.vault_root.expanduser().resolve()
-    learnings_dir = vault_root / "Meta" / "Learnings"
-    candidates_dir = vault_root / "Meta" / "Promotion-Candidates"
+    meta_dir = find_meta_dir(vault_root, ("Learnings",)) or vault_root / "Meta"
+    learnings_dir = meta_dir / "Learnings"
+    candidates_dir = meta_dir / "Promotion-Candidates"
     state_path = vault_root / STATE_FILENAME
 
     # Re-assert sink self-protection every run (self-heals older installs whose

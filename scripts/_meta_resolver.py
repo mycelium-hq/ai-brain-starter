@@ -10,8 +10,8 @@ Background:
 
 Fix:
     Each caller passes the subfolder it actually reads from. The resolver picks
-    whichever Meta variant contains that subfolder. Falls back to first Meta
-    found if neither variant has it (single-Meta vaults still work).
+    whichever Meta variant contains that subfolder. If none has it, the decorated
+    folder wins over plain "Meta" (single-Meta vaults still work).
 
 Usage:
     from _meta_resolver import find_meta_dir
@@ -19,13 +19,15 @@ Usage:
     meta = find_meta_dir(vault_root, ("graphify-out",))         # graphify scripts
     meta = find_meta_dir(vault_root, ("Workflows", "Exceptions", "Facts", "Decisions"))
 
-Don't use this in scripts that intentionally want plain Meta/ (e.g.
-promote-episodic-to-procedural reads Learnings/ which lives in plain Meta).
+Learnings/ follows the same rule: pass ("Learnings",) and a vault that already
+keeps it in plain Meta stays there, while any other vault uses the Meta folder
+it has. Never create a second one.
 """
 
 from __future__ import annotations
 
 import sys
+import unicodedata
 from pathlib import Path
 
 
@@ -36,19 +38,50 @@ def find_meta_dir(
     """Auto-detect the Meta folder, preferring the variant containing
     `prefer_subfolders`.
 
-    Returns the matching Meta path, or the first Meta-suffixed dir as fallback,
-    or None if none exist.
+    Returns the matching Meta path, else the decorated one ("⚙️ Meta") before a
+    plain "Meta", or None if none exist.
     """
     if not vault_root.is_dir():
         return None
-    candidates = [
-        c for c in sorted(vault_root.iterdir())
-        if c.is_dir() and c.name.endswith("Meta")
-    ]
+    candidates = sorted(
+        (c for c in vault_root.iterdir()
+         if c.is_dir() and c.name.endswith("Meta")),
+        key=lambda c: (c.name == "Meta", c.name),
+    )
     for c in candidates:
         if any((c / sub).exists() for sub in prefer_subfolders):
             return c
     return candidates[0] if candidates else None
+
+
+# Setup names the folders in the person's own language (phase 1), with or without an emoji.
+JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario", "Diários", "Diário",
+                     "Journaux", "Tagebücher", "Tagebuch")
+# The order the scripts have always used: a vault with two of these keeps the one it had.
+_JOURNAL_DIRS_FIRST = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios",
+                       "📓 Diario", "Diario", "📓 Diário", "Diário")
+
+
+def find_journal_dir(vault_root: Path | str) -> Path | None:
+    """The vault's journal folder, or None. The one lookup every script uses.
+
+    The name as setup writes it ("📓 Journals") wins, then the bare name, and only then
+    one with another symbol: "🗄️ Journals" can be an archive. A word before the name is
+    another folder: "Travel Journals" never matches.
+    """
+    try:
+        found = {unicodedata.normalize("NFC", c.name): c for c in sorted(Path(vault_root).iterdir())
+                 if c.is_dir() and not c.name.startswith(".")}
+    except OSError:
+        return None
+    for spelled in (*_JOURNAL_DIRS_FIRST, *(e + n for n in JOURNAL_DIR_NAMES for e in ("📓 ", "", "📔 "))):
+        if spelled in found:
+            return found[spelled]
+    for name in JOURNAL_DIR_NAMES:
+        for spelled, folder in found.items():
+            if spelled.endswith(name) and not any(ch.isalnum() for ch in spelled[:-len(name)]):
+                return folder
+    return None
 
 
 def _cli(argv: list[str]) -> int:

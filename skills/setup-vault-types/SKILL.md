@@ -36,17 +36,17 @@ output_shape:
 
 # /setup-vault-types
 
-> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). Shared starter files live at the repo root two levels up: `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
+> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). **`{STARTER}`** = the starter's own folder, with the files the skills share: `{SKILL_DIR}/../ai-brain-starter` when it exists, otherwise `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
 
-Figure out which doc types belong in this vault, then wire the right extractors.
+Figure out which doc types belong in this vault, and add the ones the starter doesn't have.
 
 ## Why
 
-`/second-brain-mapping` ships with 18 extractors. You probably don't need all of them. This wizard:
+`/second-brain-mapping` ships with 18 extractors, all ready: each reads only the notes whose `type:` names it. This wizard:
 
 1. Asks what kinds of notes you take
-2. Enables the matching extractors
-3. Offers to scaffold new extractors for types we don't ship
+2. Shows what the matching extractors will add
+3. Offers to write new extractors for types we don't ship
 
 No "start small" suggestion. You get all the capability for the types you have.
 
@@ -57,7 +57,7 @@ No "start small" suggestion. You get all the capability for the types you have.
 Scan the vault for files already declaring `type:` in frontmatter:
 
 ```bash
-cd "$(vault-root)"
+cd "[VAULT_PATH]"
 grep -rh "^type:" --include="*.md" -I . 2>/dev/null \
   | sed 's/^type:\s*//' | sort | uniq -c | sort -rn | head -30
 ```
@@ -106,22 +106,9 @@ Custom:
   [+] Add your own type
 ```
 
-### Step 3 — Install selected extractors
+### Step 3 — Show what they get
 
-For each checked type, symlink its extractor into the vault's `scripts/extractors/` dir. Leave unchecked types uninstalled — no wasted files.
-
-```bash
-VAULT="$(vault-root)"
-STARTER="{SKILL_DIR}/../.."  # the starter repo root, two levels above this skill's folder
-for type in ${SELECTED_TYPES[@]}; do
-  ln -sf "$STARTER/scripts/extractors/$type.py" "$VAULT/scripts/extractors/$type.py"
-done
-# Always install base + floors + dispatcher
-ln -sf "$STARTER/scripts/extractors/_base.py" "$VAULT/scripts/extractors/_base.py"
-ln -sf "$STARTER/scripts/extractors/_floors.py" "$VAULT/scripts/extractors/_floors.py"
-ln -sf "$STARTER/scripts/extractors/_dispatcher.py" "$VAULT/scripts/extractors/_dispatcher.py"
-ln -sf "$STARTER/scripts/extractors/schemas.yaml" "$VAULT/scripts/extractors/schemas.yaml"
-```
+Nothing to install: the starter's extractors run from its own folder. For each picked type, say in one line which fields it adds (`{STARTER}/scripts/extractors/schemas.yaml`), and that a note needs `type: <name>` at the top to be read.
 
 ### Step 4 — Custom type flow (if user picks "Add your own")
 
@@ -132,7 +119,7 @@ Prompt for:
 Generate the extractor scaffold:
 
 ```python
-# scripts/extractors/<typename>.py
+# [VAULT_PATH]/scripts/extractors/<typename>.py
 from _base import count_words, iso_date_from, extract_section, wikilinks_in, ExtractionResult
 
 AUTO_FIELDS = ("<field1>", "<field2>", ...)
@@ -145,18 +132,9 @@ def extract(filepath, body, fm, context):
     return ExtractionResult(fields, AUTO_FIELDS, auto_fields=AUTO_FIELDS)
 ```
 
-Also append the new type to `schemas.yaml`:
+Write it only in the vault, never in the starter's folder: an update replaces what is there.
 
-```yaml
-<typename>:
-  folder_hint: "<user-provided>"
-  fields:
-    - <field1>
-    - <field2>
-    ...
-```
-
-Tell the user: *"I scaffolded the extractor. Open `scripts/extractors/<typename>.py` and fill in the regex/section-parsing logic for each field. Then run `/second-brain-mapping --type <typename>` to test."*
+Tell the user: *"I scaffolded the extractor. Open `scripts/extractors/<typename>.py` in your vault and fill in the regex/section-parsing logic for each field. Then run `/second-brain-mapping --type <typename>` to test."*
 
 ### Step 5 — First run
 
@@ -164,7 +142,7 @@ Offer to run `/second-brain-mapping --metadata-only --dry-run` to preview what w
 
 ### Step 6 — Teach the Dataview queries
 
-After first real run, show them 3-5 Dataview queries they can now run on their data. Use the `example_query` field from `schemas.yaml` for each type they enabled. Example:
+After first real run, show them 3-5 Dataview queries they can now run on their data. Use the `example_query` field from `{STARTER}/scripts/extractors/schemas.yaml` for each type they enabled. Example:
 
 ```
 Now that you've extracted book metadata, try this query on any note:
@@ -182,7 +160,7 @@ SORT book_rating_1_5 DESC
 - No "start small" recommendation. The user gets all capability for their doc types.
 - No fabricated types. Only types they've confirmed they actually have, or scaffolds for custom types they explicitly name.
 - Every custom extractor starts as a scaffold, not a guess. The user fills in the extraction logic.
-- Idempotent: re-running `/setup-vault-types` doesn't break existing configuration — just updates the symlinks.
+- Idempotent: re-running `/setup-vault-types` doesn't break existing configuration, and an update of the starter never touches the vault's own extractors.
 
 ## Related skills
 

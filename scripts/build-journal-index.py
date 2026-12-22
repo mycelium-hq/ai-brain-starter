@@ -51,6 +51,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 from _meta_resolver import find_meta_dir  # noqa: E402
+try:
+    from _meta_resolver import JOURNAL_DIR_NAMES, find_journal_dir
+except ImportError:  # an older resolver in the vault
+    JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario")
+
+    def find_journal_dir(vault):
+        names = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios", "📓 Diario", "Diario")
+        return next((p for p in (Path(vault) / n for n in names) if p.is_dir()), None)
 
 # `_lib` is a PACKAGE at hooks/_lib/ in the repo checkout, and this script is ALSO
 # synced into a live vault at <meta>/scripts/ (VAULT_SCRIPTS in
@@ -98,45 +106,11 @@ def _parse_inline_list(v):
     return v
 
 
-JOURNAL_DIR_CANDIDATES = (
-    "📓 Journals", "Journals",       # en (Phase 3 default)
-    "📔 Journal", "Journal",
-    "📓 Diarios", "Diarios",         # es (what Phase 1 tells the installer to create)
-    "📓 Diario", "Diario",           # es, singular variant
-    "📓 Diário", "Diário",           # pt
-)
-
-
-
 # Second layer: skip report subfolders outright, so a report that is missing its
 # `type` field still never reaches the index. Same localization spread as
-# JOURNAL_DIR_CANDIDATES above — the insights skill saves reports under a
+# JOURNAL_DIR_NAMES in _meta_resolver.py — the insights skill saves reports under a
 # folder named in the vault's own language.
 DEFAULT_EXCLUDE_DIRS = ("Resúmenes", "Resumenes", "Summaries", "Reports", "Resumos")
-
-
-def find_journal_dir(vault):
-    """Auto-detect the journal folder, mirroring what find_meta_dir does for Meta.
-
-    The --journal-dir default was the hardcoded English "Journals", but Phase 3
-    creates a LOCALIZED folder on a non-English install ("📓 Diario" on es), and
-    insights/SKILL.md invokes this script with NO arguments — so that default was
-    the only thing ever consulted. Result: /weekly and /monthly died with
-    "journal directory not found" on every non-English vault.
-
-    Returns None when nothing matches, so the caller still fails loud rather
-    than inventing a folder (same contract as the Meta resolver).
-
-    NOTE: no `str | None` return annotation — insights/SKILL.md runs this with
-    /usr/bin/python3, which is 3.9 on macOS, and this module has no
-    `from __future__ import annotations`, so a PEP 604 union would crash at
-    import time. (gate (a) of scripts/ci.sh guards this class.)
-    """
-    for name in JOURNAL_DIR_CANDIDATES:
-        p = os.path.join(vault, name)
-        if os.path.isdir(p):
-            return p
-    return None
 
 
 def main():
@@ -167,7 +141,7 @@ def main():
         if journal_dir is None:
             print(
                 f"journal directory not found under {vault} "
-                f"(tried: {', '.join(JOURNAL_DIR_CANDIDATES)}). "
+                f"(tried: {', '.join(JOURNAL_DIR_NAMES)}). "
                 f"Pass --journal-dir if yours is named differently.",
                 file=sys.stderr,
             )

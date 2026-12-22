@@ -80,7 +80,7 @@ def load_schema(schema_path: Path) -> dict:
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _meta_resolver import find_meta_dir as _find_meta_dir_helper  # noqa: E402
+from _meta_resolver import JOURNAL_DIR_NAMES, find_journal_dir, find_meta_dir as _find_meta_dir_helper  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 from _lib.safe_read import safe_read_text  # noqa: E402
 
@@ -90,13 +90,11 @@ def find_meta_dir(vault: Path) -> Path:
 
 
 def find_journals_dir(vault: Path) -> Path | None:
-    """Auto-detect Journals folder (with or without emoji prefix)."""
+    """The journal folder, else a "Daily Logs" one."""
     if not vault.is_dir():
         return None
-    for child in sorted(vault.iterdir()):
-        if child.is_dir() and ("Journal" in child.name or "Daily Logs" in child.name):
-            return child
-    return None
+    return find_journal_dir(vault) or next(
+        (c for c in sorted(vault.iterdir()) if c.is_dir() and "Daily Logs" in c.name), None)
 
 
 def extract_frontmatter(text: str) -> tuple[str | None, str | None]:
@@ -429,7 +427,7 @@ def main() -> int:
                 type_name = "decision"
             elif "Sessions" in path.parts:
                 type_name = "session"
-            elif any("Journal" in p or "Daily Logs" in p for p in path.parts):
+            elif any(p.endswith(JOURNAL_DIR_NAMES) or "Daily Logs" in p for p in path.parts):
                 type_name = "journal"
             else:
                 if not args.quiet:

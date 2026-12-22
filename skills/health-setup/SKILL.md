@@ -89,11 +89,15 @@ health_cycle_context("2026-05-09")
 health_longevity_panel("2026-05-09")
 ```
 
+### Step 5b: Ask if the journal may use it
+
+Ask once: "Want me to look at your sleep, heart rate and workouts when you journal? They are stored on this computer, and I read them in our chat." On a yes, set `body_health: on` in the `data_sources` at the top of `journal-config.md` in their Meta folder (if it isn't there yet, start it from the journal-config template that comes with AI Brain Starter). It is off until then, so without this the journal shows none of what was just imported. On a no, write `body_health: off  # asked` and don't ask again. If it is already on, or that `# asked` is there, don't ask.
+
 ### Step 6: Suggest the ongoing cadence
 
 For Apple Health: re-export from iOS every 1-4 weeks.
 
-For Oura + Fitbit: a daily scheduled task. Suggest creating one via the `/schedule` skill — pull yesterday's data every morning at 6am. The scheduled task call is:
+For Oura + Fitbit: a daily scheduled task. Suggest creating one on this computer with `mcp__scheduled-tasks__create_scheduled_task` (never the cloud `schedule` skill: the health data is here) — pull yesterday's data every morning at 6am, their own time. The scheduled task call is:
 
 ```
 health_import_oura(start="<yesterday>", end="<yesterday>")

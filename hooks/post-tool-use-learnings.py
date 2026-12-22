@@ -13,7 +13,9 @@ Fires after every Bash, Edit, Write, or Agent tool call. Two trigger conditions:
 
 When either fires, the hook appends one Learning file to:
 
-    <vault-root>/Meta/Learnings/<YYYY-MM-DD>-<sha8>.md
+    <vault-root>/<Meta folder>/Learnings/<YYYY-MM-DD>-<sha8>.md
+
+(the vault's own Meta folder, e.g. "⚙️ Meta"; never a second one).
 
 The file's frontmatter follows the closed-loop learning contract:
 
@@ -60,6 +62,13 @@ except ImportError:
 
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
+sys.path.insert(1, str(HOOK_DIR.parent / "scripts"))
+
+try:
+    from _meta_resolver import find_meta_dir
+except Exception:
+    def find_meta_dir(vault_root, prefer_subfolders=()):  # nothing is captured
+        return None
 
 try:
     from _lib.secret_patterns import redact as _redact_secrets
@@ -333,7 +342,10 @@ def write_learning(
     learning_text: str | None,
     session_id: str,
 ) -> Path | None:
-    learnings_dir = vault_root / "Meta" / "Learnings"
+    meta_dir = find_meta_dir(vault_root, ("Learnings",))
+    if meta_dir is None:
+        return None
+    learnings_dir = meta_dir / "Learnings"
     try:
         learnings_dir.mkdir(parents=True, exist_ok=True)
     except OSError:

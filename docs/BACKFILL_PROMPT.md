@@ -47,7 +47,7 @@ Run the backfill end-to-end. Use the cheapest model for the per-entry interpreta
    - Any errors
    - One or two sample entries' body-track sections (the actual rendered prose, not raw data) so I can verify the voice + format
 
-7. After verification, set up the daily ongoing run via `/schedule`:
+7. After verification, set up the daily ongoing run as a scheduled task on this computer (`mcp__scheduled-tasks__create_scheduled_task`; it runs in my time zone while the Claude app is open):
    - Cadence: every morning at 7am local time
    - Body: `/usr/bin/python3 "$REPO_ROOT/scripts/backfill-journal-body-context.py" --start "$(date -v-1d +%F)" --end "$(date -v-1d +%F)" --vault-root "$VAULT_ROOT" --llm-model python`
    - That's "backfill yesterday, every morning, forever."

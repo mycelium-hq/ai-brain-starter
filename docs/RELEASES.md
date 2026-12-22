@@ -11,9 +11,9 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
-## 2026-12-21: v1.7.0: `/humanizer` runs again, plus everything since 1.6.0
+## 2026-12-22: v1.7.0: safer notes, whole updates on Windows, and `/humanizer` runs again
 
-`/humanizer` runs again, the journal holds you to what you choose, `/connect-github` connects GitHub for you, Granola is added through Claude Code (`/mcp`), and Google connects through Claude's connectors or Google's own MCP. Installed from a release? The next automatic update brings it. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md).
+Your notes and choices survive updates, private sources stay off until you say yes, updates arrive whole on Windows (accents in the user name included), the journal holds you to what you choose, and `/humanizer` runs again. Installed from release 1.6.0? The next automatic update brings it. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md).
 
 ---
 
