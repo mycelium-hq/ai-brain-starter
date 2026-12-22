@@ -109,9 +109,9 @@ Both are wired into `hooks.json` with file-exists guards — if the user removes
 
 ```bash
 # Install the conditional ones that apply to your setup:
-cp ~/.claude/skills/ai-brain-starter/hooks/block-raw-vault-git.py ~/.claude/hooks/
-cp ~/.claude/skills/ai-brain-starter/hooks/block-vault-git-fullwalk.py ~/.claude/hooks/
-cp ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/block-raw-vault-git.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/block-vault-git-fullwalk.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
 ```
 
 The two git-guard hooks DETECT the vault from the path each command targets — any ancestor directory holding a `Meta`-suffixed folder counts — so they protect every vault on the machine, not one. `VAULT_ROOT` is only a fallback for when detection finds nothing; setting it is optional and it does NOT scope them to a single vault. **Leaving it unset does not disable them**: if you keep notes in a folder with a `Meta` subfolder, these hooks will fire there. Emergency bypass for blocked git commands: `GIT_VAULT_BYPASS=1 git ...` — that prefix applies to the command it prefixes, not to the whole line, and `export GIT_VAULT_BYPASS=1` disarms them for the session.

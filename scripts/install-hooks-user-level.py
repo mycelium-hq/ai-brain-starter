@@ -1659,6 +1659,96 @@ def remove_project_hooks(vault: str, template: dict) -> int:
     return removed
 
 
+# A person can have a hook of their own named like one of the kit's. Every pass of an
+# install tells hooks apart by file name, so theirs are set aside first and put back.
+_SCRIPT_PATH_RE = re.compile(
+    r"""["']([^"']+\.(?:py|sh))["']|([^\s"'|&;()<>=]+\.(?:py|sh))(?![\w.-])""")
+
+
+def _kit_has_shipped(file: Path, kit: Path, rel: str) -> bool:
+    """True when this file is a version of the kit's <rel>: today's, or one git still has.
+
+    Without git only today's counts, so anything else is taken to be the person's."""
+    try:
+        data = file.read_bytes()
+        ours = kit / rel
+        if ours.is_file() and ours.read_bytes().replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n"):
+            return True
+        if not (kit / ".git").exists():  # never ask a repository further up
+            return False
+        git = ["git", "-C", str(kit)]
+        blob = subprocess.run([*git, "hash-object", "--stdin", f"--path={rel}"], input=data,
+                              capture_output=True, timeout=30)
+        return blob.returncode == 0 and subprocess.run(
+            [*git, "cat-file", "-e", blob.stdout.decode("ascii").strip()],
+            capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _their_script(command: str, kit: Path, names: set[str]) -> str | None:
+    """The person's own script this command runs, when it is named like one of the kit's."""
+    for quoted, bare in _SCRIPT_PATH_RE.findall(command):
+        raw = quoted or bare
+        written = raw.replace("\\", "/")
+        name = written.rsplit("/", 1)[-1]
+        # The kit's own folders, and the notes folder's scripts (the sync guards those).
+        if name not in names or _KIT_FOLDER_RE.search(written) or "Meta/scripts/" in written:
+            continue
+        file = Path(os.path.expandvars(os.path.expanduser(raw)))
+        if not (file.is_absolute() and file.is_file()):
+            continue
+        rel = f"scripts/{name}" if (kit / "scripts" / name).is_file() else f"hooks/{name}"
+        if not _kit_has_shipped(file, kit, rel):
+            return raw
+    return None
+
+
+def set_aside_their_hooks(settings: dict, kit: Path, names: set[str]) -> tuple[dict, dict, list[str]]:
+    """`settings` with each of those hooks swapped for a placeholder no pass recognises,
+    the hooks by placeholder, and the scripts they run."""
+    out = json.loads(json.dumps(settings))
+    aside: dict[str, dict] = {}
+    scripts: list[str] = []
+    hooks = out.get("hooks") if isinstance(out, dict) else None
+    for groups in hooks.values() if isinstance(hooks, dict) else ():
+        for group in groups if isinstance(groups, list) else ():
+            items = group.get("hooks") if isinstance(group, dict) else None
+            for i, hook in enumerate(items if isinstance(items, list) else ()):
+                command = hook.get("command") if isinstance(hook, dict) else None
+                theirs = _their_script(command, kit, names) if isinstance(command, str) else None
+                if theirs:
+                    placeholder = f"__their_hook_{len(aside)}__"
+                    aside[placeholder] = hook
+                    scripts.append(theirs)
+                    items[i] = {"type": "command", "command": placeholder}
+    return out, aside, scripts
+
+
+def put_back_their_hooks(settings: dict, aside: dict) -> dict:
+    for groups in (settings.get("hooks") or {}).values():
+        for group in groups:
+            if "hooks" in group:
+                group["hooks"] = [aside.get(h.get("command"), h) if isinstance(h, dict) else h
+                                  for h in group["hooks"]]
+    return settings
+
+
+def their_home_files(kit: Path, config_dir: Path) -> set[str]:
+    """Files under ~/.claude/hooks, among those this installer copies there, that are the person's."""
+    names = [*HOME_HOOKS_INSTALLER_DEPLOYS, *(f"_lib/{n}" for n in HOME_HOOKS_LIB_DEPS)]
+    return {n for n in names if (config_dir / "hooks" / n).is_file()
+            and not _kit_has_shipped(config_dir / "hooks" / n, kit, f"hooks/{n}")}
+
+
+def run_from_kit_folder(template: dict, names: set[str]) -> dict:
+    """The template with these hooks run from the kit's own folder, not ~/.claude/hooks."""
+    text = json.dumps(template)
+    for name in names:
+        text = text.replace(f"~/.claude/hooks/{name}", f"~/.claude/skills/ai-brain-starter/hooks/{name}")
+    return json.loads(text)
+
+
 def _settings_shape_ok(settings) -> bool:
     """The parts of settings.json uninstall walks have the shape it expects."""
     if not isinstance(settings, dict):
@@ -2172,6 +2262,7 @@ def deploy_home_hooks(
     *,
     dry_run: bool,
     quiet: bool,
+    theirs: "set[str]" = frozenset(),
 ) -> list[str]:
     """Copy the HOME_HOOKS_INSTALLER_DEPLOYS scripts into <config_dir>/hooks/.
 
@@ -2214,6 +2305,8 @@ def deploy_home_hooks(
     ]
 
     for name, src, dest in targets:
+        if name in theirs:  # the person's own file under one of our names
+            continue
         if not src.is_file():
             notes.append(f"  ! {name}: not in {repo_hooks_dir} — hook will not fire")
             continue
@@ -2465,12 +2558,19 @@ def main() -> int:
     # BEFORE platformizing and merging: the commands about to be written name
     # these paths, so the files have to be there for the hook to fire and for
     # verification to see a truthful picture. Never fatal (see deploy_home_hooks).
+    kit = hooks_template_path.resolve().parent
+    own_files = their_home_files(kit, settings_path.parent)
     if not args.uninstall:
+        # Theirs stays where it is; ours then runs from the kit's folder. A module of
+        # theirs in _lib would be imported by our copies, so then all of ours move.
+        template = run_from_kit_folder(template, HOME_HOOKS_INSTALLER_DEPLOYS
+                                       if any(n.startswith("_lib/") for n in own_files) else own_files)
         deploy_notes = deploy_home_hooks(
             hooks_template_path.resolve().parent / "hooks",
             settings_path.parent,
             dry_run=args.dry_run,
             quiet=args.quiet,
+            theirs=own_files,
         )
         if deploy_notes and not args.quiet:
             verb = "Would deploy" if args.dry_run else "Deployed"
@@ -2511,6 +2611,18 @@ def main() -> int:
     if os.name == "nt" and isinstance(existing, dict):
         existing = with_script_names(existing)
 
+    kit_names = (ABS_OWNED_BASENAMES | ABS_RETIRED_BASENAMES | DEVELOPER_HOOKS
+                 | HOME_HOOKS_INSTALLER_DEPLOYS
+                 | _kit_script_names(load_hooks_template(hooks_template_path, set())))
+    existing, aside, their_scripts = set_aside_their_hooks(existing, kit, kit_names)
+    their_scripts += [str(Path("~/.claude/hooks") / n) for n in sorted(own_files)]
+    if their_scripts and not args.quiet:
+        print("Yours, left exactly as they are (same name as one of the kit's):")
+        for script in dict.fromkeys(their_scripts):
+            print(f"  {script}")
+        if not args.uninstall:
+            print("The kit runs its own copy of each from its own folder.")
+
     # === uninstall path ===
     if args.uninstall:
         if not _settings_shape_ok(existing):
@@ -2547,7 +2659,7 @@ def main() -> int:
                 print(f"DRY RUN: would remove {removed} ai-brain-starter hook(s) from {settings_path}")
             return 0
         backup = backup_settings(settings_path)
-        if write_settings_with_verify(settings_path, cleaned, backup):
+        if write_settings_with_verify(settings_path, put_back_their_hooks(cleaned, aside), backup):
             if not args.quiet:
                 print(f"Removed {removed} ai-brain-starter hook(s) from {settings_path}")
                 if backup:
@@ -2599,6 +2711,7 @@ def main() -> int:
     # above cannot see a hook the template no longer declares, which is exactly
     # the copy that accumulates forever (MYC-3876).
     merged, identical_count = dedupe_identical_hooks(merged)
+    merged = put_back_their_hooks(merged, aside)
 
     if not args.quiet:
         print(f"Merging into: {settings_path}")

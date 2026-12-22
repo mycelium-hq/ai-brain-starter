@@ -679,11 +679,19 @@ def updates_reach_their_vault(s: Student) -> None:
         + hook("python3 ~/.claude/hooks/vault-context.py") + hook(own, copies),
         "SessionStart": [{"hooks": None}, 7], "Stop": hook(save), "PostToolUse": hook(look)}}
     settings.write_text(json.dumps(before, ensure_ascii=False, indent=2), encoding="utf-8")
-    (scripts / "session-end-hook.sh").write_text("# an old one\n", encoding="utf-8")
+    old_one = b"# an old one\n"
+    (scripts / "session-end-hook.sh").write_bytes(old_one)
 
     skills = s.home / ".claude/skills"
     kit = skills / "ai-brain-starter"
     (kit / "scripts").mkdir(parents=True, exist_ok=True)
+    # An update replaces a hook script only when the kit once shipped it: ship it.
+    (kit / "scripts/session-end-hook.sh").write_bytes(old_one)
+    for git in (["init", "-q"], ["add", "-f", "scripts/session-end-hook.sh"],
+                ["commit", "-qm", "earlier release"]):
+        subprocess.run(["git", "-C", str(kit), "-c", "user.email=t@example.invalid",
+                        "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                        "-c", "core.hooksPath=none", *git], capture_output=True, check=True)
     for name in ("sync-skills.py", "sync-vault-scripts.sh", "sync-vault-scripts.ps1", "heal-journal-guard.py",
                  "_meta_resolver.py", "session-end-hook.sh"):
         shutil.copyfile(REPO / "scripts" / name, kit / "scripts" / name)

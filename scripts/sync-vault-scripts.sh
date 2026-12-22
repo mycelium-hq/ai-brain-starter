@@ -297,6 +297,15 @@ if [ "$DRY_RUN" -eq 0 ]; then mkdir -p "$DEST_DIR" 2>/dev/null || {
   echo "sync-vault-scripts: cannot create $DEST_DIR" >&2; exit 2; }
 fi
 
+# True when the file is a version of scripts/$1 the kit has shipped. Needs the
+# kit's git history; without it, a file that differs counts as the person's.
+kit_has_shipped() {
+  [ -e "$STARTER_DIR/.git" ] || return 1
+  local blob
+  blob="$(git -C "$STARTER_DIR" hash-object --stdin --path="scripts/$1" < "$2" 2>/dev/null)" || return 1
+  git -C "$STARTER_DIR" cat-file -e "$blob" 2>/dev/null
+}
+
 # --- Sync one script: backup-on-diff, then copy (mirrors sync-skills.sh). ------
 sync_one() {
   local name="$1"
@@ -319,6 +328,15 @@ sync_one() {
     if cmp -s "$src" "$dest"; then
       return 0   # identical — no-op, no noise
     fi
+    # These three run as hooks, and a person may have their own under the same name.
+    # Only a copy the kit once shipped is replaced.
+    case "$name" in
+      session-end-hook.sh|write-hook.sh|graph-context-hook.sh)
+        if ! kit_has_shipped "$name" "$dest"; then
+          SKIPPED+=("$name (yours: you wrote or changed it, so it was left as it is. The kit's copy is $src)")
+          return 0
+        fi ;;
+    esac
     if [ "$DRY_RUN" -eq 1 ]; then
       UPDATED+=("$name (would update; backup -> ${name}.bak-${STAMP})")
       return 0

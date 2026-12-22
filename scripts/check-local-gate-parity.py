@@ -46,6 +46,9 @@ EXCLUSIONS = {
     "test_bootstrap_uninstall.py":
         "ci.sh already runs it through the scripts/test_*.py glob; the macOS "
         "job also names it, to run bootstrap.sh under bash 3.2",
+    "test_install_keeps_own_hooks.py":
+        "ci.sh already runs it through the scripts/test_*.py glob; the Windows "
+        "workflow also names it, for the PowerShell sync and the Windows command form",
     "test_uninstall_hooks.py":
         "ci.sh already runs it through the scripts/test_*.py glob; the Windows "
         "workflow also names it, for the Windows command form and 8.3 paths",
