@@ -606,7 +606,6 @@ DEVELOPER_HOOKS = {
     "warn-workflow-call-permission-elevation.py",
     "nudge-checkpoint-after-pytest-pass.py",
     "agent-briefing-check.py",
-    "validate-subagent-return.py",
 }
 DEVELOPER_MARKER = ".ai-brain-starter-developer"
 
@@ -626,8 +625,9 @@ def load_hooks_template(path: Path, leave_out: "set[str] | None" = None) -> dict
 def _without_hooks(settings: dict, basenames: set[str]) -> tuple[dict, int]:
     """`settings` minus every hook that runs one of these scripts, and how many went."""
     def runs_one(hook: dict) -> bool:
-        return any(os.path.basename(m) in basenames
-                   for m in _SCRIPT_RE.findall(hook.get("command", "") or ""))
+        command = hook.get("command", "") or ""
+        # Only copies this kit put in ~/.claude: somebody's own script can share the name.
+        return ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command))
     out, removed = json.loads(json.dumps(settings)), 0
     for event, groups in list(out.get("hooks", {}).items()):
         kept = []
@@ -1582,6 +1582,8 @@ def retire_stale_hooks(existing: dict) -> tuple[dict, int]:
 # vault-context hook. All three have a better copy at user level. These are the sha256 of
 # every version ever shipped, so a hook somebody changed, even by one word, stays.
 _OLD_PROJECT_HOOKS = frozenset((
+    "57b355f6cb354c18d31ef5f6da9e57aa9565dc9adcf0deeba512e2a8a5b9a43b",
+    "f643f57b797db1899303cb627637316701b37d5bc687faa350cb1cc7f2fe2ecd",
     "9f835c4559b4b3f5540db2b9ca366a7bb652b981aa74a131b6bcb441969f546a",
     "e0fb11f9012752c20ee5f446928316ecf7eede5c80838d85947164ee4a3b07c1",
     "020492015ba89d7f86201ccf28f391fd6f2746768edc4c9da1d588e4eb4395c9",
@@ -1648,7 +1650,7 @@ def _find_vault() -> str:
         done = subprocess.run([sys.executable, str(Path(__file__).with_name("heal-journal-guard.py")),
                                "--find-vault"], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=60, env={**os.environ, "PYTHONUTF8": "1"})
-        return done.stdout.strip()
+        return done.stdout.strip("\r\n")
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -2303,12 +2305,13 @@ def main() -> int:
 
     if not args.dry_run and args.developer is not None:
         marker = settings_path.parent / DEVELOPER_MARKER
-        if args.developer:
+        if args.developer and not args.uninstall:
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.touch()
         else:
             marker.unlink(missing_ok=True)
-    left_out = left_out_hooks(settings_path.parent)
+    left_out = (left_out_hooks(settings_path.parent) if args.developer is None
+                else set() if args.developer else DEVELOPER_HOOKS)
     template = load_hooks_template(hooks_template_path, left_out)
 
     # === deploy the hooks that hooks.json invokes from ~/.claude/hooks/ ===
@@ -2354,6 +2357,10 @@ def main() -> int:
     # === uninstall path ===
     if args.uninstall:
         cleaned, removed = remove_abs_hooks(existing)
+        cleaned, for_developers = _without_hooks(cleaned, DEVELOPER_HOOKS)
+        removed += for_developers
+        if not args.dry_run:
+            (settings_path.parent / DEVELOPER_MARKER).unlink(missing_ok=True)
         if removed == 0:
             if not args.quiet:
                 print(f"No ai-brain-starter hooks found in {settings_path}. Nothing to remove.")

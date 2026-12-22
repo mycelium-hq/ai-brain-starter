@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -622,6 +623,13 @@ def private_until_they_say_yes(s: Student) -> None:
     out, on = first_look()
     check("FROM-IMESSAGE" in out and "FROM-WHATSAPP" not in out,
           "a yes to iMessage shows no WhatsApp", [on, out[:600]])
+    (s.meta / "scripts/journal-messages-fetch.py").write_text(
+        "print('# Messages\\n## WhatsApp\\n### Mom\\nFROM-WHATSAPP\\n## iMessage\\n### Dad\\nhi\\n## pasted\\nFROM-IMESSAGE')\n"
+        "raise SystemExit('READER-BROKE')\n", encoding="utf-8")
+    config.write_text(chosen.replace("  whatsapp_24h: off", "  whatsapp_24h: on\n  live_refresh: off", 1), encoding="utf-8")
+    out, on = first_look()
+    check("FROM-WHATSAPP" in out and "READER-BROKE" in out and "FROM-IMESSAGE" not in out,
+          "a reader that fails says why, without the other app's messages", [on, out[:900]])
     for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
         config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
         out, on = first_look()
@@ -702,6 +710,31 @@ def updates_reach_their_vault(s: Student) -> None:
     settings.write_text("{}", encoding="utf-8")
     unclear = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()
     check(unclear == "", "with two vaults an update does not guess", unclear)
+    # Theirs is on the Desktop and lost its scripts; the other one is some code project.
+    desktop = s.home / "Desktop/Cerebro"
+    empty = desktop / META / "scripts"
+    empty.mkdir(parents=True)
+    (s.home / ".claude.json").write_text(json.dumps({"projects": {str(desktop): {}, str(other): {}}}), encoding="utf-8")
+    shutil.move(str(s.meta), str(s.home / ".away"))
+    find = [sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]
+    unclear = s.run(find).stdout.strip()
+    check(unclear == "", "an opened vault with no scripts still counts as a second one", unclear)
+    (desktop / ".claude").mkdir()
+    (desktop / ".claude/settings.json").write_text(json.dumps(
+        {"hooks": {"Stop": hook(f"bash '{(empty / 'session-end-hook.sh').as_posix()}'")}}, ensure_ascii=False), encoding="utf-8")
+    theirs = s.run(find).stdout.strip()
+    check(bool(theirs) and Path(theirs).resolve() == desktop.resolve(), "and wins when its settings name it", theirs)
+    # One vault whose accents the disk and Claude Code's list spell in two ways.
+    shutil.rmtree(desktop)
+    shutil.rmtree(other)
+    accents = s.home / "Documents" / unicodedata.normalize("NFD", "Cerebro Ñandú")
+    (accents / META / "scripts").mkdir(parents=True)
+    (s.home / ".claude.json").write_text(json.dumps(
+        {"projects": {str(s.home / "Documents" / unicodedata.normalize("NFC", accents.name)): {}}}), encoding="utf-8")
+    theirs = s.run(find).stdout.strip()
+    check(bool(theirs) and Path(theirs).resolve().samefile(accents), "a vault with accents in its name counts once", theirs)
+    shutil.rmtree(accents)
+    shutil.move(str(s.home / ".away"), str(s.meta))
     s.sync_vault_scripts()
     named = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()
     check(bool(named) and Path(named).resolve() == s.vault, "naming it once is enough", named)
@@ -729,6 +762,46 @@ def their_folder_names_work(s: Student) -> None:
         "tool_name": "Write", "tool_input": {"file_path": entry.as_posix(), "content": entry.read_text(encoding="utf-8")}})
     check("preflight" in (saved.stdout + saved.stderr).lower(),
           "an entry saved without its context is noticed there too", saved.stdout + saved.stderr)
+    skip = s.hook("block-skip-prefix-in-vault-write.py", {
+        "tool_name": "Write", "tool_input": {"file_path": entry.as_posix(), "content": "Hi\n__SKIP not this\n"}})
+    check(skip.returncode == 2, "a line they asked not to save is stopped there too", skip.stdout + skip.stderr)
+    school = s.vault / "School/Reading Journal/Spring 2026/week 1.md"
+    note = s.hook("warn-journal-saved-without-context.py", {
+        "tool_name": "Write", "tool_input": {"file_path": school.as_posix(), "content": "Notes\n"}})
+    check("preflight" not in (note.stdout + note.stderr).lower(), "a school note is not taken for a journal entry", note.stdout)
+
+    # Other folders with a journal in their name, and a bare leftover, never win.
+    others = [s.vault / n for n in ("Travel Journals", "Bullet Journal", folder[2:])]
+    for other in others:
+        other.mkdir()
+    built = s.run([sys.executable, s.meta / "scripts/build-journal-index.py", "--vault-root", s.vault])
+    check("One day" in index.read_text(encoding="utf-8"), "and next to other folders it is still theirs",
+          built.stdout + built.stderr)
+    # A script that was copied without its neighbours, or next to an older one.
+    for older in (None, "def find_meta_dir(*_):\n    return None\n"):
+        alone = s.home / "alone/scripts"
+        alone.mkdir(parents=True)
+        for name in ("auto-wikilink.py", "extractors", "../hooks/_lib"):
+            source = REPO / "scripts" / name
+            if source.is_dir():
+                (alone / name).mkdir(parents=True)
+                for f in source.glob("*.py"):
+                    shutil.copyfile(f, alone / name / f.name)
+            else:
+                shutil.copyfile(source, alone / name)
+        if older:
+            (alone / "_meta_resolver.py").write_text(older, encoding="utf-8")
+        for script, name in ((alone / "auto-wikilink.py", "JOURNAL_DIR"), (alone / "extractors/person.py", "JOURNALS_ROOT")):
+            found = s.run([sys.executable, "-c",
+                           "import importlib.util, os, sys; sys.path[:0] = [os.path.dirname(sys.argv[1]), sys.argv[3]]; "
+                           "spec = importlib.util.spec_from_file_location('c', sys.argv[1]); "
+                           "c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c); print(getattr(c, sys.argv[2]))",
+                           script, name, alone.parent / "hooks"], VAULT_ROOT=str(s.vault), VAULT_ROOT_FORCE="1")
+            check(found.returncode == 0 and (name == "JOURNAL_DIR" or Path(found.stdout.strip()).name == folder),
+                  f"{script.name} works {'next to an older' if older else 'without its'} neighbour", found.stdout + found.stderr)
+        shutil.rmtree(alone.parent)
+    for other in others:
+        other.rmdir()
 
 
 def developer_checks_are_asked_for(s: Student) -> None:

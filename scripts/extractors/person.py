@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# utf8-stdout-ok: only warns on stderr, which escapes what the console can't show.
 """
 extractors/person.py — structured metadata for CRM entries.
 Type: `person`.
@@ -8,6 +9,7 @@ all journals for backlinks to this person, and for their name or `aliases:`
 written in plain text. Expensive per-file, cached per-run.
 """
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -18,7 +20,12 @@ from _base import (
 from _floors import floor_num_from_fm
 # After this folder's own modules: the parent has a different _floors.py.
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from _meta_resolver import find_journal_dir  # noqa: E402
+try:
+    from _meta_resolver import find_journal_dir
+except ImportError:  # copied without its neighbour, or next to an older one
+    def find_journal_dir(vault):
+        names = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios", "📓 Diario", "Diario")
+        return next((p for p in (Path(vault) / n for n in names) if p.is_dir()), None)
 from _lib.safe_read import safe_read_text
 
 

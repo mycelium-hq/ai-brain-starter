@@ -50,7 +50,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
-from _meta_resolver import JOURNAL_DIR_NAMES, find_journal_dir, find_meta_dir  # noqa: E402
+from _meta_resolver import find_meta_dir  # noqa: E402
+try:
+    from _meta_resolver import JOURNAL_DIR_NAMES, find_journal_dir
+except ImportError:  # an older resolver in the vault
+    JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario")
+
+    def find_journal_dir(vault):
+        names = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios", "📓 Diario", "Diario")
+        return next((p for p in (Path(vault) / n for n in names) if p.is_dir()), None)
 
 # `_lib` is a PACKAGE at hooks/_lib/ in the repo checkout, and this script is ALSO
 # synced into a live vault at <meta>/scripts/ (VAULT_SCRIPTS in

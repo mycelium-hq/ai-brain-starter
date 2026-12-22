@@ -46,7 +46,7 @@ Then walk through their specific source. If they have the `health-setup` skill i
 - **Fitbit / Garmin / Whoop:** each has its own auth dance. `health-setup` skill handles each one.
 - **Apple Watch without export hassle:** Health Auto Export iOS app pushes live data via TCP. Walk them through it.
 
-After import, ask once: "Want me to look at your sleep, heart rate and workouts when you journal? They stay on this computer." On a yes, set `body_health: on` in the `data_sources` at the top of `journal-config.md` in their Meta folder (copy it from `templates/journal-config.md` if it isn't there yet). Without a yes it stays off and the journal never reads it. With it on, the `health-context` skill pairs body data with Floor tags — so a "Floor: Joy" entry with "HRV 22, RHR 78, sleep 5h 12m" gets the parasympathetic-state caveat automatically.
+After import, ask once: "Want me to look at your sleep, heart rate and workouts when you journal? They are stored on this computer, and I read them in our chat." On a yes, set `body_health: on` in the `data_sources` at the top of `journal-config.md` in their Meta folder (copy it from `templates/journal-config.md` if it isn't there yet). Without a yes it stays off and the journal never reads it. With it on, the `health-context` skill pairs body data with Floor tags — so a "Floor: Joy" entry with "HRV 22, RHR 78, sleep 5h 12m" gets the parasympathetic-state caveat automatically.
 
 ### 13b. Lab tests + health reports
 

@@ -91,7 +91,7 @@ health_longevity_panel("2026-05-09")
 
 ### Step 5b: Ask if the journal may use it
 
-Ask once: "Want me to look at your sleep, heart rate and workouts when you journal? They stay on this computer." On a yes, set `body_health: on` in the `data_sources` at the top of `journal-config.md` in their Meta folder (copy it from `~/.claude/skills/ai-brain-starter/templates/journal-config.md` if it isn't there yet). It is off until then, so without this the journal shows none of what was just imported. If it is already on, don't ask.
+Ask once: "Want me to look at your sleep, heart rate and workouts when you journal? They are stored on this computer, and I read them in our chat." On a yes, set `body_health: on` in the `data_sources` at the top of `journal-config.md` in their Meta folder (copy it from `~/.claude/skills/ai-brain-starter/templates/journal-config.md` if it isn't there yet). It is off until then, so without this the journal shows none of what was just imported. On a no, write `body_health: off  # asked` and don't ask again. If it is already on, don't ask.
 
 ### Step 6: Suggest the ongoing cadence
 

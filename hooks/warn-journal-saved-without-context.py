@@ -34,6 +34,7 @@ import re
 import shlex
 import sys
 import datetime
+import unicodedata
 from pathlib import Path
 
 # Inline-bypass support (mirrors the panel-shown guard): os.environ can't see an
@@ -49,10 +50,13 @@ if os.environ.get("JOURNAL_CONTEXT_BYPASS") == "1":
     sys.exit(0)
 
 # The folder in the person's language, as JOURNAL_DIR_NAMES in scripts/_meta_resolver.py,
-# then the month's: "Journals/May 2026", "Diarios/mayo de 2026".
+# then the month's: "Journals/May 2026", "Diarios/mayo de 2026". Only an emoji may come
+# before the name: "Reading Journal/Spring 2026" is a school note, not a journal.
 _FOLDER = "(?:Journals?|Diarios?|Diários?|Journaux|Tagebücher|Tagebuch)"
 _MONTH = r"[^\W\d_]+(?:\s+de)?\s+\d{4}"
-JOURNAL_PATH_RE = re.compile(_FOLDER + "/" + _MONTH + r"/[^/\"']+\.md")
+_START = r"(?:^|[/\"'}])"
+_EMOJI = r"[^\w/\n\"'&|;<>]*"
+JOURNAL_PATH_RE = re.compile(_START + _EMOJI + _FOLDER + "/" + _MONTH + r"/[^/\"']+\.md")
 CREATION_DATE_RE = re.compile(r"creationDate:\s*(\d{4}-\d{2}-\d{2})")
 DAY_BOUNDARY = (3, 45)  # 3:45am — entries before this belong to the prior day
 
@@ -74,7 +78,7 @@ def _norm(text):
     never opens on Windows: no warning, no error, no signal — a silent fail-open
     on the platform rather than a visible break. Matching only; nothing here is
     executed as a path (and Python opens `C:/x/y` fine on Windows)."""
-    return text.replace("\\", "/")
+    return unicodedata.normalize("NFC", text).replace("\\", "/")
 
 
 # A heredoc opener: `<< EOF`, `<<'EOF'`, `<<"EOF"`, `<<-EOF`. `<<<` herestrings
@@ -135,8 +139,8 @@ def _vault_root(text):
     answer for a relative path; `_resolve_root` recovers the real root from the
     `cd` target or the session cwd."""
     m = re.search(
-        r"((?:(?<![A-Za-z])[A-Za-z]:)?/[^\n\"']*?)/(?:[^/\n\"'&|;<>]*\s)?"
-        + _FOLDER + "/" + _MONTH + "/",
+        r"((?:(?<![A-Za-z])[A-Za-z]:)?/[^\n\"']*?)/"
+        + _EMOJI + _FOLDER + "/" + _MONTH + "/",
         text)
     return m.group(1) if m else None
 
@@ -149,7 +153,7 @@ _CD_RE = re.compile(
 # The journal folder as it is spelled in this command -- `Journals` or, in the
 # default vault layout, `<emoji> Journals`. The class cannot cross '/', so an
 # absolute path yields the last segment only.
-_JOURNAL_DIR_RE = re.compile(r"([^/\n\"']*" + _FOLDER + ")/" + _MONTH + "/")
+_JOURNAL_DIR_RE = re.compile(_START + "(" + _EMOJI + _FOLDER + ")/" + _MONTH + "/")
 
 
 def _is_vault(root, journal_dirname=None):
@@ -169,7 +173,7 @@ def _is_vault(root, journal_dirname=None):
         if journal_dirname and os.path.isdir(os.path.join(root, journal_dirname)):
             return True
         for entry in os.listdir(root):
-            if re.fullmatch(r"(?:.* )?" + _FOLDER, entry) and os.path.isdir(os.path.join(root, entry)):
+            if re.fullmatch(_EMOJI + _FOLDER, unicodedata.normalize("NFC", entry)) and os.path.isdir(os.path.join(root, entry)):
                 return True
     except OSError:
         return False

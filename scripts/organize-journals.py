@@ -25,6 +25,9 @@ import shutil
 from pathlib import Path
 from datetime import datetime
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _meta_resolver import find_journal_dir  # noqa: E402
+
 MONTH_NAMES = [
     "", "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -104,11 +107,10 @@ def main():
     if args.journals_folder:
         journals_dir = vault / args.journals_folder
     else:
-        candidates = [d for d in vault.iterdir() if d.is_dir() and "journal" in d.name.lower()]
-        if not candidates:
+        journals_dir = find_journal_dir(vault)
+        if journals_dir is None:
             print("ERROR: Could not find a Journals folder. Pass --journals-folder explicitly.")
             return
-        journals_dir = candidates[0]
         print(f"Using journals folder: {journals_dir.name}")
 
     if not journals_dir.exists():

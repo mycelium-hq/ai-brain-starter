@@ -185,6 +185,7 @@ if ($Vault -and (Test-Path -LiteralPath $Vault)) {
         $VaultScriptNames = @(
             "aggregate-sessions.py",
             "aggregate-decisions.py",
+            "_meta_resolver.py",
             "auto-wikilink.py",
             "build-journal-index.py",
             "graphify_dedupe_by_adjacency.py",
