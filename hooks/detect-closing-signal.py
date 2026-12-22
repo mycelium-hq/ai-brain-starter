@@ -236,8 +236,7 @@ class Phrases:
 
     def kind(self, clause: str) -> str:
         """One of KINDS, "and close" ("send it and close the session") or "work"."""
-        # Only as a clause of their own: "no es todo" negates, "si cierro" is an if.
-        if clause in ("no", "nao", "si", "claro"):
+        if clause in ("no", "nao"):  # "no, eso es todo"; in "no es todo" it negates
             return "courtesy"
         words = clause.split()
         rank = self._read(words)[-1]
@@ -281,7 +280,8 @@ def clause_signal(text: str, languages: list[Phrases]) -> tuple[str | None, str 
         said, busy = clauses[last], {"work", "and close"} & set(kinds)
         if "?" in text and (busy or kinds[last] != "close"):
             continue
-        if kinds[last] == "close" and not busy:
+        if kinds[last] == "close" and all(  # "sí, cierra la sesión"
+                k == "courtesy" or phrases.agrees(c) for k, c in zip(kinds[:last], clauses)):
             return ("high_confidence", said)
         if not busy and phrases.kind(" ".join(clauses)) in ("goodbye", "close"):
             return ("high_confidence", " ".join(clauses))  # "thanks, that's all"
