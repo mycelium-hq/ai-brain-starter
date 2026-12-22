@@ -120,7 +120,7 @@ VAULT_SCRIPTS=(
   "passive-capture.py"         # instinct-engine passive capture (opt-in)
 )
 
-CREATED=(); UPDATED=(); BACKED_UP=(); SKIPPED=(); ABSENT=(); ERRORS=()
+CREATED=(); UPDATED=(); BACKED_UP=(); SKIPPED=(); ABSENT=(); ERRORS=(); KEPT=0
 
 note() { [ "$QUIET" -eq 1 ] || echo "$1"; }
 
@@ -297,13 +297,14 @@ if [ "$DRY_RUN" -eq 0 ]; then mkdir -p "$DEST_DIR" 2>/dev/null || {
   echo "sync-vault-scripts: cannot create $DEST_DIR" >&2; exit 2; }
 fi
 
-# True when the file is a version of scripts/$1 the kit has shipped. Needs the
-# kit's git history; without it, a file that differs counts as the person's.
+# True when the file is the kit's: a version listed in shipped-versions.txt, or a
+# session-end hook that still deletes waiting notes. Setup once had Claude type that
+# one out by hand, so it matches no list; it is backed up before being replaced.
 kit_has_shipped() {
-  [ -e "$STARTER_DIR/.git" ] || return 1
-  local blob
-  blob="$(git -C "$STARTER_DIR" hash-object --stdin --path="scripts/$1" < "$2" 2>/dev/null)" || return 1
-  git -C "$STARTER_DIR" cat-file -e "$blob" 2>/dev/null
+  local sum
+  sum="$(tr -d '\r' < "$2" | { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1)"
+  grep -q "^$sum  scripts/$1" "$STARTER_DIR/scripts/shipped-versions.txt" 2>/dev/null && return 0
+  [ "$1" = "session-end-hook.sh" ] && grep -q 'session_label: "update pending"' "$2" 2>/dev/null
 }
 
 # --- Sync one script: backup-on-diff, then copy (mirrors sync-skills.sh). ------
@@ -334,6 +335,7 @@ sync_one() {
       session-end-hook.sh|write-hook.sh|graph-context-hook.sh)
         if ! kit_has_shipped "$name" "$dest"; then
           SKIPPED+=("$name (yours: you wrote or changed it, so it was left as it is. The kit's copy is $src)")
+          KEPT=$((KEPT+1))
           return 0
         fi ;;
     esac
@@ -443,7 +445,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   summary
 elif [ "$QUIET" -eq 1 ]; then
   summary >> "$LOG_FILE" 2>/dev/null || true
-  [ "$changed" -gt 0 ] && summary   # surface to stdout only when something changed
+  [ $((changed + KEPT)) -gt 0 ] && summary   # surface only changes, and files of theirs left alone
 else
   summary | tee -a "$LOG_FILE"
 fi

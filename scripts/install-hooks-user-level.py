@@ -1666,24 +1666,22 @@ _SCRIPT_PATH_RE = re.compile(
 
 
 def _kit_has_shipped(file: Path, kit: Path, rel: str) -> bool:
-    """True when this file is a version of the kit's <rel>: today's, or one git still has.
-
-    Without git only today's counts, so anything else is taken to be the person's."""
+    """True when this file is a version of the kit's <rel>: today's, or one listed in
+    scripts/shipped-versions.txt. Not git: many installs have no history."""
     try:
-        data = file.read_bytes()
+        data = file.read_bytes().replace(b"\r", b"")
         ours = kit / rel
-        if ours.is_file() and ours.read_bytes().replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n"):
+        if ours.is_file() and ours.read_bytes().replace(b"\r", b"") == data:
             return True
-        if not (kit / ".git").exists():  # never ask a repository further up
-            return False
-        git = ["git", "-C", str(kit)]
-        blob = subprocess.run([*git, "hash-object", "--stdin", f"--path={rel}"], input=data,
-                              capture_output=True, timeout=30)
-        return blob.returncode == 0 and subprocess.run(
-            [*git, "cat-file", "-e", blob.stdout.decode("ascii").strip()],
-            capture_output=True, timeout=30).returncode == 0
-    except (OSError, subprocess.SubprocessError):
+        listed = (kit / "scripts" / "shipped-versions.txt").read_text(encoding="utf-8")
+    except OSError:
         return False
+    return f"{hashlib.sha256(data).hexdigest()}  {rel}\n" in listed
+
+
+# The hook scripts setup puts in the notes folder. sync-vault-scripts guards the files.
+_VAULT_HOOK_SCRIPTS = {"session-end-hook.sh", "write-hook.sh", "graph-context-hook.sh"}
+_HOME_VARIABLE_RE = re.compile(r"^(?:\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE)(?=[/\\])")
 
 
 def _their_script(command: str, kit: Path, names: set[str]) -> str | None:
@@ -1692,12 +1690,21 @@ def _their_script(command: str, kit: Path, names: set[str]) -> str | None:
         raw = quoted or bare
         written = raw.replace("\\", "/")
         name = written.rsplit("/", 1)[-1]
-        # The kit's own folders, and the notes folder's scripts (the sync guards those).
-        if name not in names or _KIT_FOLDER_RE.search(written) or "Meta/scripts/" in written:
+        if name not in names or _KIT_FOLDER_RE.search(written) or written.startswith("["):
             continue
-        file = Path(os.path.expandvars(os.path.expanduser(raw)))
-        if not (file.is_absolute() and file.is_file()):
+        if name in _VAULT_HOOK_SCRIPTS and "Meta/scripts/" in written:
+            continue  # the kit wires that path itself
+        # Only the home folder is filled in: any other variable ($CLAUDE_PROJECT_DIR)
+        # means something else in the session that runs the hook than it does here.
+        path = os.path.expanduser(_HOME_VARIABLE_RE.sub("~", raw))
+        if "$" in path or "%" in path or not re.match(r"[A-Za-z]:|[/\\]", path):
+            # Relative, or a path we can't work out: nothing says it's ours.
+            if "/" in written:
+                return raw
             continue
+        file = Path(path)
+        if not file.is_file():
+            continue  # a dead path, from either system: the installer's to tidy
         rel = f"scripts/{name}" if (kit / "scripts" / name).is_file() else f"hooks/{name}"
         if not _kit_has_shipped(file, kit, rel):
             return raw
@@ -2616,7 +2623,7 @@ def main() -> int:
                  | _kit_script_names(load_hooks_template(hooks_template_path, set())))
     existing, aside, their_scripts = set_aside_their_hooks(existing, kit, kit_names)
     their_scripts += [str(Path("~/.claude/hooks") / n) for n in sorted(own_files)]
-    if their_scripts and not args.quiet:
+    if their_scripts:  # even on a quiet run: they need to know
         print("Yours, left exactly as they are (same name as one of the kit's):")
         for script in dict.fromkeys(their_scripts):
             print(f"  {script}")

@@ -87,6 +87,19 @@ with tempfile.TemporaryDirectory() as tmp:
           run("Write", {"file_path": entry_abs, "content": captured}, vault), False)
     check("capture save by heredoc is allowed without a marker",
           run("Bash", {"command": 'cat > "%s" << \'EOF\'\n%sEOF' % (entry_abs, captured)}, vault), False)
+    script = "from pathlib import Path\nPath('%s').write_text(%r)" % (entry_abs, captured)
+    check("capture save by a python script is allowed without a marker",
+          run("Bash", {"command": "python3 - <<'PY'\n%s\nPY" % script}, vault), False)
+    with open(entry_abs, "w", encoding="utf-8") as fh:
+        fh.write(captured)
+    more = "cat >> \"%s\" <<'EOF'\nand one more thing I wanted to say\nEOF" % entry_rel
+    check("adding their words to an entry still marked captured is allowed",
+          run("Bash", {"command": 'cd "%s" && %s' % (vault, more)}, vault), False)
+    with open(entry_abs, "w", encoding="utf-8") as fh:
+        fh.write(enriched)
+    check("CONTROL: adding to an enriched entry is still DENIED without a marker",
+          run("Bash", {"command": 'cd "%s" && %s' % (vault, more)}, vault), True)
+    os.remove(entry_abs)
     check("CONTROL: the enriched save is still DENIED without a marker",
           run("Write", {"file_path": entry_abs, "content": enriched}, vault), True)
     check("CONTROL: words that only mention captured do not count",

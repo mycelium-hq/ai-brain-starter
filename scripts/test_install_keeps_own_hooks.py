@@ -5,8 +5,10 @@ installed too, and an old copy of a kit file still gets updated."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +20,10 @@ REPO = Path(__file__).resolve().parent.parent
 MINE = "# mine, do not touch\nprint('{}')\n"
 OLD_KIT = "# the version the kit shipped before\nprint('{}')\n"
 GEAR_META = "\u2699\ufe0f Meta"
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data.replace(b"\r", b"")).hexdigest()
 
 
 class OwnHooks(unittest.TestCase):
@@ -38,22 +44,13 @@ class OwnHooks(unittest.TestCase):
                     "ABS_NO_AUTO_GC": "1", "PYTHONUTF8": "1"}
         for name in ("VAULT_ROOT", "STARTER_DIR", "ABS_FORCE_WINDOWS"):
             self.env.pop(name, None)
-        self.kit_history("hooks/retry-budget.py", "scripts/session-end-hook.sh")
+        self.listed("hooks/retry-budget.py", "scripts/session-end-hook.sh")
 
-    def kit_history(self, *files: str) -> None:
-        """Make the copy a clone that once shipped OLD_KIT under these names."""
-        def git(*args: str) -> None:
-            subprocess.run(["git", "-C", str(self.kit), "-c", "user.email=t@example.invalid",
-                            "-c", "user.name=t", "-c", "commit.gpgsign=false",
-                            "-c", "core.hooksPath=none", *args], capture_output=True, check=True)
-        current = {f: (self.kit / f).read_bytes() for f in files}
-        for f in files:
-            (self.kit / f).write_bytes(OLD_KIT.encode())
-        git("init", "-q")
-        git("add", *files)
-        git("commit", "-qm", "earlier release")
-        for f, data in current.items():
-            (self.kit / f).write_bytes(data)
+    def listed(self, *files: str) -> None:
+        """Make OLD_KIT a version this copy of the kit once shipped under these names."""
+        with open(self.kit / "scripts" / "shipped-versions.txt", "a", encoding="utf-8") as f:
+            for name in files:
+                f.write(f"{digest(OLD_KIT.encode())}  {name}\n")
 
     def run_ok(self, *argv) -> str:
         done = subprocess.run([str(a) for a in argv], env=self.env, cwd=self.home,
@@ -117,13 +114,25 @@ class OwnHooks(unittest.TestCase):
         files.append(spaced)
         data["hooks"].setdefault("UserPromptSubmit", []).append(
             {"hooks": [{"type": "command", "command": command}]})
+        # Paths the installer can't resolve, and their own hook in the notes folder.
+        notes = self.mine("My Vault/\u2699\ufe0f Meta/scripts/detect-closing-signal.py")
+        files.append(notes)
+        for command in ('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/detect-closing-signal.py"',
+                        "python3 .claude/hooks/detect-closing-signal.py",
+                        f'{python} "{notes.as_posix()}"'):
+            theirs[command] = "UserPromptSubmit"
+            data["hooks"]["UserPromptSubmit"].append(
+                {"hooks": [{"type": "command", "command": command}]})
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         self.settings.write_text(json.dumps(data), encoding="utf-8")
         old_copy = self.home / ".claude" / "hooks" / "retry-budget.py"
         old_copy.write_bytes(OLD_KIT.encode())
 
         said = self.install()
-        self.install()  # an update
+        first = self.wired()
+        quiet = self.install("--quiet")  # an update, the way the updater runs it
+        self.assertEqual(sorted(self.wired()), sorted(first))
+        self.assertIn("left exactly as they are", quiet)
 
         for path in files:
             self.assertEqual(path.read_text(encoding="utf-8"), MINE, path)
@@ -141,24 +150,55 @@ class OwnHooks(unittest.TestCase):
 
         self.assertEqual(sorted(c for _, c in self.wired()), sorted(theirs))
 
+    def test_a_fresh_install_and_update_claim_nothing_as_theirs(self):
+        self.install()
+        first = self.wired()
+        self.assertNotIn("left exactly as they are", self.install())
+        self.assertEqual(self.wired(), first)
+
+    def test_every_file_the_kit_copies_out_has_its_version_listed(self):
+        """A missing line would make the next update treat this version as theirs."""
+        listed = (REPO / "scripts" / "shipped-versions.txt").read_text(encoding="utf-8")
+        names = sorted(set(re.findall(r"  (\S+)$", listed, re.M)))
+        self.assertGreater(len(names), 20)
+        missing = [f"{digest((REPO / n).read_bytes())}  {n}" for n in names
+                   if (REPO / n).is_file() and f"{digest((REPO / n).read_bytes())}  {n}\n" not in listed]
+        self.assertEqual(missing, [], "add these lines to scripts/shipped-versions.txt")
+
+    def test_a_hand_typed_session_hook_that_deletes_notes_is_replaced_with_a_backup(self):
+        scripts = self.vault / GEAR_META / "scripts"
+        scripts.mkdir(parents=True)
+        typed = b'#!/bin/bash\nif grep -q \'session_label: "update pending"\' "$f"; then rm "$f"; fi\n'
+        (scripts / "session-end-hook.sh").write_bytes(typed)
+
+        self.sync()
+
+        self.assertEqual((scripts / "session-end-hook.sh").read_bytes(),
+                         (self.kit / "scripts" / "session-end-hook.sh").read_bytes())
+        self.assertEqual([p.read_bytes() for p in scripts.glob("session-end-hook.sh.bak-*")], [typed])
+
+    def sync(self, quiet: bool = False) -> str:
+        if os.name == "nt":
+            shell = shutil.which("powershell") or shutil.which("pwsh")
+            return self.run_ok(shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                               self.kit / "scripts" / "sync-vault-scripts.ps1", "-Vault", self.vault,
+                               *(["-Quiet"] if quiet else []))
+        return self.run_ok("bash", self.kit / "scripts" / "sync-vault-scripts.sh",
+                           "--vault", self.vault, *(["--quiet"] if quiet else []))
+
     def test_the_notes_folder_sync_leaves_their_hook_and_updates_ours(self):
         scripts = self.vault / GEAR_META / "scripts"
         scripts.mkdir(parents=True)
         (scripts / "write-hook.sh").write_bytes(MINE.encode())
         (scripts / "session-end-hook.sh").write_bytes(OLD_KIT.encode())
 
-        if os.name == "nt":
-            shell = shutil.which("powershell") or shutil.which("pwsh")
-            said = self.run_ok(shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                               self.kit / "scripts" / "sync-vault-scripts.ps1", "-Vault", self.vault)
-        else:
-            said = self.run_ok("bash", self.kit / "scripts" / "sync-vault-scripts.sh",
-                               "--vault", self.vault)
+        said = self.sync()
 
         self.assertEqual((scripts / "write-hook.sh").read_text(encoding="utf-8"), MINE)
         self.assertEqual((scripts / "session-end-hook.sh").read_bytes(),
                          (self.kit / "scripts" / "session-end-hook.sh").read_bytes())
         self.assertIn("write-hook.sh (yours", said)
+        self.assertIn("write-hook.sh (yours", self.sync(quiet=True))  # said on a quiet run too
 
 
 if __name__ == "__main__":

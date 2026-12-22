@@ -63,6 +63,7 @@ JOURNAL_PATH_RE = re.compile(_START + _EMOJI + _FOLDER + "/" + _MONTH + r"/[^/\"
 CREATION_DATE_RE = re.compile(r"creationDate:\s*(\d{4}-\d{2}-\d{2})")
 # The capture stage, as a frontmatter line (or one inside a script's string).
 CAPTURE_RE = re.compile(r"""(?m)(?:^|\\n)entry_status:[ \t]*["']?captured\b""")
+ENRICHED_RE = re.compile(r"""entry_status:[ \t]*["']?enriched\b""")
 DAY_BOUNDARY = (3, 45)  # 3:45am — entries before this belong to the prior day
 
 
@@ -214,6 +215,20 @@ def _resolve_root(text, cwd):
     return None
 
 
+def _captured_on_disk(vault, text):
+    """True when every entry `text` names is on disk and still at the capture stage."""
+    tails = [m.group(0).lstrip("/\"'}") for m in JOURNAL_PATH_RE.finditer(text)]
+    for tail in tails:
+        try:
+            with open(os.path.join(vault, tail), encoding="utf-8", errors="replace") as f:
+                front = f.read(4000).split("\n---")[0]
+        except OSError:
+            return False
+        if not CAPTURE_RE.search(front):
+            return False
+    return bool(tails)
+
+
 def _marker_exists(vault, date_iso):
     for meta in ("⚙️ Meta", "Meta"):
         if os.path.exists(os.path.join(vault, meta, ".journal-context", f"{date_iso}.json")):
@@ -300,9 +315,6 @@ elif tool_name == "Bash":
 if not blob:
     sys.exit(0)  # not a journal save
 
-if CAPTURE_RE.search(blob):
-    sys.exit(0)  # the save that keeps their words waits on nothing
-
 # Stripped for the shell form, where a heredoc body is payload that must not be
 # read as a path. NOT stripped for the interpreter form, where the body is the
 # program and its absolute journal path names the real vault.
@@ -311,6 +323,14 @@ vault = _resolve_root(
     payload.get("cwd") or None)
 if not vault:
     sys.exit(0)  # can't locate vault -> fail open
+
+# The save that keeps their words waits on nothing: a capture save, or adding to an
+# entry still marked captured. Matched on the raw text: _norm turns "\n" into "/n".
+raw = tool_input.get("content" if tool_name == "Write" else "command", "") or ""
+if not ENRICHED_RE.search(raw):
+    named = blob if (tool_name == "Write" or interp_write) else _strip_heredocs(blob)
+    if CAPTURE_RE.search(raw) or (tool_name == "Bash" and _captured_on_disk(vault, named)):
+        sys.exit(0)
 
 dm = CREATION_DATE_RE.search(blob)
 date_iso = dm.group(1) if dm else _target_today()

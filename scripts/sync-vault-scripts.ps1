@@ -168,12 +168,15 @@ $Created = @(); $Updated = @(); $BackedUp = @(); $Absent = @(); $Errors = @(); $
 # Same rule as the .sh: a hook file of the person's own is never replaced.
 $HookScripts = @("session-end-hook.sh", "write-hook.sh", "graph-context-hook.sh")
 function Test-KitShipped($name, $path) {
-    if (-not (Test-Path -LiteralPath (Join-Path $StarterDir ".git"))) { return $false }
-    $ErrorActionPreference = "Continue"
-    $blob = git -C $StarterDir hash-object --path="scripts/$name" (Resolve-Path -LiteralPath $path).ProviderPath 2>$null
-    if (-not $blob) { return $false }
-    git -C $StarterDir cat-file -e $blob 2>$null | Out-Null
-    return ($LASTEXITCODE -eq 0)
+    $listFile = Join-Path $StarterDir "scripts/shipped-versions.txt"
+    if (-not (Test-Path -LiteralPath $listFile)) { return $false }
+    $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $path).ProviderPath)
+    $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes).Replace("`r", "")
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $sum = -join ($sha.ComputeHash([Text.Encoding]::GetEncoding(28591).GetBytes($text)) | ForEach-Object { $_.ToString("x2") })
+    if (Select-String -LiteralPath $listFile -SimpleMatch -Quiet -Pattern "$sum  scripts/$name") { return $true }
+    # Setup once had Claude type the session-end hook by hand; that one deletes waiting notes.
+    return ($name -eq "session-end-hook.sh" -and $text.Contains('session_label: "update pending"'))
 }
 
 foreach ($name in $scripts) {
@@ -219,7 +222,8 @@ Note "meta:  $Meta"
 Note ("Created:   {0}" -f $Created.Count);   foreach ($f in $Created)  { Note "  + $f" }
 Note ("Updated:   {0}" -f $Updated.Count);   foreach ($f in $Updated)  { Note "  ~ $f" }
 Note ("Backed up: {0}" -f $BackedUp.Count);  foreach ($f in $BackedUp) { Note "  b $f" }
-Note ("Skipped:   {0}" -f $Kept.Count);     foreach ($f in $Kept)     { Note "  s $f" }
+# Not Note: a file of theirs left alone is said even under -Quiet.
+if ($Kept.Count) { Write-Output ("Skipped:   {0}" -f $Kept.Count); foreach ($f in $Kept) { Write-Output "  s $f" } }
 Note ("Absent:    {0}" -f $Absent.Count)
 Note ("Errors:    {0}" -f $Errors.Count);    foreach ($f in $Errors)   { Note "  ! $f" }
 
