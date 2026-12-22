@@ -819,7 +819,7 @@ def developer_checks_are_asked_for(s: Student) -> None:
                REPO / "hooks.json", "--quiet", *args])
         return settings.read_text(encoding="utf-8")
 
-    dev = ("surface-dependabot-backlog", "warn-stale-dev-checkout", "agent-briefing-check")
+    dev = ("surface-dependabot-backlog", "warn-stale-dev-checkout", "surface-orphan-claude-branches")
     plain = install()
     check(not any(d in plain for d in dev) and "detect-closing-signal" in plain,
           "a student gets no checks meant for people who write code")
