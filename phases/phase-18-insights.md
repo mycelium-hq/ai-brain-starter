@@ -44,7 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "[VAULT_PATH]\⚙️ Meta\sc
 
 If either script is missing, run the starter's `scripts/sync-vault-scripts.sh` (`.ps1` on Windows) and try again. Running the command again with another hour changes the time.
 
-Tell the user which option was set up and confirm the schedule: "Your weekly insight will generate automatically every Monday at [time] and your monthly on the 2nd at [time]. You can also run /weekly or /monthly manually anytime. The computer has to be on. Check the log at `⚙️ Meta/scripts/.insights-cron.log` if you ever want to verify it ran: it says Finished or FAILED."
+Tell the user which option was set up and confirm the schedule: "Your weekly insight will generate automatically every Monday at [time] and your monthly on the 2nd at [time]. You can also run /weekly or /monthly manually anytime. Those reports also look for patterns worth a rule. They never change your rules: they leave ideas in `⚙️ Meta/Suggested rules.md`, and /patterns goes through them with you. The computer has to be on. Check the log at `⚙️ Meta/scripts/.insights-cron.log` if you ever want to verify it ran: it says Finished or FAILED."
 
 ---
 

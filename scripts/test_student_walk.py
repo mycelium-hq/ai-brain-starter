@@ -515,6 +515,8 @@ def reports_run_on_their_clock(s: Student) -> None:
     check(done.returncode == 0 and "Finished weekly report" in said and "report done" in said
           and "/insights" in seen.read_text(encoding="utf-8"), "the weekly report runs and says so",
           said + done.stdout + done.stderr)
+    check("never edit CLAUDE.md" in seen.read_text(encoding="utf-8"),
+          "nobody is there, so the report is told to suggest rules, not write them")
     if windows and os.environ.get("CI"):  # it would change a real computer's schedule
         saved = report("-Install", "-At", "07:30", path=path)
         due = s.run(["powershell", "-NoProfile", "-Command",
@@ -549,10 +551,38 @@ def first_weeks_check_in_once(s: Student) -> None:
           "the first weeks' question comes once, by the day they installed", seen)
 
 
+def private_until_they_say_yes(s: Student) -> None:
+    config = s.meta / "journal-config.md"
+    config.unlink(missing_ok=True)
+    chat = s.vault / "\U0001f916 AI Chats/Slack/work/ana.md"
+    chat.parent.mkdir(parents=True)
+    chat.write_text("PRIVATE-CHAT\n", encoding="utf-8")
+    (s.meta / "Email Needs You.md").write_text("PRIVATE-MAIL\n", encoding="utf-8")
+    private = {"whatsapp_24h", "imessage_24h", "email", "slack", "calendar", "body_health"}
+
+    def first_look() -> tuple[str, set]:
+        out = s.run([sys.executable, s.meta / "scripts/journal-preflight.py"]).stdout
+        marker = max((s.meta / ".journal-context").glob("*.json"))
+        return out, set(json.loads(marker.read_text(encoding="utf-8"))["config_enabled"])
+
+    out, on = first_look()
+    check(not on & private and "PRIVATE" not in out and "MCP PULLS" not in out,
+          "before they choose, the journal reads no messages, mail, calendar or health", [on, out[:600]])
+    shutil.copyfile(REPO / "templates/journal-config.md", config)
+    out, on = first_look()
+    check(not on & private and "session_captures" in on and "PRIVATE" not in out,
+          "the settings note as it comes keeps them off", [on, out[:600]])
+    config.write_text(config.read_text(encoding="utf-8").replace("  slack: off", "  slack: on"), encoding="utf-8")
+    out, on = first_look()
+    check(on & private == {"slack"} and "PRIVATE-CHAT" in out and "PRIVATE-MAIL" not in out,
+          "a yes to one source turns on that one", [on, out[:600]])
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
          update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
          goodbye_only_on_goodbye, documented_commands_run,
-         reports_run_on_their_clock, first_weeks_check_in_once]
+         reports_run_on_their_clock, first_weeks_check_in_once,
+         private_until_they_say_yes]
 
 
 def main() -> int:

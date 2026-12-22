@@ -51,7 +51,7 @@ cd "$SCRIPT_DIR/../.." || exit 1
   --model sonnet \
   --allowedTools "Read,Write,Edit,Glob,Grep,Bash" \
   --permission-mode acceptEdits \
-  "Run the /insights skill for a $PERIOD report. Read the skill at ~/.claude/skills/insights/SKILL.md first, then follow its instructions exactly. Read all journal entries for the $PERIOD calendar period and generate the full report. Save it to the correct folder." \
+  "Run the /insights skill for a $PERIOD report. Read the skill at ~/.claude/skills/insights/SKILL.md first, then follow its instructions exactly. Read all journal entries for the $PERIOD calendar period and generate the full report. Save it to the correct folder. Then follow the headless mode of ~/.claude/skills/patterns/SKILL.md: nobody is here to say yes, so write what you would add as suggestions in 'Suggested rules.md' in the Meta folder, and never edit CLAUDE.md, a rules file or any other note. If you left suggestions, end the report with one line that says so." \
   >> "$LOG_FILE" 2>&1
 EXIT_CODE=$?
 
