@@ -1465,7 +1465,7 @@ def merge_hooks(existing: dict, new_template: dict) -> tuple[dict, dict]:
 # lint-vault-frontmatter.py, and uninstall must leave it. So a command is the kit's
 # only when it runs from somewhere the kit puts things.
 _INSTALLED_KIT = ".claude/skills/ai-brain-starter/"  # deleted by uninstall
-_KIT_FOLDER_RE = re.compile(r"ai-brain-starter/(?:hooks|scripts|skills)/")
+_KIT_FOLDER_RE = re.compile(r"(?<![\w-])ai-brain-starter/(?:hooks|scripts|skills)/")
 _HOME_HOOK_RE = re.compile(r"\.claude/hooks/([\w.-]+\.(?:py|sh))(?![\w.-])")
 _VAULT_SLOT = "[VAULT_PATH]"
 # Forms older releases wired, which the current template no longer lists.
@@ -1522,8 +1522,9 @@ def is_kit_command(command: str, vault_patterns: list[re.Pattern[str]],
         return True
     if any(fp in cmd for fp in ABS_RETIRED_FINGERPRINTS):
         return True
-    ours = HOME_HOOKS_INSTALLER_DEPLOYS | ABS_OWNED_BASENAMES | ABS_RETIRED_BASENAMES
-    if any(name in ours for name in _HOME_HOOK_RE.findall(cmd)):
+    # ~/.claude/hooks is where people keep their own, so only the files the
+    # installer itself puts there count.
+    if any(name in HOME_HOOKS_INSTALLER_DEPLOYS for name in _HOME_HOOK_RE.findall(cmd)):
         return True
     if _OLD_VAULT_SCRIPT_RE.search(cmd) or _OLD_ECHO_RE.match(command):
         return True

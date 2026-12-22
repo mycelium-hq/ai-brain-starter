@@ -27,6 +27,9 @@ MINE = [
     "python3 ~/.claude/hooks/my-guard.py",
     "python3 ~/code/ai-brain-starter/mytool.py",
     "python3 ~/code/ai-brain-starter/scripts/mine.py",
+    "bash ~/.claude/hooks/session-end-hook.sh",
+    "python3 ~/code/my-ai-brain-starter/hooks/session-start-context.py",
+    "python3 ~/.claude/mine/agent-briefing-check.py",
 ]
 
 # Kit hooks in forms older releases wired, or wired by hand.
@@ -38,6 +41,7 @@ OLD = [
     'bash "/Users/x/Vault/\u2699\ufe0f Meta/scripts/graph-context-hook.sh"',
     "bash '/Users/x/Vault/Meta/scripts/write-hook.sh'",
     "python3 ~/code/ai-brain-starter/hooks/detect-closing-signal.py",
+    "touch ~/.claude/.ai-brain-starter-last-update",
 ]
 
 
@@ -119,6 +123,19 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(sorted(commands(after)), sorted(MINE))
         self.assertEqual(after["model"], "opus")
         self.assertEqual(after["hooks"]["Notification"], [])
+        self.assertFalse(self.kit.exists())
+
+    def test_uninstall_works_with_an_old_claude_code(self):
+        bin_dir = self.home / "bin"
+        bin_dir.mkdir()
+        claude = bin_dir / "claude"
+        claude.write_text("#!/bin/sh\necho '2.0.0 (Claude Code)'\n", encoding="utf-8")
+        claude.chmod(0o755)
+        self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
+
+        result = self.bootstrap("--uninstall", "--force")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(self.kit.exists())
 
     def test_uninstall_stops_before_deleting_when_settings_cannot_be_read(self):

@@ -704,7 +704,8 @@ EOF
 # to test against an older version. Bypass via PREFLIGHT_BYPASS=1.
 # ───────────────────────────────────────────────────────────────────────────────
 REQUIRED_CLAUDE_VERSION="${REQUIRED_CLAUDE_VERSION:-2.1.133}"
-if [[ "${PREFLIGHT_BYPASS:-0}" != "1" ]] && have claude; then
+# Uninstalling needs no particular Claude Code.
+if [[ "${PREFLIGHT_BYPASS:-0}" != "1" && "$UNINSTALL" != "1" ]] && have claude; then
   CLAUDE_VERSION_RAW="$(claude --version 2>/dev/null | head -1)"
   CLAUDE_VERSION="$(printf '%s' "$CLAUDE_VERSION_RAW" | awk '{print $1}')"
   if [[ -n "$CLAUDE_VERSION" ]] && ! version_at_least "$REQUIRED_CLAUDE_VERSION" "$CLAUDE_VERSION"; then

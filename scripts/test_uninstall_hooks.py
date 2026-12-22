@@ -32,6 +32,9 @@ MINE = [
     "bash ~/mine/session-end-hook.sh",
     "python3 ~/.claude/hooks/my-guard.py",
     "python3 ~/code/ai-brain-starter/scripts/mine.py",
+    "bash ~/.claude/hooks/session-end-hook.sh",
+    "python3 ~/code/my-ai-brain-starter/hooks/session-start-context.py",
+    "python3 ~/.claude/mine/agent-briefing-check.py",
     'python "C:\\Users\\robin\\mine\\detect-closing-signal.py"',
 ]
 
