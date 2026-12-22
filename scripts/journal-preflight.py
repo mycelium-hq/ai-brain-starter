@@ -333,7 +333,7 @@ def main():
             # The reader prints both apps; a yes to one is not a yes to the other. The
             # last heading that names an app says whose lines these are.
             asked = {c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")}
-            if len(asked) == 1:
+            if ok and len(asked) == 1:
                 kept, app = [], None
                 for line in body.splitlines(True):
                     if line.startswith("#"):
