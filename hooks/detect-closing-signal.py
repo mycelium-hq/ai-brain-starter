@@ -236,7 +236,8 @@ class Phrases:
 
     def kind(self, clause: str) -> str:
         """One of KINDS, "and close" ("send it and close the session") or "work"."""
-        if clause in ("no", "nao"):  # "no, eso es todo"; in "no es todo" it negates
+        # Only as a clause of their own: "no es todo" negates, "si cierro" is an if.
+        if clause in ("no", "nao", "si", "claro"):
             return "courtesy"
         words = clause.split()
         rank = self._read(words)[-1]
