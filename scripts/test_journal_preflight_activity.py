@@ -28,7 +28,10 @@ class TodaysActivity(unittest.TestCase):
         (meta / "journal-config.md").write_bytes(
             b"---\ndata_sources:\n  todays_activity: on\n  rescuetime: off\n  session_captures: off\n---\n")
         # The ceiling keeps git from finding a repository above the temp folder.
-        self.env = {**os.environ, "HOME": str(self.tmp), "USERPROFILE": str(self.tmp),
+        # No inherited GIT_DIR and the like (git sets it inside its own hooks):
+        # it would send this test's commit into a real repository.
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env = {**clean, "HOME": str(self.tmp), "USERPROFILE": str(self.tmp),
                     "GIT_CEILING_DIRECTORIES": str(self.tmp), "PYTHONUTF8": "1"}
 
     def marker(self) -> dict:

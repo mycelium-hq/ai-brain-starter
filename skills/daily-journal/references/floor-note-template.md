@@ -255,7 +255,7 @@ deep_work: X                # blocks completed today
 
 Use this at Step 7 when the entry's floor has no note yet.
 
-**Floor note template:** Floor notes live in `📝 Notes/Floors/` (setup creates it), one per floor, named after the floor. A vault that already keeps them in another folder keeps using that one; never put them at the vault root or loose in `📝 Notes/`. When saving an entry whose floor has no note yet, create it there with this format:
+**Floor note template:** Floor notes live in `📝 Notes/Floors/` (setup creates it; `📝 Notas/Floors/` in a vault whose notes folder is `📝 Notas/`), one per floor, named after the floor. A vault that already keeps them in another folder keeps using that one; never put them at the vault root or loose in `📝 Notes/`. When saving an entry whose floor has no note yet, create it there with this format:
 
 ```markdown
 ---
