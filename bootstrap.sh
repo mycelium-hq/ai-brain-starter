@@ -1006,8 +1006,6 @@ if [[ "${PREFLIGHT_BYPASS:-0}" != "1" && -n "$PREFLIGHT_TO_RUN" && $DRY_RUN -eq 
     printf "\n\033[31m%s\033[0m\n" "$(t \
       "Bootstrap aborted: pre-flight found blockers. Fix them and re-run." \
       "Bootstrap detenido: la verificación previa encontró bloqueantes. Arreglalos y volvé a correr.")"
-    printf "  %s\n" "$(t "To bypass during development: PREFLIGHT_BYPASS=1 bash bootstrap.sh" \
-                          "Para saltarla en desarrollo: PREFLIGHT_BYPASS=1 bash bootstrap.sh")"
     exit 2
   fi
 fi
