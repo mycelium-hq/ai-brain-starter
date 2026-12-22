@@ -430,8 +430,6 @@ if ($env:PREFLIGHT_BYPASS -ne "1" -and $preflightToRun -and -not $DryRun) {
         Write-Host (T "Bootstrap aborted: pre-flight found blockers. Fix them and re-run." `
                        "Bootstrap detenido: la verificación previa encontró bloqueantes. Arreglalos y volvé a correr.") `
                        -ForegroundColor Red
-        Write-Host (T "To bypass during development: `$env:PREFLIGHT_BYPASS = '1'; pwsh bootstrap.ps1" `
-                       "Para saltarla en desarrollo: `$env:PREFLIGHT_BYPASS = '1'; pwsh bootstrap.ps1")
         exit 2
     }
 }
