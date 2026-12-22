@@ -35,10 +35,10 @@ BOOT="${BOOTSTRAP_UNDER_TEST:-$HERE/../../bootstrap.sh}"
   echo '  install_plugin "owner/repo" "pack@market"'
 } > "$TMP/plugins.sh"
 grep -q 'claude plugin install' "$TMP/plugins.sh" || { echo "FAIL: could not take the plugin steps out of $BOOT"; exit 1; }
-PATH="/usr/bin:/bin" bash -c '
+bash -c '
   set -euo pipefail
   DRY_RUN=0; SOFT_FAIL=1
-  have() { command -v "$1" >/dev/null 2>&1; }; t() { printf "%s" "$1"; }
+  have() { return 1; }; claude() { echo "claude: command not found" >&2; return 127; }; t() { printf "%s" "$1"; }
   hdr() { echo "$*"; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }; soft_err() { echo "warn: $*"; }; dry() { echo "$*"; }
   source "$1"; echo THE-INSTALL-CONTINUED' _ "$TMP/plugins.sh" > "$TMP/out" 2>&1
 check '! grep -q "plugin ready" "$TMP/out"' "with no claude command, no plugin is reported ready"
