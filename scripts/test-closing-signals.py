@@ -199,7 +199,7 @@ FIXTURES: list[tuple[str, str, str | None]] = [
     # "no" is a negation, English "no" is usually just a reply) must STILL close.
     ("en-close-this-session", "close this session", "high_confidence"),
     ("en-dont-worry-close", "don't worry, close this session", "high_confidence"),
-    ("en-not-done-but-close", "we're not done but close this session", "high_confidence"),
+    ("en-not-done-but-close", "we're not done but close this session", "ambiguous"),
     ("en-no-thanks-thats-all", "no thanks, that's all", "high_confidence"),
     ("en-no-im-good", "no I'm good", "ambiguous"),
     ("es-cerremos-sesion", "cerremos esta sesión", "high_confidence"),
@@ -248,12 +248,19 @@ FIXTURES: list[tuple[str, str, str | None]] = [
 CLOSES = [
     "I think that's all for today", "good night, thanks for everything", "thanks — good night",
     "we'll talk tomorrow", "signing off for the night", "cool, see you tomorrow then",
-    "Text is perfect, good night", "Message sent, see you tomorrow", "great work today, bye",
+    "great work today, bye", "excelente trabajo, hasta mañana", "órale, nos vemos", "cheers, bye",
     "creo que eso es todo por hoy", "nos vemos más tarde", "ahí nos vemos", "nos vemos, cuídate",
     "muy bien gracias hasta mañana", "hasta mañana, Dios te bendiga", "nos vemos el próximo lunes",
     "no gracias, eso es todo por hoy", "eso es todo, gracias", "mañana seguimos, gracias",
     "hasta manana", "termine por hoy", "hasta man\u0303ana", "¡CHAO!",
-    "envíale el correo a Ana y cierra la sesión", "escribe la nota y /cerrar",
+    "escribe la nota y /cerrar", "can you close this session?",
+    "please close the session", "¿puedes cerrar la sesión?", "guarda todo y cierra la sesión",
+    "gracias claude me ayudaste mucho nos vemos mañana", "good night, sleep tight", "tchau galera",
+    "nada más por hoy", "pode encerrar a sessão?", "cierra la sesión y guarda todo",
+    "close the session and save everything", "encerra a sessão e salva tudo", "close session",
+    "wrap this session up", "go ahead and close the session", "save and close the session",
+    "cierra mi sesión", "termina la sesión", "finaliza a sessão", "good night, gracias",
+    "hasta mañana, thank you", "no te preocupes, cierra la sesión",
     "pode encerrar a sessão", "vamos encerrar por hoje", "nos vemos amanhã", "ate logo", "ate amanha",
 ]
 ASKS = [
@@ -263,6 +270,20 @@ ASKS = [
     "haz un mensaje para mi mamá, buenas noches", "no, eso es todo", "that's all for now", "wrap up",
     "translate: see you tomorrow", "proofread this email. Hi Sam, see you tomorrow",
     "I need to finish this fast, I have to go", "é isso", "traduz: até amanhã",
+    # Work first: it may be the end of a text they want changed.
+    "Text is perfect, good night", "Message sent, see you tomorrow", "borra lo último, hasta mañana",
+    "hazlo más corto: Hola Ana, gracias por todo. Hasta mañana", "pásalo a inglés: buenas noches",
+    "improve this: Hi Tom, thanks. See you tomorrow", "remove the last line, see you soon",
+    "Hola Ana, confirmo la cita del jueves. Nos vemos mañana", "Hi team, the deck is attached. Talk soon",
+    "deixa mais curto: Oi Ana, obrigado. Até amanhã", "Vocabulario: hola, gracias, adiós",
+    "Gastos de hoy: almuerzo 20, taxi 10. Es todo por hoy", "Decidí renunciar, me voy",
+    "I quit my job. I'm leaving", "todavía no. chao", "traduce: cierra la sesión",
+    "envíale el correo a Ana y cierra la sesión", "send the email and close the session",
+    "termina el informe. Cierra la sesión", "translate this. Close the session",
+    "Si el usuario no responde en 5 minutos, cierra la sesión",
+    "If the user is idle for 5 minutes, end the session",
+    "Agrega tres opciones, perfil, ajustes, cerrar sesión", "Menú\n- Perfil\n- Cerrar sesión",
+    "recuérdame mañana, cerrar la sesión", "se o cliente não responder, encerra a sessão",
 ]
 WORK = [
     "Haz un resumen de esto, eso es todo", "Summarize this, that's all for now", "hasta el 15",
@@ -271,6 +292,14 @@ WORK = [
     "bye the way can you check this", "finish the session plan for my yoga class",
     "vamos encerrar o projeto", "não é isso", "mi tía dijo buenas noches y se fue",
     "gracias " * 36 + "x", "no" + "!" * 290,
+    # Naming the session is not closing it.
+    "não encerre a sessão", "não, não encerre a sessão ainda", "ainda não encerre a sessão, falta o resumo",
+    "nunca fecha a sessão sem salvar", "não consigo encerrar a sessão", "antes de encerrar a sessão, faz o resumo",
+    "se eu fechar a sessão, perco tudo", "Antes de cerrar la sesión agrega el total",
+    "si cierro la sesión pierdo todo", "se me olvidó cerrar la sesión", "pon el botón cerrar la sesión abajo",
+    "los usuarios deben cerrar la sesión cada noche", "before we close the session, add the total",
+    "once we end the session, remind me", "I couldn't close the session", "I can't close the session",
+    "cierra la sesión de zoom", "quiero cerrar la sesión de zoom",
 ]
 FIXTURES += [(f"{kind}-{i}", text, expected)
              for kind, texts, expected in (("closes", CLOSES, "high_confidence"),
@@ -377,6 +406,7 @@ CONFIG_FIXTURES: list[tuple[str, str, str | None, str]] = [
     ("cn-dont-worry-close", "don't worry, close this session", "explicit", _CUSTOM_EN_MD),
     ("cn-es-es-todo-por-hoy", "es todo por hoy", "explicit", _CUSTOM_ES_MD),
 
+    ("cn-pt-nao", "não encerra tudo agora", None, 'closingSignals.custom: ["encerra tudo"]\n'),
     ("cx-task-then-close", "manda el correo y cierre total", "explicit",
      'closingSignals.custom: ["cierre total"]\n'),
 

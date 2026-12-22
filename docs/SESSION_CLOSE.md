@@ -108,15 +108,16 @@ Three confidence levels:
 - `/cerrar`, `/terminar`, `/chao`
 - `/fechar`, `/encerrar`, `/tchau`
 
-**A goodbye** (closes). It has to be the whole message, or its own sentence at the end of one; inside a request it is just words:
-- EN: bye, good night, ttyl, cya, signing off, talk to you later, that's all for today, thanks that's all
-- ES: chao, chau, nos vemos, hasta luego, hasta mañana, eso es todo, buenas noches, me voy
-- PT: tchau, até logo, falou, boa noite, é isso
+**A goodbye** (closes) when it is the whole message, give or take a thank-you:
+- EN: bye, good night, ttyl, cya, signing off, talk to you later, that's all for today, thanks that's all, close the session
+- ES: chao, chau, nos vemos, hasta luego, hasta mañana, eso es todo por hoy, buenas noches, me voy, cierra la sesión
+- PT: tchau, até logo, falou, boa noite, é tudo por hoje, encerra a sessão
 
 **Unclear** (closes nothing). If something was pending, it's the answer to that; otherwise Claude asks once whether to close and save, and a yes closes:
 - EN: thanks, I'm done, I'm good, ok, cool, great, perfect
-- ES: listo, gracias, ya quedó, ya está, dale, bueno, perfecto
-- PT: pronto, obrigado, valeu, beleza, legal
+- ES: listo, gracias, eso es todo, ya quedó, ya está, dale, bueno, perfecto
+- PT: pronto, obrigado, valeu, beleza, legal, é isso
+- A goodbye after anything else, because it may be the end of a text: "improve this: Hi Tom, thanks. See you tomorrow", "send the email and close the session", "If the user is idle, end the session"
 
 **Emoji-only**:
 - 👋, 🙏, ✌️, 🫡, 💤
@@ -128,9 +129,10 @@ Three confidence levels:
 - "done with auth, lets move on" (subtask completion)
 - "listo para empezar" (readiness, not close)
 - "tell Juan we'll talk tomorrow", "ya terminé la tarea 1, ahora la 2" (a request, not a goodbye)
+- "before we close the session, add the total", "don't close the session" (naming it is not closing it)
 - Code blocks containing close keywords
 - Quoted close keywords ("bye" in quotes)
-- A close phrase with a negation just before it in the same clause: "don't close this session", "we're not wrapping up yet", "no need to close this session", "no cerremos esta sesión", "no es todo por hoy". This holds for your own `closingSignals.custom` phrases too. A comma, a period or "but"/"pero" ends the negation's reach, so "don't worry, close this session" still closes. Each pack lists its own negation words under `negations`
+- Your own `closingSignals.custom` phrase, or a command, with a negation just before it in the same clause: "don't close this session", "no cerremos esta sesión". A comma, a period or "but"/"pero" ends the negation's reach, so "don't worry, close this session" still closes. Each pack lists its own negation words under `negations`
 
 ## Recovery + rollback
 
@@ -168,7 +170,7 @@ closingSignals.custom: ["k thx bai", "im out for real"]
 
 These match as **explicit** confidence (no ambiguity check, fires immediately). The one thing that still cancels them is a negation just before the phrase, see the false-positive list above.
 
-**Per-language pack (PR-worthy):** edit `templates/closing-signals/{lang}.json`, add to the appropriate level (`explicit`, `goodbyes`, `maybe`, `emoji_only`), run the test harness with new fixtures, open a PR.
+**Per-language pack (PR-worthy):** edit `templates/closing-signals/{lang}.json`, add to the appropriate level (`explicit`, `close`, `goodbyes`, `maybe`, `emoji_only`), run the test harness with new fixtures, open a PR.
 
 To add a new language entirely, create `templates/closing-signals/{lang}.json` following the schema of `en.json` and add `{lang}` to `CLOSING_SIGNAL_LANGS` env var.
 
