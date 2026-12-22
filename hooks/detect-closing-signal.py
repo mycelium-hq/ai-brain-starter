@@ -259,11 +259,10 @@ def _strip_marks(pattern: str) -> str:
 def clause_signal(text: str, languages: list[Phrases]) -> tuple[str | None, str | None]:
     """The goodbye a short message ends in, and the words that say it.
 
-    Only courtesies around it: they are leaving. After anything else a goodbye
-    only might be one, because the rest may be a request or a text they want
-    written ("improve this: Hi Tom, thanks. See you tomorrow"), so Claude asks.
-    "Close the session" as its own last clause is an order and closes, except
-    after a colon. A "maybe" counts alone, never after work: "Son tres: Ana,
+    Only courtesies around it: they are leaving. After anything else a goodbye,
+    or "close the session", only might be one, because the rest may be a request
+    or a text they want written ("improve this: Hi Tom, thanks. See you
+    tomorrow", "if they are idle, end the session"), so Claude asks. A "maybe" counts alone, never after work: "Son tres: Ana,
     Juan y Pedro. Eso es todo" goes on. In a question only "can you close the
     session?" counts, alone.
     """
@@ -281,7 +280,7 @@ def clause_signal(text: str, languages: list[Phrases]) -> tuple[str | None, str 
         said, busy = clauses[last], {"work", "and close"} & set(kinds)
         if "?" in text and (busy or kinds[last] != "close"):
             continue
-        if kinds[last] == "close" and not (busy and ":" in text):
+        if kinds[last] == "close" and not busy:
             return ("high_confidence", said)
         if not busy and phrases.kind(" ".join(clauses)) in ("goodbye", "close"):
             return ("high_confidence", " ".join(clauses))  # "thanks, that's all"
