@@ -1537,6 +1537,8 @@ def retire_stale_hooks(existing: dict) -> tuple[dict, int]:
 # vault-context hook. All three have a better copy at user level. These are the sha256 of
 # every version ever shipped, so a hook somebody changed, even by one word, stays.
 _OLD_PROJECT_HOOKS = frozenset((
+    "57b355f6cb354c18d31ef5f6da9e57aa9565dc9adcf0deeba512e2a8a5b9a43b",
+    "f643f57b797db1899303cb627637316701b37d5bc687faa350cb1cc7f2fe2ecd",
     "9f835c4559b4b3f5540db2b9ca366a7bb652b981aa74a131b6bcb441969f546a",
     "e0fb11f9012752c20ee5f446928316ecf7eede5c80838d85947164ee4a3b07c1",
     "020492015ba89d7f86201ccf28f391fd6f2746768edc4c9da1d588e4eb4395c9",
@@ -1603,7 +1605,7 @@ def _find_vault() -> str:
         done = subprocess.run([sys.executable, str(Path(__file__).with_name("heal-journal-guard.py")),
                                "--find-vault"], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=60, env={**os.environ, "PYTHONUTF8": "1"})
-        return done.stdout.strip()
+        return done.stdout.strip("\r\n")
     except (OSError, subprocess.SubprocessError):
         return ""
 

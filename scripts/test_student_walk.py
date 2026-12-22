@@ -702,6 +702,22 @@ def updates_reach_their_vault(s: Student) -> None:
     settings.write_text("{}", encoding="utf-8")
     unclear = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()
     check(unclear == "", "with two vaults an update does not guess", unclear)
+    # Theirs is on the Desktop and lost its scripts; the other one is some code project.
+    desktop = s.home / "Desktop/Cerebro"
+    empty = desktop / META / "scripts"
+    empty.mkdir(parents=True)
+    (s.home / ".claude.json").write_text(json.dumps({"projects": {str(desktop): {}, str(other): {}}}), encoding="utf-8")
+    shutil.move(str(s.meta), str(s.home / ".away"))
+    find = [sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]
+    unclear = s.run(find).stdout.strip()
+    check(unclear == "", "an opened vault with no scripts still counts as a second one", unclear)
+    (desktop / ".claude").mkdir()
+    (desktop / ".claude/settings.json").write_text(json.dumps(
+        {"hooks": {"Stop": hook(f"bash '{(empty / 'session-end-hook.sh').as_posix()}'")}}, ensure_ascii=False), encoding="utf-8")
+    theirs = s.run(find).stdout.strip()
+    check(bool(theirs) and Path(theirs).resolve() == desktop.resolve(), "and wins when its settings name it", theirs)
+    shutil.rmtree(desktop)
+    shutil.move(str(s.home / ".away"), str(s.meta))
     s.sync_vault_scripts()
     named = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()
     check(bool(named) and Path(named).resolve() == s.vault, "naming it once is enough", named)
