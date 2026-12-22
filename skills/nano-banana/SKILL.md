@@ -7,6 +7,8 @@ description: "Use to create or edit an image (logo, thumbnail, header, infograph
 
 Image generation skill powered by Google's Gemini 3 Pro Image model. Enables text-to-image generation, image editing, multi-image composition, and real-time data visualization.
 
+> **`{SKILL_DIR}`** = this skill's own folder, the one this SKILL.md is in.
+
 ## Requirements
 
 - `GEMINI_API_KEY` environment variable set

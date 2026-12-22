@@ -12,7 +12,7 @@ You are extracting signal before it evaporates. This skill scans recent sessions
 
 Run this after a weekly review, after a heavy journaling session, or whenever the user says "I keep noticing..." or "this keeps coming up."
 
-**Headless / auto mode:** If you are running in a cron job, background script, or `--print` session with no interactive user, nobody can say yes, so change nothing: no rule in CLAUDE.md or a rules folder, no concept note, no writing seed, no confidence update. Skip Step 4. Add at most 5 findings to `Suggested rules.md` in the vault's Meta folder (create it with `type: meta` if it isn't there), under today's date: the quote or pattern, where you saw it, and the exact text you would add and where. Skip what is already in that note or already a rule.
+**Headless / auto mode:** If you are running in a cron job, background script, or `--print` session with no interactive user, nobody can say yes, so `Suggested rules.md` is the only file you write. Skip the first-run questions (without a prefs file, look for the usual folders and don't save one), the `decay` command in Step 1.5, Step 4 and Step 5. Add at most 5 findings to `Suggested rules.md` in the vault's Meta folder (create the note with `type: meta` if it isn't there), under today's date: the quote or pattern, where you saw it, and the exact text you would add and where. Skip what is already in that note or already a rule.
 
 ---
 
@@ -93,7 +93,7 @@ If a weekly review was just run, its output is already in context — use that, 
 
 If the Instinct Engine is installed, a `PreToolUse` hook has logged EVERY tool call this session to `~/.claude/instinct/observations.jsonl`. Read that ledger instead of reconstructing the session from the transcript — it is the 100%-capture source, not a ~50-80% reconstruction.
 
-- **Apply decay first:** `python3 "{STARTER}/scripts/instinct.py" decay` (erodes instincts unseen past the grace window so confidence stays honest).
+- **Apply decay first** (not in headless mode): `python3 "{STARTER}/scripts/instinct.py" decay` (erodes instincts unseen past the grace window so confidence stays honest).
 - **Friction (Trigger 1) with evidence:** count repeated `action` values per `session` in the ledger. 5+ of the same `action` to reach one outcome = a friction pattern backed by hard counts, not a vibe.
 - **Current standings:** `python3 "{STARTER}/scripts/instinct.py" report --limit 30` lists instincts by effective confidence and flags stale ones.
 

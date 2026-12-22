@@ -5,10 +5,10 @@
     "^/(fechar|encerrar|bye|tchau)\\b",
     "(?:^|\\s)/(fechar|encerrar|bye|tchau)\\b"
   ],
-  "high_confidence": [
-    "\\b(encerr(a|e|ar|emos)|fech(a|e|ar|emos))\\s+(a|esta)\\s+sess[ãa]o\\b(?!\\s+(de|do|da|no|na)\\b)"
+  "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` orders the close and works as the last clause of any message. `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
+  "close": [
+    "(?:(?:voce )?pode(?:mos)? |vamos |quero )?(?:(?:encerr|fech|termin|finali[zs])(?:a|e|ar|emos|amos)) (?:a |esta |essa |nossa |minha )?sessao(?: de hoje)?(?: e salv(?:a|ar|e)(?: tudo)?)?"
   ],
-  "_goodbyes_comment": "The hook splits a message into clauses at every punctuation mark, takes accents and capitals off, and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `goodbyes` close the session. `maybe` might: Claude asks one short question first. `courtesies` can stand around either. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. After work, a goodbye has to come last (\"quedó muy bien. Hasta mañana\"), and when some clause starts with one of `requests` it only might be one (\"escríbele a Juan, nos hablamos mañana\"). See clause_signal() in detect-closing-signal.py.",
   "goodbyes": [
     "tchau+|tchauzinho|bye+",
     "ate (?:logo|mais|amanha|breve|a proxima|depois)",
@@ -22,10 +22,12 @@
     "(?:flw|vlw flw)",
     "ate (?:segunda|terca|quarta|quinta|sexta|sabado|domingo)",
     "(?:e |foi |era )?(?:so )?isso por hoje|por hoje e (?:so|isso|tudo)|isso (?:e|foi) tudo por hoje|e so por hoje",
-    "(?:acabou|chega) por hoje|(?:vamos )?parar por aqui|encerrar sessao",
+    "(?:acabou|chega) por hoje|(?:vamos )?parar por aqui",
     "a gente se ve|preciso ir|vou nessa",
     "continuamos amanha|amanha continuamos",
-    "(?:e|era) (?:isso|tudo) (?:muito )?obrigad[oa]"
+    "(?:e|era) (?:isso|tudo) (?:muito )?obrigad[oa]",
+    "terminei por hoje|xau+",
+    "salva(?: tudo)? e (?:fecha|encerra)(?: a sessao)?"
   ],
   "maybe": [
     "pronto",
@@ -41,16 +43,20 @@
   "courtesies": [
     "ok(?:ay)?|beleza|legal|perfeito|otimo|entao|bom|muito bem|e|sim|por (?:hoje|agora)|claude",
     "(?:muito )?obrigad[oa](?: por tudo)?|valeu",
-    "(?:eu )?acho que|vamos|pode",
-    "(?:um )?abracos?|se cuida|bom descanso"
-  ],
-  "requests": [
-    "(?:diz|diga|fala|fale|escrev[ae]|respond[ae]|mand[ae]|envi[ae]|avis[ae]|corrig[ae]|corrija|traduz[a]?|revis[ae]|melhor[ae]|adicion[ae]|cri[ae]|muda|mude|faz|faca|salva|salve)\\w*",
-    "quero|preciso|voce pode|falta|primeiro|antes"
+    "(?:eu )?acho que|vamos|pode|nao se preocup[ae]",
+    "(?:um )?abracos?|se cuida|bom descanso",
+    "por favor|galera|pessoal|gente|bjs|beijos?|durma bem",
+    "(?:bom|otimo|excelente) trabalho(?: hoje)?"
   ],
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
     "^[\\s]*✌️?[\\s]*$"
   ],
-  "strict_guards": []
+  "strict_guards": [],
+  "_negations_comment": "Words that cancel a command or one of the person's own closing phrases just after them: \"não encerre a sessão\".",
+  "negations": [
+    "n[ãa]o",
+    "nunca",
+    "jamais"
+  ]
 }

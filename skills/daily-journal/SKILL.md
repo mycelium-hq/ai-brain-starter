@@ -603,7 +603,7 @@ python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "
 ```
 
 Pass `--vault-root` and `--journal-dir` explicitly whenever the vault uses localized or
-emoji-prefixed folder names (`⚙️ Meta`, `📓 Journals`) — the script cannot infer those, and on
+emoji-prefixed folder names (`⚙️ Meta`, `📓 Journals`; if theirs is plain `Meta`, write that) — the script cannot infer those, and on
 Windows use `python`, not `/usr/bin/python3`.
 
 Expected output: `Indexed N entries → ...`, where N equals the number of journals on disk. **If it

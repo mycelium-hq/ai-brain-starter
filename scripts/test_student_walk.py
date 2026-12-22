@@ -92,7 +92,7 @@ class Student:
     def say(self, text: str, session: str = "s1", so_far: list | None = None,
             new: bool = False) -> str:
         """What the goodbye hook adds to this message ("" for nothing).
-        `so_far` is the conversation, as (role, content) pairs; in a `new` one
+        `so_far` is the conversation, as (role, content[, other fields]); in a `new` one
         Claude Code names a transcript it has not written yet."""
         payload = {"prompt": text, "session_id": session}
         transcript = self.home / f"{session}.jsonl"
@@ -100,8 +100,9 @@ class Student:
             payload["transcript_path"] = str(transcript)
         if so_far is not None:
             transcript.write_text("".join(
-                json.dumps({"type": role, "message": {"role": role, "content": content}}) + "\n"
-                for role, content in so_far), encoding="utf-8")
+                json.dumps({"type": role, "message": {"role": role, "content": content},
+                            **(extra[0] if extra else {})}) + "\n"
+                for role, content, *extra in so_far), encoding="utf-8")
             payload["transcript_path"] = str(transcript)
         out = self.hook("detect-closing-signal.py", payload).stdout
         try:
@@ -377,8 +378,8 @@ UNCLEAR = {"en": ["thanks", "I'm done", "ok"], "es": ["listo", "gracias", "ya qu
 ASKED = {"en": "Shall I close the session and save everything?",
          "es": "¿Quieres que cierre la sesión y guarde todo?"}
 YES = {"en": ["yes please", "yes, thanks for everything"], "es": ["sí, dale", "bueno, sí"]}
-NO = {"en": ["not yet, thanks", "yes but first add the total"],
-      "es": ["todavía no, gracias", "sí, pero antes agrega el total"]}
+NO = {"en": ["not yet, thanks", "yes but first add the total", "ok, not yet"],
+      "es": ["todavía no, gracias", "sí, pero antes agrega el total", "no, ok"]}
 
 
 def goodbye_only_on_goodbye(s: Student) -> None:
@@ -401,14 +402,19 @@ def goodbye_only_on_goodbye(s: Student) -> None:
           "a yes to that question closes")
     check(not any("SESSION CLOSE detected" in s.say(no, "w8", asked) for no in NO[s.lang]),
           "a no, or a yes with something to do first, does not")
-    check(s.say(YES[s.lang][0], "w3", [*chat, ("assistant", "Shall I add the totals?")]) == "",
+    others = [[("assistant", "Shall I add the totals?")],
+              [("assistant", f"{ASKED[s.lang]} Or shall I add the totals first?")],
+              [("assistant", "Shall I add the totals?"),
+               ("assistant", ASKED[s.lang], {"isSidechain": True})]]
+    check(not any(s.say(YES[s.lang][0], "w3", [*chat, *other]) for other in others),
           "a yes to anything else does not")
     gate = s.run([sys.executable, "-c", "import sys; from _lib.closing_claim import is_closing_claim; "
                   "sys.exit(is_closing_claim(sys.argv[1]))", ASKED[s.lang]], PYTHONPATH=str(REPO / "hooks"))
     check(gate.returncode == 0, "and asking it is not mistaken for a goodbye", gate.stderr)
-    tools = [("user", [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}])] * 10
+    tools = [("user", [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]),
+             ("user", "<command-name>/model</command-name>"), ("user", "<bash-input>ls</bash-input>")] * 10
     short = s.say(s.goodbye, "w4", [("user", "hi"), *tools, ("assistant", "Done.")])
-    check("short chat" in short, "what tools answered does not count as their messages", short[:300])
+    check("short chat" in short, "what nobody typed does not count as their messages", short[:300])
 
     full = s.say(s.goodbye, "w5", chat).lower()
     check("phase 1" in full and not any(w in full for w in ("public repo", "broadcast", "launchd")),
@@ -461,6 +467,9 @@ def documented_commands_run(s: Student) -> None:
         note_ = book.with_name(f"Otro {i}.md")
         hard[note_] = f"---\ntype: {type_}\nauthor: {author}\n---\n\nUna nota.\n"
         note_.write_text(hard[note_], encoding="utf-8")
+    person = s.vault / "Ana.md"
+    person.write_text(f"---\ntype: {'person' if s.lang == 'en' else 'persona'}\ncompany: # where they work\n---\n\n"
+                      "Una amiga.\n", encoding="utf-8")
     podcast = s.vault / "Podcast.md"
     podcast.write_text("---\ntype: podcast_episode\n---\n\nuno dos tres\n", encoding="utf-8")
     own = s.vault / "scripts/extractors/podcast_episode.py"
@@ -471,7 +480,8 @@ def documented_commands_run(s: Student) -> None:
                    encoding="utf-8")
     entry = s.vault / "\U0001f4d3 Journals/2026/12/2026-12-20.md"
     entry.parent.mkdir(parents=True)
-    entry.write_text("---\ncreationDate: 2026-12-20\ntype: journal\nfloor: Hope\n---\n\nHoy.\n", encoding="utf-8")
+    entry.write_text("---\ncreationDate: 2026-12-20\ntype: journal\nfloor: Hope\nbody_check: {slept: y, ate: n}\n"
+                     "gratitude: # three things\n---\n\nHoy, con [[Ana]].\n", encoding="utf-8")
 
     (s.meta / "Agent Memory").mkdir()  # phase 5 makes it
 
@@ -496,6 +506,9 @@ def documented_commands_run(s: Student) -> None:
     check("book_" in book.read_text(encoding="utf-8"), "a book note gets its details without PyYAML", book.read_text(encoding="utf-8"))
     touched = [p.read_text(encoding="utf-8") for p, was in hard.items() if p.read_text(encoding="utf-8") != was]
     check(not touched, "one it can't read is left as it was", touched)
+    ana = person.read_text(encoding="utf-8")
+    check("person_journal_mention_count: 1" in ana and "where they work\"" not in ana,
+          "a person's note counts their mentions in the journal, and a comment is not a value", ana)
     check("word_count" in podcast.read_text(encoding="utf-8"), "their own kind of note works from their vault")
     check((s.meta / "Second-Brain Insights.md").is_file(), "the insights note is written in the vault")
     index = json.loads((s.meta / "journal-index.json").read_text(encoding="utf-8"))
@@ -537,8 +550,9 @@ def reports_run_on_their_clock(s: Student) -> None:
     check(done.returncode == 0 and "Finished weekly report" in said and "report done" in said
           and "/insights" in seen.read_text(encoding="utf-8"), "the weekly report runs and says so",
           said + done.stdout + done.stderr)
-    check("never edit CLAUDE.md" in seen.read_text(encoding="utf-8"),
-          "nobody is there, so the report is told to suggest rules, not write them")
+    asked = seen.read_text(encoding="utf-8")
+    check(0 < asked.find("write only two notes") < asked.find("insights/SKILL.md"),
+          "nobody is there, so the report is told first to change no other note", asked)
     if windows and os.environ.get("CI"):  # it would change a real computer's schedule
         saved = report("-Install", "-At", "07:30", path=path)
         due = s.run(["powershell", "-NoProfile", "-Command",
@@ -599,6 +613,29 @@ def private_until_they_say_yes(s: Student) -> None:
     out, on = first_look()
     check(on & private == {"slack"} and "PRIVATE-CHAT" in out and "PRIVATE-MAIL" not in out,
           "a yes to one source turns on that one", [on, out[:600]])
+    # The rest of that note is examples, one of them with everything on.
+    chosen = config.read_text(encoding="utf-8")
+    (s.meta / "scripts/journal-messages-fetch.py").write_text(
+        "print('# Messages\\n## WhatsApp\\n### Mom\\n## pasted\\nFROM-WHATSAPP\\n## iMessage\\n### Dad\\nFROM-IMESSAGE')\n",
+        encoding="utf-8")
+    config.write_text(chosen.replace("  imessage_24h: off", "  imessage_24h: on\n  live_refresh: off", 1), encoding="utf-8")
+    out, on = first_look()
+    check("FROM-IMESSAGE" in out and "FROM-WHATSAPP" not in out,
+          "a yes to iMessage shows no WhatsApp", [on, out[:600]])
+    for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
+        config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
+        out, on = first_look()
+        check(on & private == still, f"an example in the note is never taken for their choice ({line})", on)
+    config.write_text(chosen.replace("  slack: on", "  slack: on | off", 1), encoding="utf-8")
+    check(not first_look()[1] & private, "a half-written choice is not a yes")
+
+    look = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('c', sys.argv[1]); "
+            "c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c); print(c._health_in_journal(sys.argv[2]))")
+    for choice in ("off", "on"):
+        config.write_text(chosen.replace("  body_health: off", f"  body_health: {choice}", 1), encoding="utf-8")
+        said = s.run([sys.executable, "-c", look, REPO / "hooks/coach-auto-prescribe-on-journal.py", s.vault])
+        check(said.stdout.strip() == str(choice == "on"),
+              f"with health {choice}, the coach {'adds' if choice == 'on' else 'adds no'} health to their journal", said.stderr)
 
 
 # Word for word what phase 5 used to have Claude write into the vault's settings.
