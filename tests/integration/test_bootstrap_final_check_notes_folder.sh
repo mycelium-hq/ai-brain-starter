@@ -16,7 +16,7 @@ grep -q 'bash "\$DIAGNOSE_SCRIPT"' "$TMP/block.sh" || { echo "FAIL: could not ta
 
 run() {  # run <home> <en|es> [folder the terminal is in], the home folder by default, as a person does
   local home="$1" lang="$2" from="${3:-$1}"
-  ( cd "$from" && env -u VAULT_ROOT -u VAULT_PATH -u CLAUDE_PROJECT_DIR HOME="$home" LANG_CODE="$lang" SKILL_DIR="$REPO" bash -c '
+  ( cd "$from" && env -u VAULT_ROOT -u VAULT_PATH -u CLAUDE_PROJECT_DIR HOME="$home" USERPROFILE="$home" LANG_CODE="$lang" SKILL_DIR="$REPO" bash -c '
     set -euo pipefail
     t() { if [ "$LANG_CODE" = es ]; then printf "%s" "$2"; else printf "%s" "$1"; fi; }
     hdr() { echo "$*"; }; log() { echo "$*"; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }
@@ -46,7 +46,7 @@ run "$new" en "$REPO"
 check '! grep -qE "broken|FAIL" "$TMP/out"' "that folder is not taken for their notes"
 
 echo "/diagnose, with the terminal in the home folder:"
-( cd "$old" && env -u VAULT_ROOT -u VAULT_PATH HOME="$old" bash "$REPO/scripts/diagnose.sh" ) > "$TMP/out" 2>&1
+( cd "$old" && env -u VAULT_ROOT -u VAULT_PATH HOME="$old" USERPROFILE="$old" bash "$REPO/scripts/diagnose.sh" ) > "$TMP/out" 2>&1
 check 'grep -q "^Vault: .*Brain$" "$TMP/out"' "it checks the notes folder too"
 
 echo "two notes folders, and nothing says which one:"
