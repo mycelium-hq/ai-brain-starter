@@ -33,6 +33,13 @@
 param([switch]$DryRun, [string]$Profile = "")
 
 $ErrorActionPreference = "Stop"
+
+# ai-brain:modulepath:start
+# Started by a program that was itself started from PowerShell 7, Windows
+# PowerShell 5.1 inherits 7's module folders, finds 7's copies of its own modules
+# first and fails with "Get-FileHash is not recognized". Its own folder goes first.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+# ai-brain:modulepath:end
 $RepoUrl = "https://github.com/mycelium-hq/ai-brain-starter.git"
 # Release channel (tickets#6581): new installs track `stable`, the branch a
 # release moves forward. Clones already on `main` stay on `main`.
@@ -1063,6 +1070,7 @@ if (-not (Have claude) -and $DryRun) {
 if (Have claude) { Ok (T "Claude Code installed" "Claude Code instalado") }
 
 # ─── pipx ─────────────────────────────────────────────────────────────────────
+# ai-brain:pipx:start
 if (-not (Have pipx) -and $DryRun) {
     Dry "would: <resolved-python> -m pip install --user pipx"
 } elseif (-not (Have pipx) -and -not $PythonExe) {
@@ -1076,9 +1084,13 @@ if (-not (Have pipx) -and $DryRun) {
     # real install here under EAP=Stop. Exit code decides success, not stderr.
     if (-not (Run-Native { & $PythonExe @PythonArgs -m pip install --user pipx })) { Err "pip install pipx failed" }
     [void](Run-Native { & $PythonExe @PythonArgs -m pipx ensurepath })
+    # ensurepath writes the user PATH in the registry: pipx.exe sits in Python's
+    # own Scripts folder, which this session has not seen yet.
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 if (Have pipx) { Ok "pipx" } else { Err "pipx install failed" }
+# ai-brain:pipx:end
 
 # ─── fastmcp ──────────────────────────────────────────────────────────────────
 # Framework for building custom MCP servers in minimal Python. Needed when

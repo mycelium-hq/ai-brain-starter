@@ -9,7 +9,7 @@ Maintainer-facing reference. User-facing release notes are in [`RELEASES.md`](RE
 
 ## Two install paths in parallel
 
-1. **Email-gated full bootstrap** at [`myceliumai.co/install`](https://myceliumai.co/install) — sets up the Obsidian vault, hooks, resolver, meeting workflow, everything that compounds across sessions. Recommended path for new users. Email gate is intentional (lead capture for paid cohorts and consulting).
+1. **Full bootstrap**, started by pasting the block in [`README`](../README.md) into Claude Code. It sets up the Obsidian vault, hooks, resolver, meeting workflow, everything that compounds across sessions. Recommended path for new users. No email is required; signing up is optional and asked at the end ([ADR 0002](adr/0002-no-email-gate.md)).
 2. **`--plugin-url` quick-try** for existing Claude Code 2.1.129+ users — loads the plugin (skills, commands, agents) for the current session only against an existing vault. Frame as evaluation, not substitute. Documented in [`README`](../README.md#quick-try-existing-claude-code-users).
 
 The `--plugin-url` path requires a published GitHub release with a `.zip` artifact at the stable URL.
