@@ -16,7 +16,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 This release moves `stable` to everything merged since 1.6.0, so copies that follow `stable` get it with their next automatic update. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md). The entries below describe most of it. These had no entry yet:
 
 - **Your words are saved before any check.** When you journal, the entry is written first. A check that fails no longer costs you what you wrote.
-- **Your own hook is not replaced.** Installing or updating used to replace a hook of yours that had the same file name as one of the starter's. Now yours stays and the starter's runs next to it. A starter hook you edited by hand counts as yours too: it stays, and gets no more fixes until you delete it. One exception: an end-of-session hook typed by hand that deletes notes still waiting to be saved is backed up and replaced.
+- **Your own hook is not replaced.** Installing or updating used to replace a hook of yours that had the same file name as one of the starter's. Now yours stays and the starter's runs next to it. A starter hook you edited by hand in `~/.claude/hooks` or in your notes folder counts as yours too: it stays, and gets no more fixes until you delete it. One exception: an end-of-session hook typed by hand that deletes notes still waiting to be saved is backed up and replaced.
 - **Uninstalling removes the starter's hooks and keeps yours,** on Mac, Linux and Windows. Before, some stayed behind.
 - **The installer doesn't stop halfway.** On Windows it no longer asks about GitHub in the middle; at the end it tells you to ask Claude for `/connect-github` whenever you like. On a Mac it no longer stops at a password for an optional step.
 - **The Claude desktop app alone is enough to install.** On Windows, the installer didn't look where the app installs today, so it stopped with "Claude Code is not installed". It now finds both forms of the app, and on a Mac it also finds the app in your own Applications folder.
@@ -25,7 +25,7 @@ This release moves `stable` to everything merged since 1.6.0, so copies that fol
 - **On Mac and Linux, the four skill folders copied straight from other projects are fixed to one reviewed version.** The installer checks out that exact version after downloading and checks it got it. If it did not, it deletes the download, says so in plain words and installs nothing from it. Plugin packs still install their newest version, and folders already on the computer stay as they are.
 - **Backups of several vaults at the same minute keep each other's settings.** All vaults share one backup settings file, and two backups reading and writing it together could drop the other vaults' entries, after which a vault's backup ended with "vault not configured for backup". Backups now save their settings one at a time, and settings that can't be read are kept aside instead of written over. Same fix on Windows.
 - **The journal setup guide logs the panel's disagreement once per session.** The journal skill that the setup guide builds used to log it twice; it now logs it once.
-- **`--restore` no longer stops with an error on a Mac when there is no backup to restore.**
+- **`--restore` works on a Mac again.** It used to stop with an error before looking for backups.
 - **One fewer background check.** The starter no longer ships the hook that stopped personal details from being written into the starter's own skill files. It only applied to edits of those files, so your notes are not affected. An install that already has the hook drops it on its next update.
 
 ---
@@ -34,7 +34,7 @@ This release moves `stable` to everything merged since 1.6.0, so copies that fol
 
 **Who this affects:** everyone. We walked two made-up students, one in English and one in Spanish, through setup, the journal, the weekly review, an update and goodbye, and fixed what got in their way.
 
-- **Your notes and choices are safe.** Ending two sessions at once, closing without saying goodbye, or updating no longer loses a session note or your answers from setup. An update still puts the starter's version of a skill back, and saves yours next to it as `SKILL.md.bak-` and the date.
+- **Your notes and choices are safe.** Ending two sessions at once, closing without saying goodbye, or updating no longer loses a session note or your answers from setup. An update still puts the starter's version of a skill back, and saves yours next to it, with `.bak-` and the date in its name.
 - **Updates reach your notes folder.** For many people updates never refreshed the helper scripts inside it, and on Windows they never did. Now they do. If you have two notes folders and the kit can't tell which is yours, it says how to name it once.
 - **Goodbye means goodbye.** A closing starts when goodbye is what you said. "Thanks", "listo" or "ya quedó" gets one short question at most, and "ya terminé la tarea 1" gets nothing.
 - **Private things stay off until you say yes.** The journal reads messages, mail, calendar and health only if you turn each one on. **If yours read them before without a settings note, turn on the ones you want in `journal-config.md`** (in your Meta folder).
