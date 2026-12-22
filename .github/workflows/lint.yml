@@ -769,6 +769,10 @@ jobs:
             fi
           done < <(find . -name '*.sh' -not -path './.git/*' -not -path './node_modules/*')
           exit $fail
+      # bash 3.2 treats an empty list under `set -u` as an error. It parses
+      # fine, so only running the installer on a real Mac shows it.
+      - name: bootstrap.sh uninstall, restore and hook install on bash 3.2
+        run: python3 scripts/test_bootstrap_uninstall.py
       - name: bootstrap.sh re-run with a prior log (BSD stat)
         # BSD `stat` only exists on a real Mac; bootstrap.sh died silently on
         # every macOS re-run while Linux stayed green. Positive control first:
