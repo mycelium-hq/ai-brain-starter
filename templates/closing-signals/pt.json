@@ -7,7 +7,7 @@
   ],
   "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` orders the close and works as the last clause of any message. `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
   "close": [
-    "(?:(?:voce )?pode(?:mos)? |vamos |quero )?(?:encerr(?:a|e|ar|emos|amos)|fech(?:a|e|ar|emos|amos)) (?:a |esta |essa |nossa )?sessao(?: de hoje)?"
+    "(?:(?:voce )?pode(?:mos)? |vamos |quero )?(?:(?:encerr|fech|termin|finali[zs])(?:a|e|ar|emos|amos)) (?:a |esta |essa |nossa |minha )?sessao(?: de hoje)?(?: e salv(?:a|ar|e)(?: tudo)?)?"
   ],
   "goodbyes": [
     "tchau+|tchauzinho|bye+",
@@ -43,7 +43,7 @@
   "courtesies": [
     "ok(?:ay)?|beleza|legal|perfeito|otimo|entao|bom|muito bem|e|sim|por (?:hoje|agora)|claude",
     "(?:muito )?obrigad[oa](?: por tudo)?|valeu",
-    "(?:eu )?acho que|vamos|pode",
+    "(?:eu )?acho que|vamos|pode|nao se preocup[ae]",
     "(?:um )?abracos?|se cuida|bom descanso",
     "por favor|galera|pessoal|gente|bjs|beijos?|durma bem",
     "(?:bom|otimo|excelente) trabalho(?: hoje)?"

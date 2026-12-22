@@ -7,7 +7,7 @@
   ],
   "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` orders the close and works as the last clause of any message. `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
   "close": [
-    "(?:(?:can|could|will|would) you |let'?s |you can |we can |i want to |i'?d like to )?(?:please )?(?:close|end|finish|wrap up)(?: out| up| down)? (?:this|the|our) session(?: (?:out|up|down))?"
+    "(?:(?:can|could|will|would) you |let'?s |you can |we can |i want to |i'?d like to )?(?:please )?(?:go ahead and )?(?:save (?:it |everything |it all )?and )?(?:close|end|finish|wrap(?: up)?)(?: out| up| down)?(?: (?:this|the|our|my))? session(?: (?:out|up|down))?(?: and save(?: (?:it|everything|it all))?)?"
   ],
   "goodbyes": [
     "bye+|good ?bye|good ?night|g'?night|gn|ttyl|cya",
@@ -58,7 +58,7 @@
     "take care|sleep well|(?:have|enjoy) (?:a|your) (?:good|great|nice) (?:one|day)|it was great",
     "(?:have|enjoy) (?:a|your) (?:good|great|nice) (?:day|one)|x+|3",
     "got it|understood|makes sense",
-    "please|for me|here",
+    "please|for me|here|gracias|don'?t worry",
     "sleep tight|cheers|you helped (?:me )?a lot",
     "(?:great|good|nice|excellent|amazing) (?:work|job|session)(?: today)?"
   ],

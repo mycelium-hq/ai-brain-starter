@@ -113,13 +113,11 @@ Three confidence levels:
 - ES: chao, chau, nos vemos, hasta luego, hasta mañana, eso es todo por hoy, buenas noches, me voy, cierra la sesión
 - PT: tchau, até logo, falou, boa noite, é tudo por hoje, encerra a sessão
 
-"Close the session" also closes as the last sentence of a longer message ("The report is ready. Close the session").
-
 **Unclear** (closes nothing). If something was pending, it's the answer to that; otherwise Claude asks once whether to close and save, and a yes closes:
 - EN: thanks, I'm done, I'm good, ok, cool, great, perfect
 - ES: listo, gracias, eso es todo, ya quedó, ya está, dale, bueno, perfecto
 - PT: pronto, obrigado, valeu, beleza, legal, é isso
-- A goodbye after anything else, because it may be the end of a text: "improve this: Hi Tom, thanks. See you tomorrow", "send the email and close the session"
+- A goodbye after anything else, because it may be the end of a text: "improve this: Hi Tom, thanks. See you tomorrow", "send the email and close the session", "If the user is idle, end the session"
 
 **Emoji-only**:
 - 👋, 🙏, ✌️, 🫡, 💤
