@@ -43,9 +43,9 @@ EXCLUSIONS = {
     "stale-rule-check.py":
         "returns exit 3 (DECLINED, not a failure) when it cannot date rules "
         "locally, and a gate must not treat a refusal-to-measure as a verdict",
-    "test_uninstall_short_paths.py":
-        "ci.sh already runs it through the scripts/test_*.py glob; its assertion "
-        "needs Windows 8.3 names, so the Windows workflow also names it",
+    "test_uninstall_hooks.py":
+        "ci.sh already runs it through the scripts/test_*.py glob; the Windows "
+        "workflow also names it, for the Windows command form and 8.3 paths",
 }
 
 
