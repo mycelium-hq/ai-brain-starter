@@ -176,11 +176,17 @@ foreach ($h in $hosts) {
 Section (T "Claude Code" "Claude Code")
 
 $claudePaths = @(
+    "$env:LOCALAPPDATA\AnthropicClaude\claude.exe",   # where the .exe download installs
     "$env:LOCALAPPDATA\Programs\claude\Claude.exe",
     "$env:LOCALAPPDATA\Programs\Claude\Claude.exe",
     "$env:ProgramFiles\Claude\Claude.exe"
 )
 $claudeApp = $claudePaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $claudeApp) {
+    # The MSIX download has no folder to guess: ask Windows for the package, as
+    # Anthropic's deploy guide does (tickets#8940).
+    try { $claudeApp = (Get-AppxPackage -Name Claude -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation } catch { $claudeApp = $null }
+}
 $claudeOk = $false
 if ($claudeApp) {
     Green (T "Claude Code desktop app found at $claudeApp" "Claude Code (app de escritorio) encontrado en $claudeApp")
@@ -245,7 +251,7 @@ if (Have python) {
                        "Python $pv es anterior a 3.10. Bootstrap instala 3.12 al lado; no es bloqueante.")
         }
     } catch {
-        Info (T "Python detected: $pv" "Python detectado: $pv")
+        # Windows' Store placeholder answers "was not found": that is not a Python.
     }
 }
 
@@ -308,9 +314,8 @@ if (-not $Json) {
 
 if ($script:Red.Count -gt 0) {
     if (-not $Json) {
-        Write-Host (T "Pre-flight FAILED. Fix the items marked X above, then run:" `
-                       "Verificación FALLÓ. Arreglá los ítems marcados con X y volvé a correr:") -ForegroundColor Red
-        Write-Host "  pwsh scripts\preflight.ps1"
+        Write-Host (T "Pre-flight FAILED. Fix the items marked X above, then run the installer again." `
+                       "Verificación FALLÓ. Arreglá los ítems marcados con X y volvé a correr el instalador.") -ForegroundColor Red
         Write-Host ""
     }
     exit 2

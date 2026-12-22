@@ -227,9 +227,14 @@ done
 section "$(t "Claude Code" "Claude Code")"
 
 CC_OK=0
-if [[ "$OS_KIND" == "Darwin" && -d "/Applications/Claude.app" ]]; then
-  green "$(t "Claude Code desktop app found at /Applications/Claude.app" "Claude Code (app de escritorio) encontrado en /Applications/Claude.app")"
-  CC_OK=1
+if [[ "$OS_KIND" == "Darwin" ]]; then
+  # Without admin rights the app is dragged into ~/Applications.
+  for app in "/Applications/Claude.app" "$HOME/Applications/Claude.app"; do
+    [[ -d "$app" ]] || continue
+    green "$(t "Claude Code desktop app found at $app" "Claude Code (app de escritorio) encontrado en $app")"
+    CC_OK=1
+    break
+  done
 fi
 if have claude; then
   CC_VER="$(claude --version 2>/dev/null | head -1 | awk '{print $1}')"
@@ -379,9 +384,8 @@ fi
 if [[ $RED_COUNT -gt 0 ]]; then
   if [[ $JSON_MODE -eq 0 ]]; then
     printf "${C_RED}%s${C_RST}\n" "$(t \
-      "Pre-flight FAILED. Fix the items marked ✗ above, then run:" \
-      "Verificación FALLÓ. Arreglá los ítems marcados con ✗ y volvé a correr:")"
-    printf "  bash scripts/preflight.sh\n"
+      "Pre-flight FAILED. Fix the items marked ✗ above, then run the installer again." \
+      "Verificación FALLÓ. Arreglá los ítems marcados con ✗ y volvé a correr el instalador.")"
     # A red blocker on a locked-down machine usually means "I can't fix this
     # myself" — hand over the composed ask so the very next step is pasting
     # it to IT, not re-deriving which packages to name.
