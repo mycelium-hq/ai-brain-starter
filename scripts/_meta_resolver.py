@@ -57,6 +57,9 @@ def find_meta_dir(
 # Setup names the folders in the person's own language (phase 1), with or without an emoji.
 JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario", "Diários", "Diário",
                      "Journaux", "Tagebücher", "Tagebuch")
+# The order the scripts have always used: a vault with two of these keeps the one it had.
+_JOURNAL_DIRS_FIRST = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios",
+                       "📓 Diario", "Diario", "📓 Diário", "Diário")
 
 
 def find_journal_dir(vault_root: Path | str) -> Path | None:
@@ -71,10 +74,9 @@ def find_journal_dir(vault_root: Path | str) -> Path | None:
                  if c.is_dir() and not c.name.startswith(".")}
     except OSError:
         return None
-    for name in JOURNAL_DIR_NAMES:
-        for spelled in ("📓 " + name, name, "📔 " + name):
-            if spelled in found:
-                return found[spelled]
+    for spelled in (*_JOURNAL_DIRS_FIRST, *(e + n for n in JOURNAL_DIR_NAMES for e in ("📓 ", "", "📔 "))):
+        if spelled in found:
+            return found[spelled]
     for name in JOURNAL_DIR_NAMES:
         for spelled, folder in found.items():
             if spelled.endswith(name) and not any(ch.isalnum() for ch in spelled[:-len(name)]):
