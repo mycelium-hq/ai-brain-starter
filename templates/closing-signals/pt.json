@@ -5,9 +5,9 @@
     "^/(fechar|encerrar|bye|tchau)\\b",
     "(?:^|\\s)/(fechar|encerrar|bye|tchau)\\b"
   ],
-  "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` orders the close and works as the last clause of any message. `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
+  "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` (ordering it) and `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
   "close": [
-    "(?:(?:voce )?pode(?:mos)? |vamos |quero )?(?:(?:encerr|fech|termin|finali[zs])(?:a|e|ar|emos|amos)) (?:a |esta |essa |nossa |minha )?sessao(?: de hoje)?(?: e salv(?:a|ar|e)(?: tudo)?)?"
+    "(?:(?:voce )?pode(?:mos)? |vamos |quero )?(?:(?:encerr|fech)(?:a|e|ar|emos|amos)|(?:termin|finaliz)(?:a|ar)) (?:a |esta |essa |nossa |minha )?sessao(?: de hoje)?(?: e salv(?:a|ar|e)(?: tudo)?)?"
   ],
   "goodbyes": [
     "tchau+|tchauzinho|bye+",
