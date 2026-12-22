@@ -363,6 +363,13 @@ jobs:
           exit 0
 
       # tickets#8918: setup, notes, goodbye and update, through the real scripts.
+      # tickets#8940: a computer with only the desktop app, in either download, is not refused.
+      - name: preflight.ps1 finds the Claude desktop app (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_preflight_ps1_claude_app.ps1"
+          exit $LASTEXITCODE
+
       - name: two made-up students, one in English and one in Spanish
         shell: powershell
         run: |
