@@ -1580,6 +1580,8 @@ def _kit_script_names(template: dict) -> set[str]:
 def is_kit_command(command: str, vault_patterns: list[re.Pattern[str]],
                    script_names: set[str]) -> bool:
     """True when uninstall should remove this hook command."""
+    if _is_old_project_hook({"command": command}):
+        return True
     cmd = _with_long_paths(command).replace("\\", "/")  # Windows paths
     if _INSTALLED_KIT in cmd and _KIT_FOLDER_RE.search(cmd):
         return True
@@ -2526,9 +2528,11 @@ def main() -> int:
         # Setup adds some hooks to the notes folder's own settings. Looked for only
         # when this run is for the real account.
         if not args.dry_run and settings_path == Path.home() / ".claude" / "settings.json":
-            vault = args.vault_path or _find_vault()
+            # --vault-path defaults to $VAULT_ROOT, which can name a folder that moved.
+            named = args.vault_path
+            vault = named if named and os.path.isdir(named) else _find_vault()
             if vault:
-                in_vault = clean_old_project_hooks(vault) + remove_project_hooks(vault, shipped)
+                in_vault = remove_project_hooks(vault, shipped)
                 if in_vault and not args.quiet:
                     print(f"Removed {in_vault} ai-brain-starter hook(s) from the settings in {vault}")
             elif not args.quiet:

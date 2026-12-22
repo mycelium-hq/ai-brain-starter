@@ -39,6 +39,28 @@ MINE = [
 ]
 
 
+# A hook phase 5 once wrote into the notes folder; only its hash identifies it.
+OLD_UPDATER = (
+    'cd ~/.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quie'
+    't 2>/dev/null && if [ "$(git rev-parse HEAD 2>/dev/null)" != "$(git rev-parse or'
+    'igin/main 2>/dev/null)" ]; then echo \'{"hookSpecificOutput":{"hookEventName":"Us'
+    'erPromptSubmit","additionalContext":"AI Brain Starter skill has an update availa'
+    'ble. Tell the user: There is a newer version of the AI Brain Starter skill. Want'
+    ' me to update? If yes, run git pull in ~/.claude/skills/ai-brain-starter and rea'
+    'd CHANGELOG.md to tell them what is new."}}\'; else echo \'{"continue":true,"suppr'
+    'essOutput":true}\'; fi'
+)
+
+
+def copy_kit(dest: Path) -> None:
+    """The tracked files: the kit as a student has it."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True,
+                            text=True, encoding="utf-8", check=True)
+    for name in filter(None, listed.stdout.split("\0")):
+        (dest / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / name, dest / name)
+
+
 def commands(settings: Path) -> list[str]:
     data = json.loads(settings.read_text(encoding="utf-8"))
     return [
@@ -58,9 +80,7 @@ class RoundTrip(unittest.TestCase):
     def install(self, account: str = "robin", windows_form: bool = os.name == "nt"):
         home = self.tmp / account
         self.kit = home / ".claude" / "skills" / "ai-brain-starter"
-        shutil.copytree(
-            REPO, self.kit, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__")
-        )
+        copy_kit(self.kit)
         self.home, self.vault = home, home / "My Vault"
         self.vault.mkdir()
         self.settings = home / ".claude" / "settings.json"
@@ -109,16 +129,49 @@ class RoundTrip(unittest.TestCase):
     def test_an_account_with_an_accent(self):
         self.round_trip("Joaquín")
 
-    def test_the_hooks_setup_adds_to_the_notes_folder(self):
-        self.install()
-        # What phases/phase-05-context-layer.md has setup write.
-        phase_five = [
+    def notes_folder_hooks(self) -> tuple[Path, list[str]]:
+        """What setup writes into the notes folder, plus two hooks of the person's."""
+        (self.vault / "\u2699\ufe0f Meta" / "scripts").mkdir(parents=True)
+        kit_wrote = [OLD_UPDATER] + [
             f"bash '{self.vault}/\u2699\ufe0f Meta/scripts/{name}.sh'"
             for name in ("session-end-hook", "write-hook", "graph-context-hook")
         ]
         theirs = [f"bash '{self.vault}/\u2699\ufe0f Meta/scripts/my-own.sh'", "echo my-own-hook"]
         in_vault = self.vault / ".claude" / "settings.local.json"
-        self.add(in_vault, *phase_five, *theirs)
+        self.add(in_vault, *kit_wrote, *theirs)
+        return in_vault, theirs
+
+    def record_the_vault(self) -> None:
+        (self.home / ".claude" / ".ai-brain-starter-vault").write_text(
+            f"{self.vault}\n", encoding="utf-8")
+
+    def test_the_hooks_setup_adds_to_the_notes_folder(self):
+        self.install()
+        in_vault, theirs = self.notes_folder_hooks()
+        self.record_the_vault()
+
+        self.run_installer("--uninstall")
+
+        self.assertEqual(sorted(commands(in_vault)), sorted(theirs))
+
+    def test_a_preview_or_another_settings_file_leaves_the_notes_folder_alone(self):
+        self.install()
+        in_vault, _ = self.notes_folder_hooks()
+        self.record_the_vault()
+        before = in_vault.read_bytes()
+        other = self.tmp / "other-settings.json"
+        other.write_bytes(self.settings.read_bytes())
+
+        self.run_installer("--uninstall", "--dry-run")
+        self.assertEqual(in_vault.read_bytes(), before)
+        self.settings = other
+        self.run_installer("--uninstall")
+        self.assertEqual(in_vault.read_bytes(), before)
+
+    def test_a_vault_root_that_moved_does_not_hide_the_notes_folder(self):
+        self.install()
+        in_vault, theirs = self.notes_folder_hooks()
+        self.env["VAULT_ROOT"] = str(self.tmp / "moved-away")
 
         self.run_installer("--uninstall")
 

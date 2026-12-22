@@ -45,6 +45,15 @@ OLD = [
 ]
 
 
+def copy_kit(dest: Path) -> None:
+    """The tracked files: the kit as a student has it."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True,
+                            text=True, encoding="utf-8", check=True)
+    for name in filter(None, listed.stdout.split("\0")):
+        (dest / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / name, dest / name)
+
+
 def commands(settings: dict) -> list[str]:
     return [
         h.get("command", "")
@@ -60,9 +69,7 @@ class Bootstrap(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.home = Path(self._tmp.name) / "home"
         self.kit = self.home / ".claude" / "skills" / "ai-brain-starter"
-        shutil.copytree(
-            REPO, self.kit, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__")
-        )
+        copy_kit(self.kit)
         self.settings = self.home / ".claude" / "settings.json"
         self.env = {
             "HOME": str(self.home),
@@ -158,7 +165,7 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(self.kit.is_dir())
 
     def test_uninstall_with_nothing_left_to_delete(self):
-        shutil.copytree(self.kit, self.home / "clone")
+        copy_kit(self.home / "clone")
         shutil.rmtree(self.kit)
         result = subprocess.run(
             ["/bin/bash", str(self.home / "clone" / "bootstrap.sh"), "--uninstall", "--force"],
