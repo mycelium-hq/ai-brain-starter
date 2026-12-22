@@ -42,8 +42,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 # An update starts this script with a short list of Windows' settings. Without PATHEXT,
-# PowerShell finds no Python and this script would quietly do nothing (tickets#8918).
-if (-not $env:PATHEXT) { $env:PATHEXT = ".COM;.EXE;.BAT;.CMD" }
+# PowerShell sets it to ".CPL" alone, finds no Python, and this script would quietly do
+# nothing (tickets#8918).
+if ($env:PATHEXT -notmatch '\.EXE') { $env:PATHEXT = ".COM;.EXE;.BAT;.CMD" }
 # Started from PowerShell 7, Windows PowerShell 5.1 looks in 7's module folders first and
 # then has no Get-FileHash. Its own folder goes first.
 $env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
