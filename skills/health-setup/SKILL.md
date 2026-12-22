@@ -93,7 +93,7 @@ health_longevity_panel("2026-05-09")
 
 For Apple Health: re-export from iOS every 1-4 weeks.
 
-For Oura + Fitbit: a daily scheduled task. Suggest creating one via the `/schedule` skill — pull yesterday's data every morning at 6am. The scheduled task call is:
+For Oura + Fitbit: a daily scheduled task. Suggest creating one on this computer with `mcp__scheduled-tasks__create_scheduled_task` (never the cloud `schedule` skill: the health data is here) — pull yesterday's data every morning at 6am, their own time. The scheduled task call is:
 
 ```
 health_import_oura(start="<yesterday>", end="<yesterday>")

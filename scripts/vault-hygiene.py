@@ -70,7 +70,7 @@ def has_body(text: str) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))
+    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))  # vault-root-ok: --vault-root always wins, and the skills pass it; run by hand, the env var or this folder
     ap.add_argument("--stale-days", type=int, default=365)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--quiet", action="store_true")
@@ -98,7 +98,7 @@ def main() -> int:
 
     for p in all_files:
         try:
-            text = p.read_text(encoding="utf-8")
+            text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         # broken links

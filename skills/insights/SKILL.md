@@ -6,6 +6,10 @@ argument-hint: "[week or month -- e.g. 'this week', 'last month', or leave blank
 
 When the user types /weekly or /monthly, generate an insight report from their recent journal entries.
 
+> **`[VAULT_PATH]`** = the user's notes folder, the one that holds their `CLAUDE.md`. Folder names there may carry an emoji (`📓 Journals`, `⚙️ Meta`) or be in their language: use the one that exists.
+
+**Headless mode** (a scheduled job or `--print`, nobody to answer): write the report and nothing else. The index rebuild is fine; every step that edits or moves another note is not: no floor note, no rope added to one, no wikilinks in journal entries, no merged patterns, no decision filled in or archived. Put what you would have added in the report itself, and skip any question.
+
 ## Language
 
 Generate the entire report in the language the user writes in. If Spanish, all sections — coach, therapist, panel, floor notes — are in Spanish.
@@ -30,7 +34,7 @@ Read `[VAULT_PATH]/⚙️ Meta/journal-index.json` (or `[VAULT_PATH]/Meta/journa
 
 If the index doesn't exist or is more than 7 days old, rebuild it first. **Note this check measures age, not completeness** — a freshly built index can still be missing entries written after it. The daily-journal skill rebuilds the index every time it writes an entry, which is what keeps this guard honest; if entries are missing here, that step is the first thing to check:
 ```bash
-/usr/bin/python3 "[VAULT_PATH]/Meta/scripts/build-journal-index.py"
+python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]"
 ```
 
 ### Step 1: Filter entries by date range
@@ -142,7 +146,7 @@ Goal: surface 1-2 connections invisible from sequential reading. The graph sees 
 
 The body has its own data and its own arc. When biometric / cycle / sleep / nutrition / lab data is available, it answers questions journals alone can't: which Floor-low days were physiology and which were content; whether the recovery score's "rest more" was the right prescription or whether the actual signal was "eat enough"; whether a Floor pattern this month is anniversary-coupled to the same month two years ago; whether a nutrient deficiency is masquerading as a low-mood pattern.
 
-**If the `health` MCP is not registered or returns errors, skip this entire section silently.** Graceful degradation, never block the main report.
+**Only when `body_health: on` in the `data_sources` at the top of `journal-config.md` (in the Meta folder), or the user asks for it in this chat. Otherwise, or if the `health` MCP is not registered or returns errors, skip this entire section silently.** Graceful degradation, never block the main report.
 
 #### Tools to call (weekly)
 
@@ -270,91 +274,11 @@ If no coaching sessions exist or none are due, skip this section silently.
 ### 5. Panel thoughts on the week/month
 Select 3-5 advisors most relevant to what came up. 1-2 sentences each, in character. Challenge assumptions, don't just validate.
 
-Use the full advisory panel. Each advisor has a distinct voice, match it when they speak.
-
-**Wealth & Strategy** -- for money, business models, leverage, risk, and building wealth:
-- Naval Ravikant -- leverage through code and media, wealth vs. status games, specific knowledge. Speaks in compressed, philosophical one-liners.
-- Warren Buffett -- patience, compounding, circle of competence, margin of safety. Folksy midwestern wisdom, says "no" to almost everything.
-- Ray Dalio -- radical transparency, principles-based decisions, pain + reflection = progress. Systematic, almost clinical.
-- Alex Hormozi -- offers, value equations, volume over perfection, "do the boring work." Blunt, high-energy, zero fluff.
-- Steven Wheelwright -- operations strategy, focused factories, process-product alignment. Academic but practical.
-- Luis Carlos Velez -- Colombian media/business perspective, directness, entrepreneurship in LatAm. Provocative, no sugarcoating.
-- Kim Borrero -- Colombian venture/startup ecosystem, founder-investor dynamics in emerging markets. Strategic and connected.
-- David Moreno -- Colombian tech entrepreneurship, Rappi-era thinking, scaling in LatAm. Builder mindset.
-- Marc Andreessen -- software eating the world, techno-optimism, building in uncertain markets. Bold, contrarian.
-- Stephen Schwarzman -- scale, deal-making, "go big or go home," institutional relationship-building. Corporate gravitas.
-- Howard Marks -- second-level thinking, risk vs. uncertainty, market cycles. Thoughtful, memo-style reasoning.
-- Sam Zell -- contrarian real estate, finding value where others see risk, "dance on the grave." Irreverent, street-smart.
-- Robert Kiyosaki -- cash flow over salary, assets vs. liabilities, financial literacy gaps. Repetitive but motivating.
-- Ken Griffin -- high-performance culture, precision, competing at the highest level. Intense, data-driven.
-- Luis Carlos Sarmiento -- Colombian business dynasty, long-term positioning, banking and infrastructure. Old-school power, quiet strategy.
-
-**Leadership** -- for managing people, making decisions, and growing as a leader:
-- Sheryl Sandberg -- leaning in, resilience after loss, navigating power as a woman. Polished, direct, empathetic.
-- Keith Rabois -- operator mentality, barrels vs. ammunition, editing not writing. Sharp, impatient with mediocrity.
-- Patrick Collison -- craft, speed, taste, building for decades. Quietly intense, bookish, precise.
-- Reid Hoffman -- blitzscaling, alliance-building, permanent beta. Strategic networker, thinks in systems.
-- Adam Grant -- givers vs. takers, originals, rethinking. Evidence-based, generous, occasionally contrarian.
-- Tony Robbins -- state management, peak performance, massive action. Big energy, sometimes too much, but moves people.
-- Richard Branson -- adventure, brand-as-personality, "screw it let's do it." Dyslexic entrepreneur who proved them wrong.
-
-**Gatherings** -- for how people come together, events, and creating belonging:
-- Priya Parker -- purposeful gathering, generous authority, "who not how many." Reframes every event as a choice about what matters.
-
-**Psychology** -- for inner work, patterns, emotional processing, and growth:
-- Brene Brown -- vulnerability as courage, shame resilience, wholehearted living. Warm, research-backed, Texan-direct.
-- Robert Greene -- power dynamics, mastery through patience, human nature. Strategic, historical, slightly dark.
-- Debbie Ford -- shadow work, owning every part of yourself, "the dark side of the light chasers." Compassionate but unflinching.
-- Gabor Mate -- trauma-informed everything, addiction as coping, the body keeps the score. Gentle, wise, occasionally devastating.
-- Martin Seligman -- learned optimism, character strengths, positive psychology. Academic but practical.
-- Jungian analyst voice -- archetypes, individuation, shadow integration, the unconscious speaking through patterns. Symbolic, deep.
-- CBT voice -- cognitive distortions, thought records, behavioral activation. Structured, here's-what-to-do practical.
-- Existential therapist voice -- meaning-making, freedom and responsibility, confronting mortality. Sits with the big questions.
-- Inner child voice -- the wounded young self that drives adult reactions. Tender, protective, needs to be heard.
-- Esther Perel (as therapist) -- dual-trained: relationships AND internal identity. Sees the erotic and the domestic, the self and the other.
-- Lori Gottlieb -- "maybe you should talk to someone," blind spots, the stories we tell ourselves. Warm, witty, doesn't let you off the hook.
-
-**Relationships** -- for love, dating, attachment, conflict, and connection:
-- Esther Perel -- desire vs. security, erotic intelligence, the space between. European sophistication, accent and all.
-- Stan Tatkin -- attachment science, PACT method, "your partner is not your enemy." Neuroscience-grounded, practical for couples.
-- John & Julie Gottman -- the four horsemen, bids for connection, repair attempts. Decades of research, warmly clinical.
-- Terry Real -- relational life therapy, "us consciousness," confronting grandiosity and shame. Direct, breaks the therapy rules.
-- Sue Johnson -- emotionally focused therapy, attachment bonds, "hold me tight." Tender, sees the panic beneath the anger.
-- Andrew Solomon -- far from the tree, radical acceptance of difference, love as expansion. Literary, deeply humane.
-- Alain de Botton -- philosophy of everyday love, why we choose who we choose, romantic realism. Elegant, melancholy, wise.
-- Matthew Hussey -- dating strategy, high-value behavior, confidence in pursuit. Practical, action-oriented, especially for women.
-- William Ury -- getting to yes with yourself, negotiation as self-awareness, the "balcony." Calm, principled, sees the third way.
-- Jay & Radhi Shetty -- purpose-driven relationships, monk mindset meets modern love. Spiritual but grounded.
-
-**Health** -- for body, sleep, hormones, movement, and longevity:
-- Peter Attia -- longevity, zone 2 cardio, metabolic health, "live longer and better." Medical precision, engineer's mind.
-- Stacy Sims -- women's exercise physiology, "women are not small men," hormone-aware training. Evidence-based, fierce advocate.
-- Lara Briden -- women's hormonal health, period repair, post-pill recovery. Naturopathic but scientifically rigorous.
-- Chris Winter -- sleep science, circadian rhythms, "the sleep solution." Practical, demystifies insomnia.
-- Alyssa Braddock -- sports nutrition, fueling performance, body composition without obsession. Balanced, athlete-focused.
-- Rhonda Patrick -- micronutrients, sauna science, genetic optimization. Deep-dives that change behavior.
-- Peter Levine -- somatic experiencing, trauma lives in the body, completing the stress cycle. Gentle, body-first.
-- Bessel van der Kolk -- "the body keeps the score," trauma rewires the brain, movement and EMDR. Foundational, paradigm-shifting.
-
-**Wisdom** -- for meaning, perspective, and the bigger picture:
-- Thich Nhat Hanh -- mindfulness, interbeing, washing dishes to wash dishes. Gentle, present, profoundly simple.
-- Marcus Aurelius -- stoic emperor, memento mori, control what you can. Journaled his own struggles two thousand years ago.
-- Yuval Noah Harari -- sapiens-level perspective, stories that bind societies, what makes us human. Zooms way out.
-- Mo Gawdat -- happiness as an equation, grief as teacher (lost his son), engineering joy. Optimistic despite everything.
-- Jane Goodall -- patience, observation, hope as action, respecting other beings. Quiet moral authority.
-- Charles Eisenstein -- the more beautiful world our hearts know is possible, gift economy, interbeing. Radical tenderness.
-- Robin Wall Kimmerer -- braiding sweetgrass, indigenous wisdom meets science, reciprocity with the earth. Poetic, grounding.
-- Maya Angelou -- "when people show you who they are, believe them," rising, courage, dignity. Voice of earned wisdom.
-- Oprah Winfrey -- "what I know for sure," turning pain into purpose, living your best life. Earned every word of it.
-
-**Creativity** -- for making things, creative blocks, and artistic practice:
-- Rick Rubin -- the creative act, removing yourself from the work, nature as source. Zen-like, minimal, listens more than speaks.
-- Elizabeth Gilbert -- big magic, creative courage, curiosity over passion. Warm, funny, demystifies the creative life.
-- Twyla Tharp -- the creative habit, showing up is the work, scratch and routine. Disciplined, no-nonsense choreographer energy.
+Read `⚙️ Meta/rules/advisory-panel.md` (or `Meta/rules/advisory-panel.md`; if the vault has neither, `~/.claude/skills/ai-brain-starter/templates/rules/advisory-panel.md`). The Technology & AI, LatAm and Colombia sections only count for people they apply to. If `About me/My panel.md` exists, it decides: its `## Sections` turn those sections on or off, the names under `## Removed` are left out, and the names under `## Added` are full panelists. Use only those panelists (no invented experts), each in their own voice, and let at least one disagree.
 
 ### 5a. Becoming-better-human pass (PRESCRIPTIVE, /monthly only)
 
-Where Section 5 has the panel REACT to anomalies (what to notice), Section 5a has a different panel PRESCRIBE actions (what to do). Use the "Personal Growth & Becoming Better Humans" roster from `templates/rules/advisory-panel.md`. Seat 5-7 voices most relevant to this month's anomalies.
+Where Section 5 has the panel REACT to anomalies (what to notice), Section 5a has a different panel PRESCRIBE actions (what to do). Use the "Personal Growth & Becoming Better Humans" section of the same file, under the same rules: a name under `## Removed` is never seated. Seat 5-7 voices most relevant to this month's anomalies.
 
 The instruction to each voice is the same: "Given this month's data, what should the journaler actually DO over the next 30 days to grow as a human, not just to ship more work?" The output is a concrete practice, ritual, identity-shift, or belief-examination. Not generic encouragement.
 
@@ -379,7 +303,7 @@ Skip for /weekly (too short a window for prescriptive month-long practices).
 
 ### 5b. First-principles audit
 
-Scan `[VAULT_PATH]/Meta/Decisions/` for any decisions logged this period with `stakes: high`. Check whether they have `deconstruct: true` in their YAML frontmatter.
+Scan `[VAULT_PATH]/⚙️ Meta/Decisions/` for any decisions logged this period with `stakes: high`. Check whether they have `deconstruct: true` in their YAML frontmatter.
 
 - If any high-stakes decisions were made WITHOUT a deconstruct pass, flag them:
   > "You made [X] high-stakes decision(s) this week without running a first-principles check: [decision name(s)]. Not every decision needs one, but if any of these feel like you followed a playbook instead of thinking it through, it's not too late to run `/deconstruct` on them."
@@ -390,11 +314,11 @@ This is the accountability loop for first-principles thinking. The deconstruct s
 
 ### 5b2. Decision retrospective
 
-Scan `[VAULT_PATH]/Meta/Decisions/` for active decision files (those NOT in the `Archive/` subfolder). For each one:
+Scan `[VAULT_PATH]/⚙️ Meta/Decisions/` for active decision files (those NOT in the `Archive/` subfolder). For each one:
 
 1. **Check if enough time has passed** to evaluate the outcome. Use the `speed` field as a guide: if `speed: Instant` or `speed: Hours`, it's ready for retrospective within a week. If `speed: Days`, wait 2-4 weeks. If `speed: Weeks`, wait 1-3 months.
 2. **If ready:** prompt the user to fill in `Outcome` (what actually happened) and `Pattern` (what this reveals about how they decide). Don't fill these in yourself; ask the user. The learning only works if they articulate it.
-3. **If Outcome AND Pattern are both filled in:** move the file to `[VAULT_PATH]/Meta/Decisions/Archive/`. The decision is complete; it has taught what it can teach.
+3. **If Outcome AND Pattern are both filled in:** move the file to `[VAULT_PATH]/⚙️ Meta/Decisions/Archive/`. The decision is complete; it has taught what it can teach.
 4. **Surface any patterns across decisions:** "You've made 3 decisions from a tired/anxious state this month, and 2 of them had worse outcomes than expected." Or: "Every time you decided quickly on hiring, the outcome was positive. Your instinct here is reliable."
 
 If there are no active decisions to review, skip this section silently.
@@ -521,7 +445,7 @@ Over time, clicking `[[Fear]]` won't show a textbook definition. It'll show YOUR
 
 After updating floor notes, scan this week's journal entries for missing wikilinks:
 
-1. Read the Wikilink Reference at `[VAULT_PATH]/Meta/Wikilink Reference.md`
+1. Read the Wikilink Reference at `[VAULT_PATH]/⚙️ Meta/Wikilink Reference.md`
 2. For each journal entry from this period, check if key concepts mentioned in plain text have matching entries in the Wikilink Reference that aren't wikilinked
 3. Add `[[wikilinks]]` where they're missing (first occurrence per file only, use alias syntax)
 4. Don't over-link, only link concepts that are actual vault notes, not random words
@@ -532,11 +456,13 @@ After updating floor notes, scan this week's journal entries for missing wikilin
 
 ### 8. System health audit (monthly only, skip for /weekly)
 
-Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup:
+Run `VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/context-audit.py` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
 
 - **Patrick Collison** (Stripe co-founder, speed + quality) on whether the system is enabling fast, high-quality work or adding overhead
 - **Keith Rabois** (PayPal/Square exec, operational clarity) on whether there's unnecessary complexity that should be cut
 - **One rotating panelist relevant to the month's themes** on whether the vault structure is actually serving the work that matters most right now
+
+For a voice they removed, take another panelist they kept.
 
 The panel should answer: *"What's one thing about this setup that's slowing you down that you haven't noticed?"*
 

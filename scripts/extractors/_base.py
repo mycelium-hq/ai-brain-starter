@@ -10,7 +10,10 @@ regex matches, enum lookups, or counts. Zero LLM involvement in this base.
 import os
 import re
 import sys
-import yaml
+from datetime import date
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from _simple_yaml import load_yaml  # noqa: E402,F401 -- the extractors import it from here
 
 # Windows cp1252-console safety (#313). MODULE scope, and this is the ONLY
 # place the extractor fleet needs it: every extractor imports this module, and
@@ -206,7 +209,7 @@ def parse_frontmatter(content):
     fm_raw = content[3:end].strip()
     body = content[end + 4:].lstrip("\n")
     try:
-        fm_dict = yaml.safe_load(fm_raw) or {}
+        fm_dict = load_yaml(fm_raw) or {}
     except Exception:
         fm_dict = {}
     return fm_dict, fm_raw, body

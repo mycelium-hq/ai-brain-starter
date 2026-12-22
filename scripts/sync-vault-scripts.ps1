@@ -26,7 +26,8 @@
 # silently-regressed.
 #
 # VAULT RESOLUTION (zero-arg friendly, for the update flow):
-#   1. -Vault PATH   2. $env:VAULT_ROOT   3. parse ~/.claude/settings.json hooks.
+#   1. -Vault PATH   2. $env:VAULT_ROOT   3. heal-journal-guard.py --find-vault
+#   (the same as the .sh: see there). A -Vault is remembered for later updates.
 #
 # USAGE:  pwsh scripts/sync-vault-scripts.ps1 [-Vault PATH] [-DryRun] [-Quiet]
 # EXIT:   0 = clean / nothing to do / vault not resolvable; 2 = a copy/backup error.
@@ -94,35 +95,15 @@ function Invoke-PyLine {
 }
 
 # --- resolve the vault root ---------------------------------------------------
+$Named = $Vault
 if (-not $Vault) { $Vault = $env:VAULT_ROOT }
-if (-not $Vault) {
-    $settings = Join-Path $HOME ".claude/settings.json"
-    if ((Test-Path $settings) -and $Py) {
-        # Reuse the exact regex the .sh uses: the installed hook commands embed
-        # "<vault>/⚙️ Meta/scripts/..." - grab that prefix. POSIX root, Windows
-        # drive letter or UNC share, either separator; byte-identical to
-        # heal-journal-guard.py's _VAULT_FROM_CMD_RE, whose self-test pins it.
-        # This is the WINDOWS leg, so a `/`-only pattern never resolved a vault
-        # here and the sync silently skipped as "no vault resolved" (#370/#394).
-        $pyCode = @'
-import json, re, sys
-try:
-    data = json.load(open(sys.argv[1], encoding="utf-8"))
-except Exception:
-    sys.exit(1)
-for _ev, groups in (data.get("hooks") or {}).items():
-    for g in groups:
-        for h in g.get("hooks", []):
-            m = re.search(r"((?:[A-Za-z]:)?[\\/][^'\"]+?)[\\/](?:⚙️ Meta|Meta)[\\/]scripts[\\/]", h.get("command",""))
-            if m:
-                print(m.group(1)); sys.exit(0)
-sys.exit(1)
-'@
-        try { $Vault = (Invoke-PyLine $Py @("-c", $pyCode, $settings)) } catch { $Vault = "" }
-    }
+if ((-not $Vault) -and $Py) {
+    # One finder for every script: the installed hooks, then what setup recorded,
+    # then the only vault on this computer.
+    try { $Vault = (Invoke-PyLine $Py @((Join-Path $ScriptDir "heal-journal-guard.py"), "--find-vault")) } catch { $Vault = "" }
 }
 if ((-not $Vault) -or (-not (Test-Path $Vault -PathType Container))) {
-    Note "sync-vault-scripts: no vault resolved (-Vault / `$env:VAULT_ROOT / settings.json all empty) - skipping (non-fatal)."
+    Note "sync-vault-scripts: no vault resolved (name it once with -Vault and it is remembered) - skipping (non-fatal)."
     exit 0
 }
 
@@ -140,20 +121,32 @@ if (-not $Meta) {
 }
 $DestDir = Join-Path $Meta "scripts"
 
+# Updates run with no -Vault, so remember the one they named.
+if ($Named -and (-not $DryRun)) {
+    try {
+        $claudeDir = Join-Path $HOME ".claude"
+        New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $claudeDir ".ai-brain-starter-vault"),
+            (Resolve-Path -LiteralPath $Named).ProviderPath, (New-Object System.Text.UTF8Encoding $false))
+    } catch { }
+}
+
 # --- parse the manifest out of the .sh (single source of truth) ---------------
 $ShFile = Join-Path $ScriptDir "sync-vault-scripts.sh"
 if (-not (Test-Path $ShFile)) {
     Note "sync-vault-scripts: manifest source $ShFile missing - skipping (non-fatal)."
     exit 0
 }
+# Both lists: the scripts, and the _lib modules some of them import.
 $scripts = @()
-$inArray = $false
+$folder = $null
 foreach ($line in (Get-Content -LiteralPath $ShFile)) {
-    if ($line -match 'VAULT_SCRIPTS=\(') { $inArray = $true; continue }
-    if ($inArray) {
-        if ($line -match '^\s*\)') { break }
-        $m = [regex]::Match($line, '"([^"]+\.(?:py|sh))"')
-        if ($m.Success) { $scripts += $m.Groups[1].Value }
+    if ($line -match '^VAULT_SCRIPTS=\(') { $folder = ""; continue }
+    if ($line -match '^VAULT_LIB_MODULES=\(') { $folder = "_lib/"; continue }
+    if ($null -ne $folder) {
+        if ($line -match '^\s*\)') { $folder = $null; continue }
+        $m = [regex]::Match($line, '"([^"]+\.(?:py|sh|ps1))"')
+        if ($m.Success) { $scripts += $folder + $m.Groups[1].Value }
     }
 }
 if ($scripts.Count -eq 0) {
@@ -161,12 +154,13 @@ if ($scripts.Count -eq 0) {
     exit 0
 }
 
-if (-not $DryRun) { New-Item -ItemType Directory -Force -Path $DestDir | Out-Null }
+if (-not $DryRun) { New-Item -ItemType Directory -Force -Path (Join-Path $DestDir "_lib") | Out-Null }
 
 $Created = @(); $Updated = @(); $BackedUp = @(); $Absent = @(); $Errors = @()
 
 foreach ($name in $scripts) {
-    $src = Join-Path (Join-Path $StarterDir "scripts") $name
+    $from = "scripts"; if ($name.StartsWith("_lib/")) { $from = "hooks" }
+    $src = Join-Path (Join-Path $StarterDir $from) $name
     $dest = Join-Path $DestDir $name
     if (-not (Test-Path $src)) { $Absent += $name; continue }
     if (Test-Path $dest) {
@@ -184,6 +178,16 @@ foreach ($name in $scripts) {
         if ($DryRun) { $Created += "$name (would create)"; continue }
         try { Copy-Item -LiteralPath $src -Destination $dest -Force; $Created += $name }
         catch { $Errors += "could not create $dest" }
+    }
+}
+
+# Same step as the .sh: a new session index rebuilds Last Session.md at once.
+if ((-not $DryRun) -and $Py -and ($Updated -contains "aggregate-sessions.py")) {
+    # Not Invoke-PyLine: it stops the program after its first line. "Continue",
+    # because Windows PowerShell 5.1 turns a warning on stderr into an error.
+    & {
+        $ErrorActionPreference = "Continue"
+        & $Py (Join-Path $DestDir "aggregate-sessions.py") 2>&1 | Out-Null
     }
 }
 

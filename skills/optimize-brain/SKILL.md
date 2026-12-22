@@ -7,7 +7,7 @@ trigger: /optimize-brain
 
 # Optimize Brain — Deep Vault Optimization
 
-> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). Shared starter files live at the repo root two levels up: `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
+> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). **`{STARTER}`** = the starter's own folder, with the files the skills share: `{SKILL_DIR}/../ai-brain-starter` when it exists, otherwise `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
 
 You are running a deep optimization on an existing Obsidian vault. The user has already set up the basics (folder structure, CLAUDE.md, context layer) — either through `/setup-brain` or manually. Now they want the full treatment.
 
@@ -47,16 +47,16 @@ A move or rename done from the shell does NOT update links the way Obsidian's ow
 
 ```bash
 # 1. See what links to each file. Changes nothing.
-python3 "{SKILL_DIR}/../../scripts/safe-move.py" plan --vault "[VAULT_PATH]" \
+python3 "{STARTER}/scripts/safe-move.py" plan --vault "[VAULT_PATH]" \
   --move "Chat from March 15.md" "AI Chats/Pricing brainstorm.md" \
   --also-scan ~/.claude
 
 # 2. After they say yes: do it.
-python3 "{SKILL_DIR}/../../scripts/safe-move.py" move --vault "[VAULT_PATH]" --apply \
+python3 "{STARTER}/scripts/safe-move.py" move --vault "[VAULT_PATH]" --apply \
   --move "Chat from March 15.md" "AI Chats/Pricing brainstorm.md"
 
 # Instead of deleting: archive (moves to _archive/, refuses while anything links to it)
-python3 "{SKILL_DIR}/../../scripts/safe-move.py" archive --vault "[VAULT_PATH]" --apply "Utility chat.md"
+python3 "{STARTER}/scripts/safe-move.py" archive --vault "[VAULT_PATH]" --apply "Utility chat.md"
 ```
 
 On Windows use `python` instead of `python3`. Many moves at once: put `[["from", "to"], ...]` in a JSON file and pass `--moves-file plan.json`. A destination ending in `/` keeps the file's name.
@@ -555,14 +555,14 @@ For any missing routing, add it. Route by skill NAME, not by install path — th
 When the user types `/[command]`, invoke the Skill tool with `skill: "[skill-name]"` before doing anything else.
 ```
 
-### Step 4: Verify session protocol hook
-Check if the UserPromptSubmit hook is installed in `.claude/settings.local.json`:
+### Step 4: Verify the hooks
+Check that what bootstrap installed is wired and on disk (this only reads):
 
 ```bash
-cat .claude/settings.local.json | grep -q "UserPromptSubmit" && echo "Hook installed" || echo "MISSING"
+python3 "{STARTER}/scripts/install-hooks-user-level.py" --verify-only
 ```
 
-If missing, install it (see Phase 5 of setup-brain for the hook JSON).
+If something is missing, run the same command without `--verify-only`.
 
 ### Step 5: Check insights skill references advisory panel
 Read the insights skill and verify it has the full advisory panel with voice descriptions. If it's using a generic "select relevant advisors" instruction without actual names, flag it.

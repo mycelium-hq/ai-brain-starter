@@ -96,7 +96,7 @@ if (Test-Path -LiteralPath $skillsDir -PathType Container) {
   if (Test-Path -LiteralPath (Join-Path $skillsDir "daily-journal") -PathType Container) {
     Ok "daily-journal skill installed"
   } else {
-    Warn "daily-journal skill not installed" "/setup-brain Phase 10a creates it."
+    Warn "daily-journal skill not installed" "Re-run bootstrap: it installs every bundled skill."
   }
 } else {
   Bad "~/.claude/skills/ missing" "Claude Code may not be installed."

@@ -1,137 +1,12 @@
-# Phase 10b: Advisory Panel Roster & Journal Completion
+# Phase 10b: Turn the Journal On
 
-This file is a continuation of Phase 10a (journaling setup). Read this when generating Step 5 of the journal skill.
-
-Run the full panel setup as written below. Every user gets the advisory panel — it's the feature that makes journaling generative instead of confessional.
+This file continues Phase 10a. The journal skill and its advisory panel are already installed; this phase connects `/journal` and sets the daily reminder.
 
 ---
-
-#### Step 6: Write the panel, then show it in the final message (the entry is already saved)
-
-By now the entry was already written to disk at Step 1.5 (capture-first — see Phase 10a's Capture-First Contract), with its first-take panel. This step writes the full panel into the file and shows it.
-
-UPDATE the saved file with the full panel in the same turn (Step 7), then put the full panel section, exactly as written, in the turn's final message, after all tool calls, and say: "Here's the panel, and I'd tag this [Floor]. Edit, swap or add a voice?" The Claude desktop app's Code tab folds text written between tool calls, so only the final message reliably reaches the user. Do the same for any edited or added panel text. Never wait for approval before writing.
-
-Skip the panel only when the user explicitly declines it this session or the crisis protocol is active; that session's block is then a one-line note saying so. Earlier sessions' blocks are never edited. Disengaging is not a decline: the first-take panel written at capture stands. Never hold the capture until after the panel; it already happened.
-
-#### Step 7: Finalize the entry (in-place update of the file from Step 1.5)
-
-**This is an UPDATE of the file already written at capture time, not a fresh create.** Rewrite it in place with the finalized floor, the enriched body, the accountability line, and the `## Panel dialogue` section (always present: one block per session, each a panel or its one-line declined / crisis note; the full panel replaces this session's first take). Never create a second file for the same session. If you refined the filename to match the day's theme, rename in place rather than leaving a stale duplicate.
-
-**File location:** `[VAULT_PATH]/📓 Journals/` — use the vault path from setup. This MUST be the user's actual vault path, verified during Phase 3. The folder is created with the 📓 emoji prefix in Phase 3 — do not save to a plain `Journals/` folder.
-
-**Filename format:** Descriptive title from the content (5-8 words, Title Case):
-- "Great Meeting Feeling Momentum.md"
-- "Hard Conversation Stayed Calm.md"
-- "Low Energy But Got Through It.md"
-
-**Entry format — NOTE the strict separation between the user's original voice and synthetic panel commentary:**
-
-```markdown
----
-creationDate: YYYY-MM-DDTHH:MM
-floor: [Floor name]
-floor_level: [low/middle/high]
-[any habit fields they requested, e.g. exercise_count: 3, sleep_time: 11pm, reading_mins: 30. ONLY what they said tonight or a source shows: leave out every one nobody mentioned. A missing field means "not known"; `false` or 0 means they said they didn't.]
----
-
-## Journal — [User's first name]'s voice
-[The journal entry — written in FIRST PERSON as the user, in their voice. Stream of consciousness, casual, honest. Include the details they shared. Don't clean it up too much — journals should be raw and real. But DO capture insights that surfaced during the conversation that they wouldn't have written on their own. **This section contains the user's original thought only. Panel voices, advisor names, and synthetic dialogue NEVER appear here.** If a panel insight shifted their thinking during the interview and they said so out loud, write THEIR reaction here in THEIR voice — put the panelist's actual line in the panel section below.]
-
-[If they opted into the gratitude check-in, include the abundance/gratitude note naturally woven in.]
-
-[Accountability tracking line, e.g.:]
-[Whatever they chose to track and talked about tonight; leave out the rest, and the whole line if nothing is left: never "0/4" or "no" for something nobody mentioned. E.g.:]
-**Sleep:** [time to bed] · **Reading:** [X] min · **Exercise:** [X]/[target] this week
-
----
-
-## Panel dialogue
-
-[Short staged exchange among the 3–5 selected panelists — actual dialogue, not parallel bullets. Panelists talk to each other and to the user. At least one dissent must be clearly visible. Keep the prose tight. If the user answers the panel, later rounds are added to this block as `**Round N:** <what they raised>`, each with at least one voice disagreeing in its own lines.]
-
-[Optional: one short plain sentence on something they didn't mention that matters, only when the omission pass found one. The dissent stays inside a panelist's own lines: no Dissent or Omission label lines.]
-
----
-
-*Floor: [[{Floor}]] · [[{Level} Floors]]*
-
-## Concepts
-[[Tag1]] | [[Tag2]] | [[Tag3]]
-```
-
-**Why the separation matters:** The single biggest long-term failure mode of AI-assisted journaling is **voice blending** — where users cannot tell, on reread 6 months later, which sentences were their own thinking and which were AI synthesis. The journal archive loses its value as a record of how the user actually thinks. The horizontal rules, the explicit `## Journal — [name]'s voice` header, the `⚠️` disclaimer, and the separate panel section together make voice-blending structurally impossible. Do not let the generated skill collapse these sections into a single narrative. Do not let the panel's lines appear in the body paragraph. This rule is non-negotiable.
-
-**CRITICAL — Post-save verification:**
-After writing the file, VERIFY it exists and is not empty. Use the Read tool to confirm the file was saved. If the save fails for any reason (wrong path, missing folder, permissions), TELL THE USER IMMEDIATELY. Say what failed and offer to retry. **Never let a journal entry be lost.**
-
-#### Step 7.5: The review list (their yes before a to-do goes on their list)
-
-Scan the full conversation for **action items, follow-ups, or things the user said they need to do**. Look for:
-- "Remind me to..." / "I need to..." / "I should..." / "I have to..."
-- Follow-ups promised to people
-- Conversations they flagged as needed ("I need to have that hard talk with X")
-- Events or deadlines mentioned that need a task attached
-
-No to-do goes on their list without their yes. A to-do they ask for in so many words ("add «call Marta» to my to-dos") is that yes: add it when they ask. Everything else waits for one short review list, shown once when they're done. Before you show it, finalize the entry (Step 7) and write the dissent log (run Step 9 now), so nothing waits on their answer. First read the user's to-do file (check CLAUDE.md for path — typically `Home/✅ Get to-do.md` or similar) and leave out what's already on it. One line each, the task alone in their words, never a feeling, a reason, or anything about health, family, money or someone's private life («Call the doctor», never «Call the doctor about my back»). End that message with the list instead of the receipt, and ask: "Add them? Change the words or leave any out."
-
-Then add only what they kept, with the words they changed:
-1. Add a new dated section near the top (after any urgent section):
-
-```markdown
-## 📋 From Journal — [YYYY-MM-DD]
-
-- [ ] [the task, in their words]
-- [ ] [task 2]
-```
-
-2. Update `updated:` in frontmatter to today
-3. End that reply with the receipt (Step 8); its **Filed** line tells them, so don't announce it separately.
-
-If they don't answer, add nothing, and don't write the lines anywhere: what they said stays in the entry as they said it. On a Low floor night or in a crisis, don't show the list; the receipt is only "Saved." On a Low floor night, if they ask what was saved, tell them and offer the list then. This list decides a journal session's to-dos: a session close in the same conversation files none of them. If no clear action items came up, skip the list silently — don't force it.
-
-#### Step 8: After saving
-End the message that finalizes the entry with the receipt (copied from the bundled skill, see the Capture-First Contract in Phase 10a), as its last lines; when that message shows the review list (Step 7.5), the receipt ends your reply to their answer instead. Before it, never on a Low floor or under the crisis protocol, connect to patterns when possible:
-- "This is your 3rd Courage entry this month — you're on a streak."
-- "Last time that person came up, you were on Anger. Today it's Acceptance. That's movement."
-- "You mentioned money stress + a new idea in the same breath. Classic escape pattern. Just flagging it."
-- If an idea was quarantined: "Parked [idea] in Idea Quarantine. Main project first. But it's saved."
-- Habit count: "You're at [X]/[target] this week. [Encouragement or push as appropriate.]"
-
-#### Step 9: Auto-log panel dissents and omissions to the panel feedback log
-
-One log entry per session. If you already wrote it this session (Step 7.5 runs this step before the review list), don't add a second: update that entry in place only if the panel changed since (a new round, a swapped voice). If this session's panel (first take or full) surfaced a **dissent** or an **omission flag**, automatically append it to a panel feedback log at `[VAULT_PATH]/Home/Panel Feedback Log.md` (or whichever path the user set up during Phase 4 for this log — check CLAUDE.md). If the file doesn't exist, create it with a short header explaining it's a cross-context log of every real and synthetic panel reaction.
-
-Append format:
-
-```markdown
-### YYYY-MM-DD — Daily journal dissent / omission
-
-⚠️ **Synthetic panel reaction from /journal, not real investor or advisor feedback.**
-
-**Context:** [1 line — what came up in the entry that triggered the dissent/omission]
-**Panelists:** [names of selected voices]
-**Dissent:** [one line naming the panelist who disagreed and on what, taken from the panel]
-**Omission flagged:** [the omission as the panel named it, in the closing sentence or a panelist's paragraph, if any]
-**Entry:** [[{filename without .md}]]
-```
-
-**This is automatic — never ask the user to approve the log append.** The point is to close the loop between daily journal pushback and the broader panel feedback record so patterns become visible over time (if three different daily entries all got the same dissent, that's a real pattern to act on, not a random note). If there's no dissent or omission from the entry (which shouldn't happen — every panel, first take included, requires a dissent; a one-line declined or crisis note has nothing to log), skip the log append silently.
-
-**Important principles for the generated skill:**
-- Write the entry AS the user, not about them
-- Keep their voice — people write journals in long flowing paragraphs, thinking out loud
-- Include specific details (names, places, what happened)
-- If they surfaced something new in the conversation that surprised them, make sure it lands in the entry
-- Don't over-polish. The best entries are messy and real.
-- **Strict voice separation.** The `## Journal — [name]'s voice` section contains ONLY their original thought. Panel voices, advisor names, and synthetic dialogue NEVER appear there. Panel commentary lives exclusively in the `## Panel dialogue` section below the horizontal rule. Never blend the two.
-- The floor tag goes before ## Concepts
-- Use `[[wikilinks]]` for all concept references
-- **Good days matter.** Most people only journal in detail when things are bad. Push for detail on good days too — these are the entries they'll want to read later.
 
 ### Add /journal routing to CLAUDE.md
 
-After creating the journal skill, also add this block to the user's CLAUDE.md so `/journal` works as a slash command:
+Add this block to the user's CLAUDE.md so `/journal` works as a slash command:
 
 ```markdown
 # daily journal
@@ -145,23 +20,24 @@ Tell them: "I added /journal to your memory file. From now on, just type /journa
 
 Now install the scheduled trigger that fires a journal conversation at `JOURNAL_TRIGGER_TIME` every day — but only if the user hasn't already journaled that day.
 
-**Scheduling mechanism:**
+**Create it on this computer** with `mcp__scheduled-tasks__create_scheduled_task`. Its schema may need loading first (ToolSearch: `select:mcp__scheduled-tasks__create_scheduled_task`). Pass:
 
-Use whichever scheduling system is available in this Claude Code install. Try them in this order:
+- `taskId`: `daily-journal-reminder`
+- `title`: "Daily journal", in their language
+- `description`: one short line
+- `cronExpression`: `[MINUTE] [HOUR] * * *`, in the time on their own clock: 7:30 in the evening is `30 19 * * *`. Convert nothing.
+- `prompt`: the task body below, with the vault path filled in
 
-1. **`schedule` skill** (preferred — built-in Anthropic skill). Invoke the Skill tool with `skill: "schedule"` and ask it to create a new scheduled task with:
-   - **Name:** `daily-journal-reminder`
-   - **Schedule:** daily at `[JOURNAL_TRIGGER_TIME]` in timezone `[JOURNAL_TRIGGER_TZ]`
-   - **Prompt:** the task body below
+Never use the `schedule` skill for this: its tasks run in the cloud, where the vault is not.
 
-2. **`mcp__scheduled-tasks__create_scheduled_task`** (fallback — scheduled-tasks MCP). Call with equivalent parameters (`name`, `cron` or `schedule`, `prompt`).
+Tell them: "It opens at [time] while the Claude app is open. If the app is closed then, it starts the next time you open it."
 
-3. **Cron fallback** (if neither is available): write a bash wrapper at `[VAULT_PATH]/⚙️ Meta/scripts/run-daily-journal.sh` that checks for today's entry and invokes `claude --print` headlessly with the task body as the prompt. Use the same pattern as `run-insights.sh` in Phase 18. Install it with a `crontab -e` line: `30 19 * * * /bin/bash "/path/to/vault/⚙️ Meta/scripts/run-daily-journal.sh"` (adjusting the `30 19` to match the user's chosen time in their local timezone, and converting to UTC if the system uses UTC cron). Note: cron can only run headless, and a headless run has no one to answer, so it saves no entry (an entry needs the user's own words, and no one is there to read a panel); it can only remind the user to open the journal. Tell the user this tradeoff explicitly if you have to fall back to cron.
+**If that tool doesn't exist here** (Claude Code in a terminal, without the app), say so and set nothing up: suggest a daily alarm on their phone at that time that says "/journal".
 
 **Task body (the prompt the scheduler runs at the chosen time):**
 
 ```
-Daily journal check-in for [TODAY'S DATE in YYYY-MM-DD].
+Daily journal check-in. Run `date` first: "today" below is that date, as YYYY-MM-DD.
 
 STEP 1 — Did they already journal today?
 
@@ -169,13 +45,13 @@ Check if the user already has a journal entry for today before doing anything el
 
 1. First try the index at `[VAULT_PATH]/⚙️ Meta/journal-index.json`. If it exists, read it and look for any entry where `date == today` (YYYY-MM-DD). If found, EXIT SILENTLY — do not prompt the user, do not send any message, just end the task. They already journaled today. Do NOT create a duplicate.
 
-2. If the index doesn't exist (user skipped Phase 18), fall back to scanning the Journals folder directly. Use Grep on `[VAULT_PATH]/📓 Journals/*.md` for the frontmatter line `creationDate: [TODAY]` (match on the YYYY-MM-DD prefix only, ignore time). If ANY file matches, EXIT SILENTLY.
+2. If the index doesn't exist (user skipped Phase 18), look through the Journals folder itself, month folders included. Use Grep on `[VAULT_PATH]/📓 Journals` with the glob `**/*.md` for the frontmatter line `creationDate:` with today's date (match on the YYYY-MM-DD prefix only, ignore time). If ANY file matches, EXIT SILENTLY.
 
 3. Only if BOTH checks find nothing, continue to Step 2.
 
 STEP 2 — Start the journal conversation.
 
-Invoke the Skill tool with `skill: "daily-journal"` and begin the interview as normal. The skill will greet the user, ask the opening question, and save the entry. If no one can answer (a headless cron run), save nothing: a journal entry needs the user's own words.
+Invoke the Skill tool with `skill: "daily-journal"` and begin the interview as normal. The skill will greet the user, ask the opening question, and save the entry. If no one can answer, save nothing: a journal entry needs the user's own words.
 
 The user is expecting this prompt at [HH:MM their local time], so lead with a warm opening from the daily-journal skill — don't start with meta-talk like "the scheduled task ran."
 
@@ -186,12 +62,12 @@ If they don't engage within 30 minutes, drop it silently. Do not re-prompt. Tomo
 
 Substitute `[VAULT_PATH]` and the time placeholders with the actual values saved from Phase 1 (vault path) and Phase 10 (`JOURNAL_TRIGGER_TIME` and `JOURNAL_TRIGGER_TZ`).
 
-**After installing the trigger, verify it was registered.** Call `mcp__scheduled-tasks__list_scheduled_tasks` (or the `schedule` skill's list action) and confirm `daily-journal-reminder` appears with the expected schedule. If it doesn't, TELL THE USER IMMEDIATELY — don't let them walk away thinking the trigger is set when it isn't.
+**After installing the trigger, verify it was registered.** Call `mcp__scheduled-tasks__list_scheduled_tasks` and confirm `daily-journal-reminder` appears with the expected schedule. If it doesn't, TELL THE USER IMMEDIATELY — don't let them walk away thinking the trigger is set when it isn't.
 
 **Tell the user:**
 > "Daily journal trigger is installed. Every day at [TIME] I'll check if you've already journaled — if you haven't, I'll start a conversation. If you have, I stay out of your way. You can still run `/journal` manually anytime, or change the time by saying 'change my journal trigger time.'"
 
-**If the user wants to change the time later:** they can say "change my journal trigger time to [new time]" and you'll update the scheduled task in place using the same mechanism (schedule skill → `update_scheduled_task` on the `daily-journal-reminder` task, or edit the cron line). Don't make them re-run setup.
+**If the user wants to change the time later:** they can say "change my journal trigger time to [new time]" and you'll update the scheduled task in place with `mcp__scheduled-tasks__update_scheduled_task` on `daily-journal-reminder`. Don't make them re-run setup.
 
 ---
 

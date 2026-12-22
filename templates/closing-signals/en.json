@@ -1,106 +1,74 @@
 {
   "language": "en",
-  "_comment": "English closing signals. Patterns are Python regex with case-insensitive matching. The hook compiles them with re.IGNORECASE | re.MULTILINE. Per-user tuning in CLAUDE.md: 'closingSignals.custom' ADDS always-fire phrases; 'closingSignals.suppress' SUBTRACTS never-fire phrases (overrides packs); 'closingSignals.customOnly: true' fires ONLY on custom and skips these shared tiers (deliberate-close-only).",
-
+  "_comment": "English closing signals. Patterns are Python regex with case-insensitive matching. The hook compiles them with re.IGNORECASE. Per-user tuning in CLAUDE.md: 'closingSignals.custom' ADDS always-fire phrases; 'closingSignals.suppress' SUBTRACTS never-fire phrases (overrides packs); 'closingSignals.customOnly: true' fires ONLY on custom and skips these shared tiers (deliberate-close-only).",
   "explicit": [
     "^/(close|wrap-?up|bye|done|finish)\\b",
     "(?:^|\\s)/(close|wrap-?up|bye|done|finish)\\b"
   ],
-
-  "high_confidence": [
-    "^(ok(ay)?[,.\\s]+)?bye\\b",
-    "^(ok(ay)?[,.\\s]+)?bye!*$",
-    "\\bgood ?night\\b",
-    "\\bttyl\\b",
-    "\\bcya\\b",
-    "\\bsee ya\\b",
-    "\\bsigning off\\b",
-    "\\bcatch you (later|tomorrow)\\b",
-    "\\btalk (to you )?(later|tomorrow|soon)\\b",
-    "\\bwrapping (up|it up)\\b",
-    "\\bwrap\\s+(this|it)\\s+up\\b",
-    "\\b(let'?s\\s+)?close\\s+(this|the|out|up)\\s+session\\b",
-    "\\b(let'?s\\s+)?close\\s+(this|the)\\s+session\\b",
-    "\\b(let'?s\\s+)?close\\s+(out|up|down)\\s+(this|the)\\s+session\\b",
-    "\\b(let'?s\\s+)?(end|finish)\\s+(this|the)\\s+session\\b",
-    "\\bclose\\s+(it|us|this|that)\\s+(out|up|down)\\b",
-    "\\bend\\s+for\\s+(today|now|the\\s+day)\\b",
-    "\\bcalling it (a (day|night))\\b",
-    "\\bthat'?s? (all|it) for (today|now)\\b",
-    "\\bthanks?,? that'?s? (all|it)\\b",
-    "\\bi'?m (out|done|good)[.!?\\s]*$",
-    "^(ok(ay)?[,.\\s]+)?done\\s+for\\s+(today|now|the\\s+day)[!.\\s]*$",
-    "^(ok(ay)?[,.\\s]+)?(thanks|thx|ty)[,!.\\s]*$",
-    "\\blater[!.\\s]*$",
-    "^later$",
-    "^bye+$",
-    "^k(ay)? bye\\b",
-    "^k(ay)? thx\\b",
-    "^k thanks\\b",
-    "\\bsee you (later|tomorrow|soon)\\b",
-    "\\bgnight\\b",
-    "\\bgn$",
-    "^gn[!.\\s]*$"
+  "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` (ordering it) and `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
+  "close": [
+    "(?:(?:can|could|will|would) you |let'?s |you can |we can |i want to |i'?d like to )?(?:please )?(?:go ahead and )?(?:save (?:it |everything |it all )?and )?(?:close|end|finish|wrap(?: up)?)(?: out| up| down)?(?: (?:this|the|our|my))? session(?: (?:out|up|down))?(?: and save(?: (?:it|everything|it all))?)?"
   ],
-
-  "ambiguous": [
-    "^ok(ay)?[!.\\s]*$",
-    "^cool[!.\\s]*$",
-    "^great[!.\\s]*$",
-    "^perfect[!.\\s]*$",
-    "^nice[!.\\s]*$",
-    "^sounds good[!.\\s]*$",
-    "^awesome[!.\\s]*$"
+  "goodbyes": [
+    "bye+|good ?bye|good ?night|g'?night|gn|ttyl|cya",
+    "(?:i'?ll |we'?ll )?(?:see (?:ya|you)|catch you|talk(?: to you)?|speak)(?: (?:all|again))? (?:later|tomorrow|soon|tonight|next (?:week|time)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)",
+    "see ya|see you",
+    "(?:i'?m )?signing off(?: for (?:today|now|the (?:day|night)))?",
+    "(?:i'?m |we'?re )?wrapping (?:it )?up",
+    "(?:let'?s )?wrap (?:this|it|things) up",
+    "(?:let'?s )?close (?:it|us|this) (?:out|up|down)",
+    "(?:i'?m|we'?re|let'?s)?(?:^| )?call(?:ing)? it a (?:day|night)",
+    "(?:that'?s? (?:all|it)|(?:i'?m |we'?re )?(?:all )?done|(?:let'?s )?end) for (?:today|the day|tonight)",
+    "thank(?:s| you) that'?s? (?:all|it)",
+    "i'?m out",
+    "until (?:tomorrow|next time)",
+    "(?:have|enjoy) (?:a|your) (?:good|great|nice|lovely)? ?(?:night|evening|weekend)",
+    "(?:i have|i'?ve got|i gotta|gotta|got) (?:to )?(?:go|run)",
+    "night(?: night)?|nighty night|peace out|take care",
+    "(?:let'?s )?(?:talk|speak) (?:later|tomorrow|soon)|see (?:you|ya) (?:mon|tues|wednes|thurs|fri|satur|sun)day|see (?:you|ya) later alligator",
+    "that is (?:all|it) for (?:today|the day|tonight)",
+    "(?:i'?m |we'?re )?done for the night|(?:that'?s )?enough for (?:today|tonight)|that'?s everything for today",
+    "let'?s (?:stop|end) here(?: for (?:today|now))?|let'?s wrap up(?: for (?:today|now))?|let'?s call it",
+    "i'?m (?:off|leaving|heading out)(?: (?:to bed|now))?|(?:i'?m )?going to (?:bed|sleep)|i need to go",
+    "(?:close|end) (?:this |the )?chat|save(?: everything)? and close|close and save",
+    "that'?s? (?:all|it) (?:many )?thank(?:s| you)(?: so much| a lot)?",
+    "thank(?:s| you)(?: so much)? for everything",
+    "gtg|g2g|time for bed|heading to bed|that'?s a wrap",
+    "see (?:you|ya) (?:tmrw|in the morning)",
+    "save everything and close(?: (?:the|this) session)?"
   ],
-
+  "maybe": [
+    "(?:many )?thank(?:s| you)(?: so much| a lot)?|thx|ty",
+    "i'?m (?:all )?(?:done|good)",
+    "that'?s? (?:all|it)(?: for now)?",
+    "done for now",
+    "wrap up|later",
+    "ok(?:ay)?|cool|great|perfect|nice|awesome|sounds good",
+    "that(?:'?ll| will) be all|we'?re done(?: here)?",
+    "(?:i'?m )?done for now",
+    "(?:have|enjoy) (?:a|your) (?:good|great|nice) day",
+    "🙏"
+  ],
+  "courtesies": [
+    "ok(?:ay)?|k(?:ay)?|alright|all right|great|perfect|cool|awesome|nice|all good|well|so|and|then|no|nope|yes|now|anyway",
+    "(?:many )?thank(?:s| you)(?: so much| a lot)?(?: for (?:everything|today|(?:all )?(?:your|the) help(?: today)?))?|thx|ty",
+    "for (?:now|today)",
+    "i think|i guess",
+    "everyone|claude|friend|buddy",
+    "take care|sleep well|(?:have|enjoy) (?:a|your) (?:good|great|nice) (?:one|day)|it was great",
+    "(?:have|enjoy) (?:a|your) (?:good|great|nice) (?:day|one)|x+|3",
+    "got it|understood|makes sense",
+    "please|for me|here|gracias|don'?t worry",
+    "sleep tight|cheers|you helped (?:me )?a lot",
+    "(?:great|good|nice|excellent|amazing) (?:work|job|session)(?: today)?"
+  ],
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
-    "^[\\s]*🙏[\\s]*$",
     "^[\\s]*✌️?[\\s]*$",
     "^[\\s]*🫡[\\s]*$",
     "^[\\s]*💤[\\s]*$"
   ],
-
-  "false_positive_guards": [
-    {
-      "_comment": "Don't match 'bye' inside quotes — user is asking how to say bye",
-      "pattern": "[\"'`].*\\bbye\\b.*[\"'`]"
-    },
-    {
-      "_comment": "Don't match 'say bye to X' — user is referring to losing something",
-      "pattern": "\\bsay\\s+(good)?bye\\s+to\\b"
-    },
-    {
-      "_comment": "Don't match inside code fences",
-      "pattern": "```[\\s\\S]*?\\b(bye|done|ttyl|later)\\b[\\s\\S]*?```"
-    },
-    {
-      "_comment": "Don't match 'try again later' / 'try later' — common in error messages pasted as content, not a sign-off",
-      "pattern": "\\btry\\s+(it\\s+|again\\s+)?later\\b"
-    },
-    {
-      "_comment": "Don't match 'X later' inside indented / quoted blocks (4-space or > prefix) — pasted error text or quoted message",
-      "pattern": "(^|\\n)(?:    |>\\s).*\\blater\\b"
-    },
-    {
-      "_comment": "Don't match 'done with X' — user describing state, not closing",
-      "pattern": "\\bdone\\s+with\\s+\\w+"
-    },
-    {
-      "_comment": "Don't match 'ok let's' / 'ok now' / 'ok so' — user transitioning, not closing",
-      "pattern": "^ok(ay)?[,.\\s]+(let'?s|now|so|next|continue|keep)\\b"
-    },
-    {
-      "_comment": "Don't match meta-questions about close signals ('what does ttyl mean?')",
-      "pattern": "\\b(what|how|why|when|where|who|define|explain|mean[s]?|stand[s]?\\s+for)\\b.{0,40}\\b(bye|ttyl|cya|gn|done|wrapping|signing\\s+off)\\b"
-    },
-    {
-      "_comment": "Don't match question-form prompts ending in '?'",
-      "pattern": "\\b(bye|ttyl|cya|done|good\\s+night|wrapping|signing\\s+off)\\b[^?]*\\?\\s*$"
-    }
-  ],
-
-  "_strict_guards_comment": "STRICT guards override ALL tiers (including explicit + high_confidence). Use only for unambiguous non-close contexts where false positives are very costly. Codified 2026-05-25 after 139 empty session stubs accumulated from meta-discussion of close cascade matching high_confidence patterns.",
+  "_strict_guards_comment": "STRICT guards override ALL tiers (including explicit). Use only for unambiguous non-close contexts where false positives are very costly. Codified 2026-05-25 after 139 empty session stubs accumulated from meta-discussion of close cascade matching high_confidence patterns.",
   "strict_guards": [
     {
       "_comment": "Meta-discussion / debugging of the close cascade itself ('why does the session keep firing', 'fix close session', 'diagnose why sessions auto archive').",
@@ -112,7 +80,7 @@
     },
     {
       "_comment": "Backtick/quote-wrapped technical references to close phrases (regex/code/script content).",
-      "pattern": "[`].*\\b(close\\s+(this|the|out|up)\\s+session|bye|ttyl|cya)\\b.*[`]"
+      "pattern": "[`][^`\\n]{0,80}\\b(close\\s+(this|the|out|up)\\s+session|bye|ttyl|cya)\\b[^`\\n]{0,80}[`]"
     },
     {
       "_comment": "'close out X session' where X is a noun other than this/the (database session, customer session, narrative session, etc.).",
@@ -136,15 +104,14 @@
     },
     {
       "_comment": "Meta-QUESTION about a close word — 'what does ttyl mean?', 'how do I say bye?', 'what's an example of a sign-off?'. Asking ABOUT a close phrase is referenced content, never a close itself. Promoted to strict because the weak-tier meta-question FP guard does NOT override a high_confidence match on the bare close word. MYC-1266 (same family as the definitional guards above).",
-      "pattern": "\\b(what|how|why|when|where|who|define|defines|explain|mean[s]?|spell[s]?|example\\s+of|stand[s]?\\s+for)\\b.{0,40}\\b(bye|ttyl|cya|gn|good\\s*night|wrapping|signing\\s+off|sign[\\s-]?off|close\\s+(this|the|out|up)\\s+session|closing\\s+cascade)\\b"
+      "pattern": "\\b(what|how|why|when|where|who|define|defines|explain|mean[s]?|spell[s]?|example\\s+of|stand[s]?\\s+for)\\b.{0,40}\\b(close\\s+(this|the|out|up)\\s+session|closing\\s+cascade)\\b"
     },
     {
       "_comment": "INTERROGATIVE about whether a close ALREADY happened — 'did you close this session?', 'have you closed the session?', 'is the session closed?'. A question ABOUT the close action's state/completion, not a request to perform it. Requires a STATE/PAST auxiliary (did/do/does/have/has/had/is/are/was/were) + subject + a close verb + a trailing '?'. Modal REQUESTS ('can/could/would/will you close this session?') carry no such auxiliary, so they still fire. Codified 2026-06-30 after 'did you close this session?' fired the full cascade via the high_confidence 'close (this|the) session' pattern; strict tier is required because false_positive_guards do NOT override a high_confidence match.",
       "pattern": "\\b(did|do|does|have|has|had|is|are|was|were)\\s+(you|we|i|it|the|this|that|everything|already)\\b[^?\\n]{0,45}\\bclos(?:e|ed|ing)\\b[^?\\n]{0,45}\\?"
     }
   ],
-
-  "_negations_comment": "Negation words, one regex each, matched as whole words (case-insensitive). A match of a strong-tier pattern (explicit, high_confidence) or of the user's own closingSignals.custom phrases is cancelled when one of these stands within a few words before it in the same clause: \"don't close this session\", \"we're not wrapping up yet\", \"no need to close this session\". A clause ends at . ! ? ; : , a newline or \"but\", so \"don't worry, close this session\" still closes. \"do not\" and \"will not\" are covered by \"not\". Bare \"no\" is NOT listed on purpose: in English it is usually a reply (\"no thanks, that's all\"). Each pack's words apply only to that pack's own patterns; the user's custom phrases get every loaded pack's words.",
+  "_negations_comment": "Negation words, one regex each, matched as whole words (case-insensitive). A match of a strong-tier pattern (explicit) or of the user's own closingSignals.custom phrases is cancelled when one of these stands within a few words before it in the same clause: \"don't close this session\", \"we're not wrapping up yet\", \"no need to close this session\". A clause ends at . ! ? ; : , a newline or \"but\", so \"don't worry, close this session\" still closes. \"do not\" and \"will not\" are covered by \"not\". Bare \"no\" is NOT listed on purpose: in English it is usually a reply (\"no thanks, that's all\"). Each pack's words apply only to that pack's own patterns; the user's custom phrases get every loaded pack's words.",
   "negations": [
     "(?:don|won|shouldn|wouldn)'?t",
     "never(?!\\s*mind)",

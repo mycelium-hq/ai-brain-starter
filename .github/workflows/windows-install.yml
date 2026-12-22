@@ -351,6 +351,13 @@ jobs:
           }
           exit 0
 
+      # tickets#8918: setup, notes, goodbye and update, through the real scripts.
+      - name: two made-up students, one in English and one in Spanish
+        shell: powershell
+        run: |
+          python "$env:GITHUB_WORKSPACE\scripts\test_student_walk.py"
+          exit $LASTEXITCODE
+
       # Verify the premise before arming the leg: Bug 1 only manifests when gh
       # is present AND NOT authenticated. If gh were authed on the runner, the
       # Bug 1 path would be vacuous and this job would pass without testing it.
