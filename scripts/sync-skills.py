@@ -708,7 +708,11 @@ def main() -> int:
             # need most of them just to start: after 15 it finishes on its own. It writes
             # to a file because a pipe would close under it when this script ends.
             log = starter / ".vault-sync.log"
-            with open(log, "wb") as out:
+            try:
+                out = open(log, "wb")
+            except OSError:
+                out = open(os.devnull, "wb")  # the copy matters more than its report
+            with out:
                 proc = subprocess.Popen(vault_sync, stdin=subprocess.DEVNULL, stdout=out,
                                         stderr=subprocess.DEVNULL)
             try:

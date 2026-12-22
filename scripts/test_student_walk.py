@@ -815,15 +815,20 @@ def their_folder_names_work(s: Student) -> None:
 def developer_checks_are_asked_for(s: Student) -> None:
     settings = s.home / ".claude/settings.json"
 
-    def install(*args: str) -> str:
+    def install(*args: str, **env: str) -> str:
         s.run([sys.executable, REPO / "scripts/install-hooks-user-level.py", "--hooks-source",
-               REPO / "hooks.json", "--quiet", *args])
+               REPO / "hooks.json", "--quiet", *args], **env)
         return settings.read_text(encoding="utf-8")
 
     dev = ("surface-dependabot-backlog", "warn-stale-dev-checkout", "surface-orphan-claude-branches")
     plain = install()
     check(not any(d in plain for d in dev) and "detect-closing-signal" in plain,
           "a student gets no checks meant for people who write code")
+    # What a Windows update leaves out must not cost the hooks `-X utf8`.
+    check(install(PATHEXT="") == plain, "an update writes the same hook commands as setup",
+          re.findall(r'"command": "(.{0,60})', plain)[:1])
+    if os.name == "nt":
+        print("       hooks start with:", re.findall(r'"command": "(.{0,60})', plain)[0])
     check(all(d in install("--developer") and d in install() for d in dev),
           "whoever asks for them gets them, and keeps them after an update")
     check(install("--no-developer") == plain, "and can turn them off again")

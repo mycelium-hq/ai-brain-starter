@@ -69,7 +69,7 @@ check("ascii-path-unchanged", inst._ascii_safe_win_path(ASCII_PATH) == ASCII_PAT
 _real_short = inst._win_short_path
 try:
     inst._win_short_path = lambda p: (  # type: ignore[assignment]
-        p.replace("Jos\u00e9", "JOS~1") if "Jos\u00e9" in p else None)
+        p.replace("Jos\u00e9", "JOS~1").replace("x.py", "X~1.PY") if "Jos\u00e9" in p else None)
     got = inst._ascii_safe_win_path(ACCENT_PATH)
     check("shortened-path-is-ascii", got.isascii())
     check("shortened-path-has-short-name", "JOS~1" in got)
@@ -154,6 +154,10 @@ if os.name == "nt":
             check("the-name-is-back", len(left) == 2 and "detect-closing-signal.py" in left[0])
             check("still-ascii", left[0].isascii())
             check("their-own-hook-is-untouched", left[-1] == theirs)
+            away = f'py -3 "{runner}" --fallback silent "D:\\MISGUI~1\\MIHOOK~1.PY"'
+            kept = inst.with_script_names({"hooks": {"Stop": [{"hooks": [
+                {"type": "command", "command": away}]}]}})
+            check("their-hook-on-an-unplugged-drive-stays", "MIHOOK~1.PY" in json.dumps(kept))
             new = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command":
                 left[0].replace("py -3", "python", 1)}]}]}}
             merged = json.dumps(inst.merge_hooks(named, new)[0])

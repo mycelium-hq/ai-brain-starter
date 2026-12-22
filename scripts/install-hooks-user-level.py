@@ -887,8 +887,8 @@ _SHORT_IN_QUOTES_RE = re.compile(r'"([^"]*~\d[^"]*)"')
 
 def with_script_names(settings: dict) -> dict:
     """`settings` with the names back in the kit's commands that an older version wrote
-    in short form (see _ascii_safe_win_path). A script that no longer exists has no name
-    to give back, so its command goes. Everybody else's commands stay as they are."""
+    in short form (see _ascii_safe_win_path). A script of ours that no longer exists has no
+    name to give back, so its command goes. Everybody else's commands stay as they are."""
     def named(match: re.Match) -> str:
         folder, slash, name = match[1].rpartition("\\")
         known = _win_spelling(match[1], "GetLongPathNameW")
@@ -908,7 +908,7 @@ def with_script_names(settings: dict) -> dict:
                 if isinstance(command, str) and "~" in command:
                     command = _SHORT_IN_QUOTES_RE.sub(named, command)
                     if "\\ai-brain-starter\\scripts\\hook_runner.py\"" in command:
-                        if re.search(r'~\d+\.PY"', command):
+                        if re.search(r'\\ai-brain-starter\\[^"]*~\d+\.PY"', command):
                             continue
                         h = {**h, "command": command}
                 stay.append(h)
@@ -1136,6 +1136,8 @@ def _windows_launcher() -> list[str] | None:
     # UNQUOTED, so an accented profile directory in the interpreter path breaks
     # every hook command the moment the shell's code page mangles it.
     exe = _ascii_safe_win_path(sys.executable or "")
+    if " " in exe:
+        exe = _win_short_path(exe) or exe
     if exe and " " not in exe:
         # unquoted absolute path parses everywhere iff space-free
         return _with_utf8_mode([exe])
@@ -2246,6 +2248,10 @@ def activate_default_hookify_rules(
 
 
 def main() -> int:
+    if os.name == "nt" and not os.environ.get("PATHEXT"):
+        # An update up to 1.6.0 leaves it out. Without it PowerShell cannot run the Python
+        # it is asked to try, and every hook loses `-X utf8` (tickets#8918).
+        os.environ["PATHEXT"] = ".COM;.EXE;.BAT;.CMD"
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--uninstall", action="store_true")
