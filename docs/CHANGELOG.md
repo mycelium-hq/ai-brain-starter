@@ -9,6 +9,22 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-22: Nothing lost, nothing private without a yes, and a lot less noise
+
+**Who this affects:** everyone. We walked two made-up students, one in English and one in Spanish, through setup, the journal, the weekly review, an update and goodbye, and fixed what got in their way.
+
+- **Your notes and choices are safe.** Ending two sessions at once, closing without saying goodbye, or updating no longer loses a session note, your answers from setup, or a skill you changed.
+- **Updates reach your notes folder.** For many people updates never refreshed the helper scripts inside it, and on Windows they never did. Now they do. If you have two notes folders and the kit can't tell which is yours, it says how to name it once.
+- **Goodbye means goodbye.** A closing starts when goodbye is what you said. "Thanks", "listo" or "ya quedó" gets one short question at most, and "ya terminé la tarea 1" gets nothing.
+- **Private things stay off until you say yes.** The journal reads messages, mail, calendar and health only if you turn each one on. **If yours read them before without a settings note, turn on the ones you want in `journal-config.md`** (in your Meta folder).
+- **Reports that run on their own only suggest.** They write the report and leave their ideas in `Suggested rules.md`; the next `/patterns` shows them to you.
+- **Commands and schedules work.** Every command the skills name runs on a fresh install, and the reminder and the reports run at your own hour. If you scheduled the reports on a Mac before, run `bash ~/.claude/skills/ai-brain-starter/scripts/run-insights.sh install 9` with the hour you want.
+- **Less noise.** Warnings about GitHub, branches and code folders no longer appear. If you write code and want them back: `python3 ~/.claude/skills/ai-brain-starter/scripts/install-hooks-user-level.py --developer`.
+- **Folders in your language.** `📓 Diarios` works everywhere `📓 Journals` does.
+- **Contact cards.** When someone new matters in your journal, it offers to make them a card, and makes it only if you say yes.
+
+---
+
 ## 2026-12-21: `/humanizer` runs again
 
 **Who this affects:** anyone who uses `/humanizer`, the writing pass that strips AI-sounding phrasing.

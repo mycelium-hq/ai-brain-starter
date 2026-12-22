@@ -425,18 +425,10 @@ Recommend a Monday 10am calendar block for `/second-brain-mapping --metadata-onl
 
 Skip the block only if they already run a weekly planning routine of their own that checks graph freshness and proposes a run when the graph is stale.
 
-### Step 7: Confirm CRM auto-log
+### Step 7: New people in the journal
 
-Verify `/journal` skill calls `auto-crm-from-mentions.py` after each save. The skill template already includes this. Test by running:
-
-```bash
-VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/auto-crm-from-mentions.py --dry-run
-```
-
-If it detects 0 candidates on a fresh install, that's correct — no journals yet.
-
-**Tell them:**
-> "Every time you journal and mention someone new with `[[Name]]`, I auto-create a CRM stub with `status: needs-review`. Fill in relationship + priority when you have a sec. If it's not actually a person, delete the stub."
+Nothing to set up. **Tell them:**
+> "When someone new matters in a journal entry, I'll offer to make them a contact card at the end. I only make it if you say yes."
 
 ---
 
