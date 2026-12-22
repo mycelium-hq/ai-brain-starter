@@ -387,11 +387,16 @@ def main():
 
     # ---- Today's activity ----
     if toggles.get("todays_activity"):
-        body, _ = _run(["git", "-C", VAULT, "log",
-                        f"--since={until_d.isoformat()} 00:00",
-                        f"--until={until_d.isoformat()} 23:59", "--oneline", "--no-decorate"], timeout=60)
-        sections.append(("TODAY'S VAULT COMMITS", body or "[no commits today]"))
-        pulled.append("todays_activity")
+        body, ok = _run(["git", "-C", VAULT, "log",
+                         f"--since={until_d.isoformat()} 00:00",
+                         f"--until={until_d.isoformat()} 23:59", "--oneline", "--no-decorate"], timeout=60)
+        if ok:
+            sections.append(("TODAY'S VAULT COMMITS", body or "[no commits today]"))
+            pulled.append("todays_activity")
+        else:
+            sections.append(("TODAY'S VAULT COMMITS",
+                             f"[preflight] git log failed, so today's activity was not read.\n{body}"))
+            failed.append("todays_activity")
     else:
         skipped_off.append("todays_activity")
 
