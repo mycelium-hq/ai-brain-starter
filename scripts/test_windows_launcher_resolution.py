@@ -320,13 +320,33 @@ def test_install_time_shell_gate(ins) -> None:
     finally:
         ins._shell_probe_prefixes = real_prefixes  # type: ignore[assignment]
 
-    # Git Bash's bash.exe is usually NOT on PATH even where git.exe is; the
-    # discovery has to look beside git or it silently skips the strictest shell.
-    src = INSTALLER.read_text(encoding="utf-8")
-    if 'shutil.which("git")' in src and "bash.exe" in src:
-        ok("shell discovery looks for Git Bash beside git.exe, not only on PATH")
+    # Git Bash's bash.exe is usually NOT on PATH even where git.exe is, and the bash
+    # that is there can be Windows' own, which starts Linux and cannot run this Python.
+    import shutil
+    real_which = shutil.which
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td).resolve()
+        linux, git, bash = (root / f for f in (
+            "Windows/System32/bash.exe", "Git/cmd/git.exe", "Git/bin/bash.exe"))
+        for f in (linux, git, bash):
+            f.parent.mkdir(parents=True)
+            f.write_text("", encoding="utf-8")
+        try:
+            shutil.which = lambda n, *a, **k: {  # type: ignore[assignment]
+                "bash": str(linux), "git": str(git)}.get(n)
+            found = ins._shell_probe_prefixes()
+            shutil.which = lambda n, *a, **k: {"bash": str(bash)}.get(n)  # type: ignore[assignment]
+            on_path = ins._shell_probe_prefixes()
+        finally:
+            shutil.which = real_which  # type: ignore[assignment]
+    if found == [("bash", [str(bash), "-c"])]:
+        ok("Windows' own bash does not count; the one beside git.exe is asked")
     else:
-        bad("shell discovery finds Git Bash beside git.exe")
+        bad("Windows' own bash does not count; the one beside git.exe is asked", str(found))
+    if on_path == [("bash", [str(bash), "-c"])]:
+        ok("a shell is asked by its full path, never by a name Windows looks up again")
+    else:
+        bad("a shell is asked by its full path", str(on_path))
 
 
 # ---------------------------------------------------------------------------

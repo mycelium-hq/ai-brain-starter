@@ -980,7 +980,10 @@ def _shell_probe_prefixes() -> list[tuple[str, list[str]]]:
 
     Git Bash is the awkward one: `git.exe` is on PATH on a Git-for-Windows box
     but `bash.exe` usually is not, so a plain which('bash') would silently skip
-    the shell whose parsing rules are the strictest of the four."""
+    the shell whose parsing rules are the strictest of the four. And Windows has a
+    bash.exe of its own in System32, which starts Linux (WSL): Claude Code never runs
+    a hook there and it cannot run this Python, so it does not count. Each shell goes
+    by its full path, because Windows looks in System32 before PATH (tickets#8918)."""
     import shutil
 
     found: list[tuple[str, list[str]]] = []
@@ -990,8 +993,9 @@ def _shell_probe_prefixes() -> list[tuple[str, list[str]]]:
         ("pwsh", ["pwsh", "-NoProfile", "-NonInteractive", "-Command"]),
         ("bash", ["bash", "-c"]),
     ):
-        if shutil.which(name):
-            found.append((name, prefix))
+        path = shutil.which(name)
+        if path and not (name == "bash" and Path(path).parent.name.lower() in ("system32", "windowsapps")):
+            found.append((name, [path, *prefix[1:]]))
     if not any(label == "bash" for label, _ in found):
         git = shutil.which("git")
         if git:
