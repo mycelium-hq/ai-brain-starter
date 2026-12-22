@@ -45,6 +45,15 @@ echo "the terminal is in the starter's own folder:"
 run "$new" en "$REPO"
 check '! grep -qE "broken|FAIL" "$TMP/out"' "that folder is not taken for their notes"
 
+echo "the terminal is in their own Obsidian notes, or in a code project:"
+mkdir -p "$new/Documents/My Notes/.obsidian" "$new/code/site/meta"
+for from in "$new/Documents/My Notes" "$new/code/site"; do
+  run "$new" en "$from"
+  check 'grep -q "Nothing to check yet" "$TMP/out" && ! grep -qE "broken|FAIL" "$TMP/out"' "${from##*/}: nothing is set up there, and nothing is called broken"
+  run "$old" en "$from"
+  check 'grep -q "^Vault: .*Brain$" "$TMP/out"' "${from##*/}: with notes set up, those are checked"
+done
+
 echo "/diagnose, with the terminal in the home folder:"
 ( cd "$old" && env -u VAULT_ROOT -u VAULT_PATH HOME="$old" USERPROFILE="$old" bash "$REPO/scripts/diagnose.sh" ) > "$TMP/out" 2>&1
 check 'grep -q "^Vault: .*Brain$" "$TMP/out"' "it checks the notes folder too"
@@ -58,10 +67,21 @@ echo "notes that were set up and are not there any more:"
 mv "$brain/⚙️ Meta" "$TMP/gone"
 run "$old" en
 check 'grep -q "Meta folder missing" "$TMP/out" && grep -q "Something is broken" "$TMP/out"' "a notes folder without its Meta folder is reported"
+other="$old/Documents/Other"; mkdir -p "$other/⚙️ Meta/scripts"
+run "$old" en
+check 'grep -q "^Vault: .*Brain$" "$TMP/out" && grep -q "Meta folder missing" "$TMP/out"' "also when there is another notes folder"
 rm -rf "$brain"
+run "$old" en
+check 'grep -q "The notes folder you set up is not there: .*Brain" "$TMP/out" && grep -q "^Vault: .*Other$" "$TMP/out"' "one that is gone is named before the other one is checked"
+rm -rf "$other"
 run "$old" en
 check 'grep -q "Your notes folder is not there: .*Brain" "$TMP/out" && grep -q "reported issues" "$TMP/out"' "so is one that is gone, by its name"
 check 'grep -q THE-INSTALL-CONTINUED "$TMP/out"' "and the install goes on"
+
+echo "notes from before the starter kept a record, without their Meta folder:"
+mkdir -p "$new/Notes"; printf '# Notas\n\n## Mapa del vault\n' > "$new/Notes/CLAUDE.md"
+run "$new" en "$new/Notes"
+check 'grep -q "Meta folder missing" "$TMP/out"' "the folder the terminal is in is checked"
 
 [ "$fails" -eq 0 ] && { echo "PASS: test_bootstrap_final_check_notes_folder"; exit 0; }
 echo "$fails check(s) failed"; exit 1

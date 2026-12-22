@@ -26,6 +26,11 @@ $h = New-StudentHome "new"
 Run-Diagnose $h
 Check (($script:rc -eq 3) -and ($script:out -like "*Nothing to check yet*") -and ($script:out -notlike "*FAIL*")) "a new computer has nothing to check, and nothing is called broken"
 
+$own = Join-Path $h "Documents\My Notes"
+New-Item -ItemType Directory -Force -Path (Join-Path $own ".obsidian") | Out-Null
+Run-Diagnose $own
+Check (($script:rc -eq 3) -and ($script:out -notlike "*FAIL*")) "their own Obsidian notes are not taken for a broken setup"
+
 $h = New-StudentHome "Jos$([char]0xE9) Mu$([char]0xF1)oz"
 $notes = Join-Path $h "Documents\My Brain"
 $meta = Join-Path $notes "$([char]0x2699)$([char]0xFE0F) Meta"
@@ -34,7 +39,17 @@ New-Item -ItemType Directory -Force -Path (Join-Path $meta "scripts") | Out-Null
 Run-Diagnose $h
 Check ($script:out -like "*Vault: *Mu$([char]0xF1)oz*My Brain*Meta/ folder present*") "from the home folder it checks the notes folder, accents in the path included"
 
+Rename-Item -LiteralPath $meta "Meta"
+Run-Diagnose $h
+Check ($script:out -like "*My Brain*Meta/ folder present*") "a Meta folder without the emoji counts too"
+
+$other = Join-Path $h "Documents\Other"
+New-Item -ItemType Directory -Force -Path (Join-Path $other "Meta\scripts") | Out-Null
 Remove-Item -Recurse -Force $notes
+Run-Diagnose $h
+Check (($script:out -like "*The notes folder you set up is not there: *My Brain*") -and ($script:out -like "*Vault: *Other*")) "a notes folder that is gone is named before another one is checked"
+
+Remove-Item -Recurse -Force $other
 Run-Diagnose $h
 Check (($script:rc -eq 1) -and ($script:out -like "*Your notes folder is not there: *My Brain*")) "a notes folder that is gone is reported by its name"
 

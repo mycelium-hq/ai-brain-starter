@@ -5,8 +5,8 @@
 # Runs ~10 checks and prints a green/yellow/red report.
 #
 # Usage:
-#   bash diagnose.sh              # $VAULT_PATH, else this folder if it is a vault, else the vault
-#                                 # this computer's kit serves (heal-journal-guard.py --find-vault)
+#   bash diagnose.sh              # $VAULT_PATH, else this folder if the kit was set up here, else
+#                                 # the vault setup recorded, else heal-journal-guard.py --find-vault
 #   bash diagnose.sh /path/vault  # check a specific vault
 #
 # Exit codes:
@@ -50,23 +50,31 @@ bad()  { echo "  ${R}FAIL${N}  $1"; [ -n "${2:-}" ] && echo "        -> $2"; RED
 section() { echo; echo "${B}$1${N}"; }
 
 # ----- locate vault -----
-# Never just "the folder the terminal is in": from the home folder that called a
-# healthy install broken (tickets#8975).
+# The folder the terminal is in counts only when this kit was set up there. A home
+# folder, someone's own Obsidian notes or a code project is not a broken install
+# (tickets#8975).
+# A vault set up in Spanish names its map "## Mapa del vault" (the setup phases say
+# to translate where idiomatic). Same content, different heading.
+MAP_HEADING="## (Vault Map|Mapa del [Vv]ault|Mapa de la [Bb](o|ó)veda)"
 VAULT="${1:-${VAULT_PATH:-}}"
 if [ -z "$VAULT" ]; then
-  for _d in "$PWD/⚙️ Meta" "$PWD/Meta" "$PWD/.obsidian"; do
-    [ -d "$_d" ] && VAULT="$PWD" && break
-  done
+  if [ -d "$PWD/⚙️ Meta" ] || [ -d "$PWD/Meta/scripts" ] || grep -qsE "$MAP_HEADING" "$PWD/CLAUDE.md"; then
+    VAULT="$PWD"
+  fi
 fi
+# The folder setup recorded, even when it lost what was in it: that is a real problem.
+RECORDED="$(head -1 "$HOME/.claude/.ai-brain-starter-vault" 2>/dev/null | tr -d '\r')"
+[ -z "$VAULT" ] && [ -d "$RECORDED" ] && VAULT="$RECORDED"
 if [ -z "$VAULT" ]; then
   _finder="$(cd "$(dirname "$0")" && pwd)/heal-journal-guard.py"
   [ -f "$_finder" ] || _finder="$HOME/.claude/skills/ai-brain-starter/scripts/heal-journal-guard.py"
   [ -f "$_finder" ] && VAULT="$(python3 "$_finder" --find-vault 2>/dev/null)"
   [ -d "$VAULT" ] || VAULT=""
-fi
-# Set up once, and not found any more: that one is a real problem, so name it.
-if [ -z "$VAULT" ] && [ -f "$HOME/.claude/.ai-brain-starter-vault" ]; then
-  VAULT="$(head -1 "$HOME/.claude/.ai-brain-starter-vault" | tr -d '\r')"
+  if [ -n "$VAULT" ] && [ -n "$RECORDED" ]; then
+    echo "${Y}The notes folder you set up is not there:${N} $RECORDED"
+    echo "Checking the one found instead. If you moved your notes, that is probably it."
+  fi
+  [ -z "$VAULT" ] && VAULT="$RECORDED"
 fi
 if [ -z "$VAULT" ]; then
   if [ "${LANG_CODE:-}" = "es" ]; then
@@ -95,10 +103,7 @@ if [ -f "$VAULT/CLAUDE.md" ]; then
   else
     ok "CLAUDE.md present ($size bytes)"
   fi
-  # A vault set up in Spanish names this section "## Mapa del vault" (the
-  # setup phases say to translate where idiomatic). Same content, different
-  # heading: an English-only pattern reports a real Vault Map as missing.
-  if grep -qE "## (Vault Map|Mapa del [Vv]ault|Mapa de la [Bb](o|ó)veda)" "$VAULT/CLAUDE.md"; then
+  if grep -qE "$MAP_HEADING" "$VAULT/CLAUDE.md"; then
     ok "Vault Map section present"
   else
     warn "No '## Vault Map' section in CLAUDE.md" "Claude will create duplicate folders without it."

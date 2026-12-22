@@ -3,7 +3,7 @@ type: skill
 name: diagnose
 description: "Use when the AI Brain install misbehaves (instructions ignored, hooks or imports not running, vault slow): a read-only health check. /diagnose"
 trigger: /diagnose
-argument-hint: "[vault path, defaults to $VAULT_PATH or current directory]"
+argument-hint: "[vault path, found by itself when left out]"
 tool_access:
   - Bash
   - Read
@@ -20,13 +20,13 @@ required_inputs:
   - name: vault_path
     type: path
     required: false
-    description: Path to the vault root. Defaults to $VAULT_PATH env var or current working directory.
+    description: Path to the vault root. Left out, the script finds it (see step 2).
 output_shape:
   format: terminal-report
   fields:
     status_rows: list of {check_name, color (green/yellow/red), detail}
     summary_line: one-line overall health status
-    exit_code: 0 if all green, 1 if any yellow, 2 if any red
+    exit_code: 0 if all green, 1 if any red, 2 if only yellow, 3 if there is no notes folder to check yet
 ---
 
 # /diagnose
@@ -67,7 +67,7 @@ Most "Claude is broken" reports trace to one of:
    powershell -NoProfile -ExecutionPolicy Bypass -File "{STARTER}/scripts/diagnose.ps1" -Vault "C:\path\to\vault"
    ```
 
-   With no path it checks `$VAULT_PATH` if set, else the current folder if it is a vault, else the vault this computer's starter serves. If it says there is nothing to check yet (exit code 3), nothing is broken: ask which folder their notes are in and pass it, or offer `/setup-brain` if they haven't set up yet.
+   With no path it checks `$VAULT_PATH` if set, else the current folder if the starter was set up there, else the vault setup recorded, else the only one it finds. If it says there is nothing to check yet (exit code 3), nothing is broken: ask which folder their notes are in and pass it, or offer `/setup-brain` if they haven't set up yet.
 
 3. Read the output to the user in plain language. Don't dump the raw report unless they ask. Translate:
 

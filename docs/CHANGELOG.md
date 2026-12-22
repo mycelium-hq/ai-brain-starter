@@ -14,7 +14,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 **Who this affects:** anyone installing on a Mac or Linux, and anyone who runs `/diagnose`.
 
 - **The health check looks at your notes folder.** It used to look at whatever folder the terminal was in. So a new install ended with "Something is broken" right before "Install complete", and `/diagnose` could say the same from another folder. Now it finds your notes, on Windows too. If you haven't set them up yet, it says there is nothing to check.
-- **It still tells you about real problems,** such as a notes folder that has moved or notes with no backup, and the installer now shows the whole check instead of its last lines.
+- **It still tells you about real problems,** such as a notes folder that is gone or notes with no backup, and the installer now shows the whole check instead of its last lines.
 
 ---
 
