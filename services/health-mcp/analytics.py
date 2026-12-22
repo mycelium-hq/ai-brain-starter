@@ -220,7 +220,9 @@ _FILENAME_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 def _journal_dirs(vault_root: Path) -> list[Path]:
     out: list[Path] = []
-    for sub in ("Journals", "\U0001f4d3 Journals", "Daily Logs", "\U0001f4c5 Daily Logs"):
+    # The names setup can give the folder, as in scripts/_meta_resolver.py.
+    names = ("Journals", "Journal", "Diarios", "Diario", "Diários", "Diário")
+    for sub in (*(e + n for n in names for e in ("", "\U0001f4d3 ")), "Daily Logs", "\U0001f4c5 Daily Logs"):
         d = vault_root / sub
         if d.is_dir():
             out.append(d)

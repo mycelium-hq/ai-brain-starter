@@ -258,7 +258,7 @@ if [[ -n "$VAULT" && -d "$VAULT" ]]; then
     # Curated list of scripts that the starter installs into vaults via
     # /setup-brain. Anything outside this list is user-installed and should
     # not be touched by drift-check.
-    VAULT_SCRIPT_NAMES="aggregate-sessions.py aggregate-decisions.py auto-wikilink.py build-journal-index.py graphify_dedupe_by_adjacency.py graph-context-hook.sh"
+    VAULT_SCRIPT_NAMES="aggregate-sessions.py aggregate-decisions.py _meta_resolver.py auto-wikilink.py build-journal-index.py graphify_dedupe_by_adjacency.py graph-context-hook.sh"
 
     for name in $VAULT_SCRIPT_NAMES; do
       src="$STARTER_DIR/scripts/$name"

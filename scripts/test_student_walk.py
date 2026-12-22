@@ -623,6 +623,13 @@ def private_until_they_say_yes(s: Student) -> None:
     out, on = first_look()
     check("FROM-IMESSAGE" in out and "FROM-WHATSAPP" not in out,
           "a yes to iMessage shows no WhatsApp", [on, out[:600]])
+    (s.meta / "scripts/journal-messages-fetch.py").write_text(
+        "print('# Messages\\n## WhatsApp\\n### Mom\\nFROM-WHATSAPP\\n## iMessage\\n### Dad\\nhi\\n## pasted\\nFROM-IMESSAGE')\n"
+        "raise SystemExit('READER-BROKE')\n", encoding="utf-8")
+    config.write_text(chosen.replace("  whatsapp_24h: off", "  whatsapp_24h: on\n  live_refresh: off", 1), encoding="utf-8")
+    out, on = first_look()
+    check("FROM-WHATSAPP" in out and "READER-BROKE" in out and "FROM-IMESSAGE" not in out,
+          "a reader that fails says why, without the other app's messages", [on, out[:900]])
     for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
         config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
         out, on = first_look()
@@ -733,11 +740,103 @@ def updates_reach_their_vault(s: Student) -> None:
     check(bool(named) and Path(named).resolve() == s.vault, "naming it once is enough", named)
 
 
+def their_folder_names_work(s: Student) -> None:
+    """Setup names the folders in their language, and everything finds them there."""
+    folder, month = {"en": ("\U0001f4d3 Journals", "December 2026"),
+                     "es": ("\U0001f4d3 Diarios", "diciembre de 2026")}[s.lang]
+    for made_before in s.vault.glob("*Journals"):
+        shutil.rmtree(made_before)
+    day = (dt.date.today() - dt.timedelta(days=5)).isoformat()
+    entry = s.vault / folder / month / "One day.md"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(f"---\ntype: journal\ncreationDate: {day}T21:00\nfloor: Peace\nfloor_level: High\n---\nHi\n",
+                     encoding="utf-8")
+    built = s.run([sys.executable, s.meta / "scripts/build-journal-index.py", "--vault-root", s.vault])
+    index = s.meta / "journal-index.json"
+    check(index.is_file() and "One day" in index.read_text(encoding="utf-8"),
+          f"the weekly review finds their entries in {folder[2:]}", built.stdout + built.stderr)
+    out = s.run([sys.executable, s.meta / "scripts/journal-preflight.py"]).stdout
+    check(f"context {day}" in out, "the journal knows when they last wrote", out[:500])
+    shutil.rmtree(s.meta / ".journal-context", ignore_errors=True)
+    saved = s.hook("warn-journal-saved-without-context.py", {
+        "tool_name": "Write", "tool_input": {"file_path": entry.as_posix(), "content": entry.read_text(encoding="utf-8")}})
+    check("preflight" in (saved.stdout + saved.stderr).lower(),
+          "an entry saved without its context is noticed there too", saved.stdout + saved.stderr)
+    skip = s.hook("block-skip-prefix-in-vault-write.py", {
+        "tool_name": "Write", "tool_input": {"file_path": entry.as_posix(), "content": "Hi\n__SKIP not this\n"}})
+    check(skip.returncode == 2, "a line they asked not to save is stopped there too", skip.stdout + skip.stderr)
+    school = s.vault / "School/Reading Journal/Spring 2026/week 1.md"
+    note = s.hook("warn-journal-saved-without-context.py", {
+        "tool_name": "Write", "tool_input": {"file_path": school.as_posix(), "content": "Notes\n"}})
+    check("preflight" not in (note.stdout + note.stderr).lower(), "a school note is not taken for a journal entry", note.stdout)
+
+    # Other folders with a journal in their name, and a bare leftover, never win.
+    others = [s.vault / n for n in ("Travel Journals", "Bullet Journal", folder[2:], "\u2708\ufe0f" + folder[1:])]
+    for other in others:
+        other.mkdir()
+    built = s.run([sys.executable, s.meta / "scripts/build-journal-index.py", "--vault-root", s.vault])
+    check("One day" in index.read_text(encoding="utf-8"), "and next to other folders it is still theirs",
+          built.stdout + built.stderr)
+    loose = entry.parent.parent / "Loose.md"
+    loose.write_text(entry.read_text(encoding="utf-8"), encoding="utf-8")
+    tidied = s.run([sys.executable, REPO / "scripts/organize-journals.py", "--vault-root", s.vault])
+    made = [d.name for d in entry.parent.parent.iterdir() if d.is_dir() and (d / loose.name).is_file()]
+    months = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+    check(len(made) == 1 and (made[0].split()[0] in months) == (s.lang == "es"),
+          "loose entries go into months in their language", [made, tidied.stdout, tidied.stderr])
+    # A script that was copied without its neighbours, or next to an older one.
+    for older in (None, "def find_meta_dir(*_):\n    return None\n"):
+        alone = s.home / "alone/scripts"
+        alone.mkdir(parents=True)
+        for name in ("auto-wikilink.py", "extractors", "../hooks/_lib"):
+            source = REPO / "scripts" / name
+            if source.is_dir():
+                (alone / name).mkdir(parents=True)
+                for f in source.glob("*.py"):
+                    shutil.copyfile(f, alone / name / f.name)
+            else:
+                shutil.copyfile(source, alone / name)
+        if older:
+            (alone / "_meta_resolver.py").write_text(older, encoding="utf-8")
+        for script, name in ((alone / "auto-wikilink.py", "JOURNAL_DIR"), (alone / "extractors/person.py", "JOURNALS_ROOT")):
+            found = s.run([sys.executable, "-c",
+                           "import importlib.util, os, sys; sys.path[:0] = [os.path.dirname(sys.argv[1]), sys.argv[3]]; "
+                           "spec = importlib.util.spec_from_file_location('c', sys.argv[1]); "
+                           "c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c); print(getattr(c, sys.argv[2]))",
+                           script, name, alone.parent / "hooks"], VAULT_ROOT=str(s.vault), VAULT_ROOT_FORCE="1")
+            check(found.returncode == 0 and (name == "JOURNAL_DIR" or Path(found.stdout.strip()).name == folder),
+                  f"{script.name} works {'next to an older' if older else 'without its'} neighbour", found.stdout + found.stderr)
+        shutil.rmtree(alone.parent)
+    for other in others:
+        other.rmdir()
+
+
+def developer_checks_are_asked_for(s: Student) -> None:
+    settings = s.home / ".claude/settings.json"
+
+    def install(*args: str) -> str:
+        s.run([sys.executable, REPO / "scripts/install-hooks-user-level.py", "--hooks-source",
+               REPO / "hooks.json", "--quiet", *args])
+        return settings.read_text(encoding="utf-8")
+
+    dev = ("surface-dependabot-backlog", "warn-stale-dev-checkout", "surface-orphan-claude-branches")
+    plain = install()
+    check(not any(d in plain for d in dev) and "detect-closing-signal" in plain,
+          "a student gets no checks meant for people who write code")
+    check(all(d in install("--developer") and d in install() for d in dev),
+          "whoever asks for them gets them, and keeps them after an update")
+    check(install("--no-developer") == plain, "and can turn them off again")
+    behind = s.run([sys.executable, REPO / "hooks/surface-deployed-hooks-behind.py"],
+                   {"hook_event_name": "SessionStart"}, ABS_SKILL_DIR=str(REPO)).stdout
+    check(not any(d in behind for d in dev), "and nobody nags them about what they left out", behind[:400])
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
          update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
          goodbye_only_on_goodbye, documented_commands_run,
          reports_run_on_their_clock, first_weeks_check_in_once,
-         private_until_they_say_yes, updates_reach_their_vault]
+         private_until_they_say_yes, updates_reach_their_vault,
+         their_folder_names_work, developer_checks_are_asked_for]
 
 
 def main() -> int:

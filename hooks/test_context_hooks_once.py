@@ -120,7 +120,8 @@ with tempfile.TemporaryDirectory() as tmp:
           "MADE-UP LOOP" in no_session and "MADE-UP LOOP" in no_session_again)
 
     compact_out = run(PRE_COMPACT, {"session_id": "s-1"}, home, vault)
-    check("pre-compact: still prints its message", "BEFORE COMPACTING" in compact_out, compact_out[:200])
+    check("pre-compact: says nothing", json.loads(compact_out) == {"continue": True, "suppressOutput": True},
+          compact_out[:200])
 
     crm = vault / "👤 CRM"
     crm.mkdir()

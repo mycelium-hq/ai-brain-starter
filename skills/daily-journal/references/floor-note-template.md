@@ -98,6 +98,8 @@ The arc is the point: the elevators are the lesson, the floors are just where th
 - **`date`**: the entry's date, `YYYY-MM-DD.md` (e.g. "2026-04-11.md").
 - **`date-title`**: date prefix + a short 2-4 word title, e.g. "2026-04-11 Ranch Weekend.md".
 
+**Never write over another entry.** Before the first save, check that no file has that name. If one does and it is not today's entry, add the date to the name.
+
 If the vault's `CLAUDE.md` states a filename rule, it wins — `filename_format` should already match it; if they ever disagree, follow `CLAUDE.md`.
 
 **Entry format:**
@@ -167,8 +169,6 @@ deep_work: X                # blocks completed today
 [The journal entry — written in FIRST PERSON as the user, in their voice. Stream of consciousness, casual, honest. Mix English and Spanglish naturally if they did in the interview. Include the details they shared. Don't clean it up too much — their journals are raw and real. But DO capture insights they might have surfaced during the conversation that they wouldn't have written on their own.]
 
 [If they mentioned anything worth celebrating or a pattern worth noting, include a brief reflection — but in THEIR voice, not yours.]
-
-[Include the financial abundance note naturally.]
 
 ### My responses to the panel (verbatim, every message I typed back in this session)
 *Required by the verbatim-capture rule. Every message the user typed during this journal session, word-for-word, in chronological order. Do not paraphrase, do not trim, do not fix typos. Each message gets a short italic context label, then the message as a blockquote.*

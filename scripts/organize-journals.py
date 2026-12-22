@@ -25,9 +25,16 @@ import shutil
 from pathlib import Path
 from datetime import datetime
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _meta_resolver import find_journal_dir  # noqa: E402
+
 MONTH_NAMES = [
     "", "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
+]
+MONTH_NAMES_ES = [
+    "", "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
 ]
 
 
@@ -50,8 +57,15 @@ def get_creation_date(filepath):
     return None
 
 
-def month_folder_name(year, month):
-    return f"{MONTH_NAMES[month]} {year}"
+def month_folder_name(year, month, journals_dir):
+    """The folder this month already has, else a new name in the journal's language."""
+    english = f"{MONTH_NAMES[month]} {year}"
+    spanish = f"{MONTH_NAMES_ES[month]} de {year}"
+    names = [english, spanish, spanish.replace(" de ", " ")]
+    if journals_dir.name.endswith(("Diario", "Diarios")):
+        names = [spanish, names[2], english]
+    existing = {d.name.lower(): d.name for d in journals_dir.iterdir() if d.is_dir()}
+    return next((existing[n.lower()] for n in names if n.lower() in existing), names[0])
 
 
 def parse_monthly_summary(filename):
@@ -104,11 +118,11 @@ def main():
     if args.journals_folder:
         journals_dir = vault / args.journals_folder
     else:
-        candidates = [d for d in vault.iterdir() if d.is_dir() and "journal" in d.name.lower()]
-        if not candidates:
+        journals_dir = find_journal_dir(vault)
+        # Month names here are English or Spanish: say so rather than mix two languages.
+        if journals_dir is None or not journals_dir.name.endswith(("Journal", "Journals", "Diario", "Diarios")):
             print("ERROR: Could not find a Journals folder. Pass --journals-folder explicitly.")
             return
-        journals_dir = candidates[0]
         print(f"Using journals folder: {journals_dir.name}")
 
     if not journals_dir.exists():
@@ -131,7 +145,7 @@ def main():
 
         try:
             dt = datetime.strptime(date_str, "%Y-%m-%d")
-            folder_name = month_folder_name(dt.year, dt.month)
+            folder_name = month_folder_name(dt.year, dt.month, journals_dir)
             if move_file(filepath, journals_dir / folder_name):
                 moved += 1
         except Exception as e:
@@ -154,7 +168,7 @@ def main():
                 continue
             year, month = parse_monthly_summary(filepath.name)
             if year and month:
-                folder_name = month_folder_name(year, month)
+                folder_name = month_folder_name(year, month, journals_dir)
                 move_file(filepath, journals_dir / folder_name, folder_name)
             else:
                 print(f"  Could not parse: {filepath.name}")
@@ -173,7 +187,7 @@ def main():
                 continue
             year, month = parse_weekly_insight(filepath.name)
             if year and month:
-                folder_name = month_folder_name(year, month)
+                folder_name = month_folder_name(year, month, journals_dir)
                 move_file(filepath, journals_dir / folder_name, folder_name)
             else:
                 print(f"  Could not parse: {filepath.name}")

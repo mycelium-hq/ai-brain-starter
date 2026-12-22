@@ -97,6 +97,8 @@ Re-extracts typed edges (frontmatter + wikilinks) across the full vault using re
 
 ### Step 4c.7 — Public repo standards audit (if the script exists in this vault)
 
+**Only when `~/.claude/.ai-brain-starter-developer` exists** (this person asked for the checks for people who write code). Otherwise skip it and say nothing.
+
 Run:
 ```bash
 python3 "[VAULT_PATH]/⚙️ Meta/scripts/audit-public-repo-standards.py"
@@ -149,6 +151,8 @@ python3 "{STARTER}/scripts/closed-loop-week-report.py" \
 Reports the previous week's automatic activity in the episodic→procedural memory loop: how many promotion candidates landed in `Meta/Promotion-Candidates/` awaiting human ratification, how many got auto-promoted into `Meta/Workflows/` / `Meta/Exceptions/` / `Meta/Facts/`, how many rules were demoted to `status: superseded`, and the current resolver conflict count. Inline the script's output into the synthesis under "Closed-loop activity." If candidates are pending, the user's "One thing to do this week" should be reviewing them. The closed-loop runs hourly (promote) and weekly (demote/conflicts), but the human ratification gate only fires once a week, here. Skip silently if the script is missing.
 
 ### Step 4g — Security cadence check
+
+**Only when `~/.claude/.ai-brain-starter-developer` exists** (this person asked for the checks for people who write code). Otherwise skip it and say nothing.
 
 Run:
 ```bash

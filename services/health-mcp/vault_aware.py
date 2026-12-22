@@ -38,7 +38,9 @@ _FILENAME_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 def _journal_dirs(vault_root: Path) -> list[Path]:
     """Find candidate journal directories. Looks for both bare and emoji forms."""
     candidates: list[Path] = []
-    for sub in ("Journals", "📓 Journals", "Daily Logs", "📅 Daily Logs"):
+    # The names setup can give the folder, as in scripts/_meta_resolver.py.
+    names = ("Journals", "Journal", "Diarios", "Diario", "Diários", "Diário")
+    for sub in (*(e + n for n in names for e in ("", "📓 ")), "Daily Logs", "📅 Daily Logs"):
         d = vault_root / sub
         if d.is_dir():
             candidates.append(d)

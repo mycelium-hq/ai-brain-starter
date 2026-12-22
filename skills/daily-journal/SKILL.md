@@ -355,6 +355,8 @@ Based on their answer, ask follow-up questions, and keep asking while they keep 
 
 **Codified 2026-05-18, revised 2026-11-07.** Gratitude is the single most replicated positive-psychology intervention because it forces receiving the user is often allergic to (Seligman, *Flourish*). Every entry gets up to three gratitudes, folded in and optionally staged as a message draft to the user's chosen gratitude group (iMessage, WhatsApp, or any other channel they have configured). Take them from what the user already wrote; ask only when they wrote none.
 
+**Skip this step** when `About me/Accountability.md` has gratitude under `Don't ask about:`.
+
 **Take (when the entry already shows gratitude):** Read what the user has written today, this session and earlier ones, and today's `gratitudes:` array if the file has one. If it shows gratitude they expressed (thanks, appreciation, being glad of someone or something, a gift or a blessing in their own words; a neutral "it went well" does not count), take three from it: the most specific ones, in their own words, never one they did not write. If they named only one or two, take those and do not pad. Fold them in (Capture, below) and say so in one line in the turn's final message, in the entry's language, naming them so they can swap one: "Took these gratitudes from what you wrote: [a], [b], [c]. Say if you'd swap one." Do not ask. If today's `gratitudes:` array already has them, keep them: neither ask nor repeat the line.
 
 **While the crisis protocol is active:** take them the same way, but silently: no one-line announcement (it is a mechanic, and the protocol stops the mechanics).
