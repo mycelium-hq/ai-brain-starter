@@ -461,6 +461,9 @@ def documented_commands_run(s: Student) -> None:
         note_ = book.with_name(f"Otro {i}.md")
         hard[note_] = f"---\ntype: {type_}\nauthor: {author}\n---\n\nUna nota.\n"
         note_.write_text(hard[note_], encoding="utf-8")
+    person = s.vault / "Ana.md"
+    person.write_text(f"---\ntype: {'person' if s.lang == 'en' else 'persona'}\ncompany: # where they work\n---\n\n"
+                      "Una amiga.\n", encoding="utf-8")
     podcast = s.vault / "Podcast.md"
     podcast.write_text("---\ntype: podcast_episode\n---\n\nuno dos tres\n", encoding="utf-8")
     own = s.vault / "scripts/extractors/podcast_episode.py"
@@ -471,7 +474,8 @@ def documented_commands_run(s: Student) -> None:
                    encoding="utf-8")
     entry = s.vault / "\U0001f4d3 Journals/2026/12/2026-12-20.md"
     entry.parent.mkdir(parents=True)
-    entry.write_text("---\ncreationDate: 2026-12-20\ntype: journal\nfloor: Hope\n---\n\nHoy.\n", encoding="utf-8")
+    entry.write_text("---\ncreationDate: 2026-12-20\ntype: journal\nfloor: Hope\nbody_check: {slept: y, ate: n}\n"
+                     "gratitude: # three things\n---\n\nHoy, con [[Ana]].\n", encoding="utf-8")
 
     (s.meta / "Agent Memory").mkdir()  # phase 5 makes it
 
@@ -496,6 +500,9 @@ def documented_commands_run(s: Student) -> None:
     check("book_" in book.read_text(encoding="utf-8"), "a book note gets its details without PyYAML", book.read_text(encoding="utf-8"))
     touched = [p.read_text(encoding="utf-8") for p, was in hard.items() if p.read_text(encoding="utf-8") != was]
     check(not touched, "one it can't read is left as it was", touched)
+    ana = person.read_text(encoding="utf-8")
+    check("person_journal_mention_count: 1" in ana and "where they work\"" not in ana,
+          "a person's note counts their mentions in the journal, and a comment is not a value", ana)
     check("word_count" in podcast.read_text(encoding="utf-8"), "their own kind of note works from their vault")
     check((s.meta / "Second-Brain Insights.md").is_file(), "the insights note is written in the vault")
     index = json.loads((s.meta / "journal-index.json").read_text(encoding="utf-8"))

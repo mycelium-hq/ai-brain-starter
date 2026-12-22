@@ -122,7 +122,8 @@ def main() -> int:
 
     if not args.quiet:
         if not candidates:
-            print(f"No decisions older than {args.days} days have empty Outcome. Clean.")
+            print(f"No decisions older than {args.days} days have empty Outcome."
+                  + (f" {len(unread)} could not be checked." if unread else " Clean."))
         else:
             print(f"Decisions ≥{args.days} days old with empty Outcome ({len(candidates)} total):\n")
             for c in candidates:
