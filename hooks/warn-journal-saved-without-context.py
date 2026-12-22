@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Block journal-file saves when Step 0's context preflight never ran.
 
-Enforces Step 0 of daily-journal SKILL.md:
-  "Run `journal-preflight.py` FIRST — the literal first tool call of every
-   /journal, before the opener. Non-negotiable."
+Enforces Step 0 of daily-journal SKILL.md: the preflight runs before the opener,
+or right after the first save when the user has already written something.
+
+The first save is never refused. It carries `entry_status: captured`, and a
+check that fails must not cost the person what they wrote. What needs the marker
+is every later save of an entry past that stage.
 
 The preflight writes a marker at `<vault>/⚙️ Meta/.journal-context/<date>.json`
 (also `Meta/...` for non-emoji vaults) recording that every configured source
 was pulled. This guard is the backstop for when the model skips Step 0: if a
 journal entry for <date> is about to be saved and that marker is ABSENT, the
-save is blocked with instructions to run the preflight first.
+save is blocked with instructions to run the preflight.
 
 Codified 2026-07-07 after a /journal session shipped the opener with ZERO
 context (no calendar / messages / RescueTime / activity) — the user had to ask
@@ -58,6 +61,8 @@ _START = r"(?:^|[/\"'}])"
 _EMOJI = r"[^\w/\n\"'&|;<>]*"
 JOURNAL_PATH_RE = re.compile(_START + _EMOJI + _FOLDER + "/" + _MONTH + r"/[^/\"']+\.md")
 CREATION_DATE_RE = re.compile(r"creationDate:\s*(\d{4}-\d{2}-\d{2})")
+# The capture stage, as a frontmatter line (or one inside a script's string).
+CAPTURE_RE = re.compile(r"""(?m)(?:^|\\n)entry_status:[ \t]*["']?captured\b""")
 DAY_BOUNDARY = (3, 45)  # 3:45am — entries before this belong to the prior day
 
 
@@ -295,6 +300,9 @@ elif tool_name == "Bash":
 if not blob:
     sys.exit(0)  # not a journal save
 
+if CAPTURE_RE.search(blob):
+    sys.exit(0)  # the save that keeps their words waits on nothing
+
 # Stripped for the shell form, where a heredoc body is payload that must not be
 # read as a path. NOT stripped for the interpreter form, where the body is the
 # program and its absolute journal path names the real vault.
@@ -328,6 +336,8 @@ err = (
     f"  1. {shlex.quote(sys.executable)} {shlex.quote(preflight)}\n"
     "  2. Make the calendar + email + Slack + health MCP pulls it prints.\n"
     "  3. Fold the context into ## Today + a context_sources: frontmatter block.\n\n"
+    "If the preflight cannot run, keep the entry at `entry_status: captured`:\n"
+    "that save always goes through. Tell them the context pull failed.\n\n"
     "Bypass (addendum / pre-contextualized entry): JOURNAL_CONTEXT_BYPASS=1"
 )
 # JSON-decision output (exit 0) — NOT exit 2. This is the public-installer-compatible

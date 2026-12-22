@@ -238,7 +238,7 @@ One calendar day = ONE journal entry that grows across sessions (an afternoon ch
 ### Step 0: Pull data sources per opt-in config (ALWAYS — config-gated)
 
 <!-- vault-only -->
-**0-RUN. Run the preflight FIRST — this is the literal first tool call of every `/journal`, before the opener. Non-negotiable.**
+**0-RUN. Their words first, then the preflight.** If they have already written something, save it (Step 1.5) before this; nothing they wrote waits on a pull or a check. If they haven't, this is the first tool call of the `/journal`, before the opener. Non-negotiable either way.
 
 ```
 python3 "⚙️ Meta/scripts/journal-preflight.py"
@@ -254,7 +254,7 @@ Read the ⭐ FAMILY / PARTNER threads BEFORE the work chatter — that is the pa
 
 **Be the executive assistant, not a transcriber.** The preflight prints a `★ PROBE` list — threads with relational or emotional weight the user may NOT bring up on their own. During the interview (Step 2), actively draw those out: *"You haven't mentioned [X] — tell me about that,"* *"What happened with [Y]?"* You have all their context across every account; use it to ask the question they didn't know they needed. The preflight also drops dev/CI/ticket noise from the close-cascade seeds (kept: `[emotional]` + brainstorm/belief/writing) — the user does not want engineering chatter in their journal. Compressed threads keep only family/partner + heavy-emotion in full; the rest are one-liners with the raw on disk — drill into a specific raw thread file ONLY if the interview goes deep on it (lazy depth = token-cheap).
 
-Do NOT ask the opener until the preflight ran AND every MCP pull it listed is done. A contextless journal — no calendar, no messages, no activity — is the exact failure this kills (2026-07-07 incident: the model skipped Step 0 and the user had to ask "why didn't you pull everything?"). If a fetcher isn't installed on this vault, the preflight says so and you proceed honestly with what it got — but you STILL run it. At save time the entry frontmatter MUST carry a `context_sources:` block naming every source folded in; `warn-journal-saved-without-context.py` fires if a journal is written for a day whose preflight marker is missing.
+Do NOT ask the opener until the preflight ran AND every MCP pull it listed is done. A contextless journal — no calendar, no messages, no activity — is the exact failure this kills (2026-07-07 incident: the model skipped Step 0 and the user had to ask "why didn't you pull everything?"). If a fetcher isn't installed on this vault, the preflight says so and you proceed honestly with what it got — but you STILL run it. The enriched entry's frontmatter MUST carry a `context_sources:` block naming every source folded in. `warn-journal-saved-without-context.py` refuses it on a day with no preflight marker, never the capture save. If the preflight can't run, keep `entry_status: captured` and say the pull failed.
 <!-- /vault-only -->
 
 Do NOT ask the opener until every pull above that is on is done.
@@ -298,7 +298,7 @@ Capture their answer. After saving the journal entry (Step 9), update the weekly
 
 **Capture must not be blocked by data pulls.** If the user opened with a full dump, write the file FIRST from their words, then the first-take panel (Step 1.5b), THEN run the Step 0 source pulls and fold them into the `## Today` section during enrichment. RescueTime / iMessage / WhatsApp / calendar latency must never delay the first save.
 
-**Before writing the file, read `{SKILL_DIR}/references/floor-note-template.md`** (file location, filename rule, entry format, floor list), and read `filename_format:` from `⚙️ Meta/journal-config.md` (or `Meta/journal-config.md`) before naming the file. If it can't be read, still save their words now (today's date, their text word for word, a floor from the names under Language), then say which file is missing.
+**Before writing the file, read `{SKILL_DIR}/references/floor-note-template.md`** (file location, filename rule, entry format, floor list), and read `filename_format:` from `⚙️ Meta/journal-config.md` (or `Meta/journal-config.md`) before naming the file. If it can't be read, still save their words now (today's date, `entry_status: captured`, their text word for word, a floor from the names under Language), then say which file is missing.
 
 **Write a complete, standalone entry** using the Step 7 format from that file, with these capture-stage values:
 - **Frontmatter:** all required fields present — starting with `type: journal` (literal English value even in localized vaults; metadata extraction classifies by `type:` and skips the entry without it). `floor` / `floor_level` = your best read from what they've said so far (provisional — Step 4 finalizes it). Set `entry_status: captured` now; Step 7 flips it to `enriched` if the interview continues past capture (so the insights/patterns skills can tell a quick capture from a full session and weight the provisional floor accordingly). Fill the habit fields you already know; omit the optional RescueTime and morning-pairing fields you don't have yet rather than faking them.
