@@ -83,7 +83,7 @@
 #      are added to your vault CLAUDE.md only when you explicitly run
 #      /setup-brain (new vault) or /setup-brain upgrade (existing vault).
 #
-#   9. gh authentication — only prompts if `gh auth status` reports unauthed.
+#   9. gh authentication — never asked for. /connect-github does it later.
 #      Existing gh logins are preserved.
 #
 #   10. Homebrew, Python, Node, pipx, gh, graphifyy — all installed only
@@ -2396,7 +2396,8 @@ fi
 # The Obsidian desktop app ships a CLI binary. Linking it into /usr/local/bin
 # makes `obsidian search`, `obsidian backlinks` etc. callable from anywhere —
 # used by the graphify and meeting skills for fast vault queries.
-# Requires sudo for /usr/local/bin; we skip cleanly if the user declines.
+# /usr/local/bin needs sudo. The link is optional, so the install never stops to
+# ask for the password over it: it is made only if sudo needs none (tickets#8939).
 # ───────────────────────────────────────────────────────────────────────────────
 
 if is_mac && [[ "$CORPORATE_PROFILE" == "1" ]]; then
@@ -2408,13 +2409,12 @@ elif is_mac; then
   if [[ -f "$OBS_CLI" ]] && [[ ! -e "$LINK" || "$(readlink "$LINK" 2>/dev/null)" != "$OBS_CLI" ]]; then
     hdr "Linking Obsidian CLI"
     log "Makes 'obsidian search/backlinks/...' callable from any terminal."
-    log "Requires your Mac password (for the /usr/local/bin symlink)."
     if [[ $DRY_RUN -eq 1 ]]; then
-      dry "would: sudo ln -sf $OBS_CLI $LINK"
+      dry "would: sudo ln -sf $OBS_CLI $LINK (only if it needs no password)"
+    elif have_sudo && sudo -n ln -sf "$OBS_CLI" "$LINK" 2>/dev/null; then
+      ok "obsidian CLI linked at $LINK"
     else
-      sudo ln -sf "$OBS_CLI" "$LINK" 2>/dev/null \
-        && ok "obsidian CLI linked at $LINK" \
-        || warn "obsidian CLI link skipped (not blocking — vault works fine without it)"
+      warn "obsidian CLI link skipped (the vault works fine without it). To add it later: sudo ln -sf '$OBS_CLI' '$LINK'"
     fi
   elif [[ -L "$LINK" ]]; then
     ok "obsidian CLI already linked"
@@ -2716,6 +2716,8 @@ EOF
 EOF
   fi
 fi
+printf '  %s\n\n' "$(t "Optional, whenever you like: to connect GitHub, ask Claude: /connect-github" \
+                     "Opcional, cuando quieras: para conectar GitHub, pedile a Claude: /connect-github")"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # Corporate / hardened profile: version-pin sentinels + reviewable manifest

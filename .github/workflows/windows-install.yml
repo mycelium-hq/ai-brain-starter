@@ -662,3 +662,17 @@ jobs:
           if ($kit.Count -gt 0) { $kit | ForEach-Object { Write-Host "::error::left behind: $_" }; exit 1 }
           if ($left -notcontains $mine) { Write-Host "::error::the student's own hook is gone"; exit 1 }
           Write-Host "PASS: $($installed.Count) kit hooks removed, the student's own kept."
+
+      # tickets#8939: by hand, in their own window, the installer never waits for typing.
+      # The run above has its input redirected, so it skips anything only a person would see.
+      - name: run bootstrap.ps1 in a window of its own (nothing typed)
+        shell: powershell
+        env:
+          PREFLIGHT_BYPASS: "1"
+          EMAIL_GATE_BYPASS: "1"
+          ABS_CONSENTED: "1"
+        run: |
+          $env:GH_TOKEN = $null
+          $env:GITHUB_TOKEN = $null
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_no_question.ps1"
+          exit $LASTEXITCODE
