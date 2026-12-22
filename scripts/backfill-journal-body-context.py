@@ -46,6 +46,10 @@ from typing import Any
 _BUNDLED_HEALTH_MCP = Path(__file__).resolve().parent.parent / "services" / "health-mcp"
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _meta_resolver import find_journal_dir  # noqa: E402
+
+
 def _find_health_mcp() -> Path | None:
     candidates = [
         _BUNDLED_HEALTH_MCP,
@@ -120,10 +124,8 @@ def _parse_entry_meta(p: Path) -> dict[str, Any]:
 
 def _find_journals(vault_root: Path, start: date, end: date) -> list[Path]:
     candidates: list[Path] = []
-    for sub in ("Journals", "\U0001f4d3 Journals"):
-        d = vault_root / sub
-        if not d.is_dir():
-            continue
+    d = find_journal_dir(vault_root)
+    if d is not None:
         for p in d.rglob("*.md"):
             if _BACKFILL_MARKER in p.name:
                 continue
@@ -553,4 +555,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")  # Python 3.7+
+        except (AttributeError, ValueError):
+            pass
     sys.exit(main())

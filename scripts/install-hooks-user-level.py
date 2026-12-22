@@ -594,9 +594,54 @@ def find_repo_root() -> Path:
     raise FileNotFoundError("Could not find hooks.json source")
 
 
-def load_hooks_template(path: Path) -> dict:
+# Checks for people who write code or maintain this kit: their GitHub alerts, branches,
+# code folders and test runs, and how Claude briefs its helpers. Nobody else needs to hear
+# about those, so they are wired only after `--developer`, which leaves DEVELOPER_MARKER
+# next to settings.json. A plain literal: sessionstart-hook-snapshot-guard.py reads it.
+DEVELOPER_HOOKS = {
+    "surface-dependabot-backlog.py",
+    "surface-orphan-claude-branches.py",
+    "dev-hub-refresh-on-session-start.py",
+    "warn-stale-dev-checkout.py",
+    "warn-workflow-call-permission-elevation.py",
+    "nudge-checkpoint-after-pytest-pass.py",
+    "agent-briefing-check.py",
+}
+DEVELOPER_MARKER = ".ai-brain-starter-developer"
+
+
+def left_out_hooks(claude_dir: Path) -> set[str]:
+    """The developer hooks this account did not ask for."""
+    return set() if (claude_dir / DEVELOPER_MARKER).exists() else DEVELOPER_HOOKS
+
+
+def load_hooks_template(path: Path, leave_out: "set[str] | None" = None) -> dict:
+    """hooks.json as a new student gets it, or without exactly `leave_out`."""
     with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        template = json.load(f)
+    return _without_hooks(template, DEVELOPER_HOOKS if leave_out is None else leave_out)[0]
+
+
+def _without_hooks(settings: dict, basenames: set[str]) -> tuple[dict, int]:
+    """`settings` minus every hook that runs one of these scripts, and how many went."""
+    def runs_one(hook: dict) -> bool:
+        command = hook.get("command", "") or ""
+        # Only copies this kit put in ~/.claude: somebody's own script can share the name.
+        return ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command))
+    out, removed = json.loads(json.dumps(settings)), 0
+    for event, groups in list(out.get("hooks", {}).items()):
+        kept = []
+        for group in groups:
+            hooks = group.get("hooks", [])
+            stay = [h for h in hooks if not runs_one(h)]
+            removed += len(hooks) - len(stay)
+            if stay or not hooks:
+                kept.append({**group, "hooks": stay} if hooks else group)
+        if kept or not groups:
+            out["hooks"][event] = kept
+        else:
+            del out["hooks"][event]
+    return out, removed
 
 
 def is_abs_owned(command: str) -> bool:
@@ -775,35 +820,33 @@ def _is_windows() -> bool:
     return os.environ.get("ABS_FORCE_WINDOWS") == "1" or os.name == "nt"
 
 
-def _win_short_path(path: str) -> str | None:
-    """8.3 short form of an EXISTING Windows path, or None if unavailable.
-
-    GetShortPathNameW only resolves components that exist on disk, so the caller
-    is responsible for passing a real path (see _ascii_safe_win_path, which
-    shortens the longest existing ancestor). Returns None on any failure —
-    non-Windows, 8.3 name creation disabled on the volume (`fsutil 8dot3name
-    query`, the default on many modern SSD installs), or a path that has no
-    short name — so the caller can degrade honestly instead of emitting a
-    silently-wrong command.
-    """
+def _win_spelling(path: str, api: str) -> str | None:
+    """What GetShortPathNameW or GetLongPathNameW answers for an EXISTING Windows
+    path, or None: not Windows, no such path, or 8.3 names switched off on the volume
+    (`fsutil 8dot3name query`, the default on many modern SSD installs)."""
     if os.name != "nt":
         return None
     try:
         import ctypes
         from ctypes import wintypes
 
-        get_short = ctypes.windll.kernel32.GetShortPathNameW
-        get_short.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
-        get_short.restype = wintypes.DWORD
-        needed = get_short(path, None, 0)
+        ask = getattr(ctypes.windll.kernel32, api)
+        ask.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        ask.restype = wintypes.DWORD
+        needed = ask(path, None, 0)
         if needed == 0:
             return None
         buf = ctypes.create_unicode_buffer(needed)
-        if get_short(path, buf, needed) == 0:
+        if ask(path, buf, needed) == 0:
             return None
         return buf.value or None
     except Exception:  # noqa: BLE001 — ctypes/kernel32 unavailable: degrade
         return None
+
+
+def _win_short_path(path: str) -> str | None:
+    """8.3 short form of an EXISTING Windows path, or None (see _win_spelling)."""
+    return _win_spelling(path, "GetShortPathNameW")
 
 
 def _ascii_safe_win_path(path: str) -> str:
@@ -821,31 +864,56 @@ def _ascii_safe_win_path(path: str) -> str:
     construction and which every Windows shell resolves to the same directory.
     This is exactly the workaround the affected users apply by hand.
 
+    Only the part up to the last accent is shortened. The rest keeps its name, because
+    every check in this file that asks "is this hook ours?" reads the script's name:
+    with the whole path short ("DETECT~1.PY") a second install added every hook again
+    and uninstall left them behind (tickets#8933).
+
     An ASCII path is returned UNCHANGED — the overwhelmingly common case stays
     byte-identical, so this cannot churn existing installs. A path that cannot
-    be made ASCII (8.3 disabled, or the non-ASCII sits in a component that does
-    not exist yet) is returned unchanged too; the caller detects that and warns.
+    be made ASCII (8.3 disabled, or the non-ASCII folder does not exist yet) is
+    returned unchanged too; the caller detects that and warns.
     """
     if path.isascii():
         return path
-    short = _win_short_path(path)
-    if short and short.isascii():
-        return short
-    # The tail may not exist yet (a hook we are about to deploy). Shorten the
-    # longest EXISTING ancestor — the non-ASCII is in the profile directory in
-    # every reported case — and re-attach the (ASCII) remainder.
-    p = Path(path)
-    tail: list[str] = []
-    for parent in [p, *p.parents]:
-        if parent == parent.parent:  # reached the drive root
-            break
-        if parent.exists():
-            short_parent = _win_short_path(str(parent))
-            if short_parent and short_parent.isascii():
-                return str(Path(short_parent, *reversed(tail)))
-            break
-        tail.append(parent.name)
-    return path
+    last = max(i for i, ch in enumerate(path) if not ch.isascii())
+    end = last + re.search(r"[\\/]|$", path[last:]).start()
+    short = _win_short_path(path[:end])
+    return short + path[end:] if short and short.isascii() else path
+
+
+_SHORT_IN_QUOTES_RE = re.compile(r'"([^"]*~\d[^"]*)"')
+
+
+def with_script_names(settings: dict) -> dict:
+    """`settings` with the names back in the kit's commands that an older version wrote
+    in short form (see _ascii_safe_win_path). A script of ours that no longer exists has no
+    name to give back, so its command goes. Everybody else's commands stay as they are."""
+    def named(match: re.Match) -> str:
+        folder, slash, name = match[1].rpartition("\\")
+        known = _win_spelling(match[1], "GetLongPathNameW")
+        if known is None and folder:
+            known = (_win_spelling(folder, "GetLongPathNameW") or folder) + slash + name
+        return f'"{_ascii_safe_win_path(known or match[1])}"'
+
+    out = json.loads(json.dumps(settings))
+    hooks = out.get("hooks")
+    for groups in hooks.values() if isinstance(hooks, dict) else ():
+        for group in groups if isinstance(groups, list) else ():
+            if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+                continue
+            stay = []
+            for h in group["hooks"]:
+                command = h.get("command") if isinstance(h, dict) else None
+                if isinstance(command, str) and "~" in command:
+                    command = _SHORT_IN_QUOTES_RE.sub(named, command)
+                    if "\\ai-brain-starter\\scripts\\hook_runner.py\"" in command:
+                        if re.search(r'\\ai-brain-starter\\[^"]*~\d+\.PY"', command):
+                            continue
+                        h = {**h, "command": command}
+                stay.append(h)
+            group["hooks"] = stay
+    return out
 
 
 # A candidate interpreter must print this for us to believe it is a real
@@ -1068,6 +1136,8 @@ def _windows_launcher() -> list[str] | None:
     # UNQUOTED, so an accented profile directory in the interpreter path breaks
     # every hook command the moment the shell's code page mangles it.
     exe = _ascii_safe_win_path(sys.executable or "")
+    if " " in exe:
+        exe = _win_short_path(exe) or exe
     if exe and " " not in exe:
         # unquoted absolute path parses everywhere iff space-free
         return _with_utf8_mode([exe])
@@ -1485,13 +1555,10 @@ _SHORT_PATH_RE = re.compile(r"""[A-Za-z]:[\\/][^"']*?~\d[^"']*(?=")|[^\s"']*~\d[
 
 
 def _with_long_paths(command: str) -> str:
-    """The command with Windows 8.3 short paths spelled out.
-
-    The installer writes short paths when the user name is not ASCII, and none of
-    the folder names below would match them."""
-    if os.name != "nt":
-        return command
-    return _SHORT_PATH_RE.sub(lambda m: os.path.realpath(m.group(0)), command)
+    """The command with short paths spelled out, so the folder names below match.
+    with_script_names does this only for commands that go through hook_runner."""
+    return _SHORT_PATH_RE.sub(
+        lambda m: _win_spelling(m[0], "GetLongPathNameW") or m[0], command)
 
 
 def _kit_vault_patterns(template: dict) -> list[re.Pattern[str]]:
@@ -1562,6 +1629,32 @@ def remove_abs_hooks(existing: dict, template: dict) -> tuple[dict, int]:
         else:
             cleaned["hooks"][event] = new_groups
     return cleaned, removed
+
+
+def _hook_count(settings: dict) -> int:
+    return sum(len(group.get("hooks", []))
+               for groups in settings.get("hooks", {}).values() for group in groups)
+
+
+def remove_project_hooks(vault: str, template: dict) -> int:
+    """Take the kit's hooks out of the vault's own settings. Returns how many.
+
+    A file that cannot be read, or has a shape this doesn't expect, is left as it is."""
+    removed = 0
+    for name in ("settings.local.json", "settings.json"):
+        path = Path(vault) / ".claude" / name
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if not _settings_shape_ok(settings):
+            continue
+        cleaned, here = remove_abs_hooks(settings, template)
+        if here:
+            backup = backup_settings(path)
+            if backup and write_settings_with_verify(path, cleaned, backup):
+                removed += here
+    return removed
 
 
 def _settings_shape_ok(settings) -> bool:
@@ -2271,9 +2364,17 @@ def activate_default_hookify_rules(
 
 
 def main() -> int:
+    if os.name == "nt" and not os.environ.get("PATHEXT"):
+        # An update up to 1.6.0 leaves it out. Without it PowerShell cannot run the Python
+        # it is asked to try, and every hook loses `-X utf8` (tickets#8918).
+        os.environ["PATHEXT"] = ".COM;.EXE;.BAT;.CMD"
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--uninstall", action="store_true")
+    ap.add_argument("--developer", action="store_true", default=None,
+                    help="also wire the checks for people who write code (remembered)")
+    ap.add_argument("--no-developer", dest="developer", action="store_false",
+                    help="leave those checks out again")
     ap.add_argument("--hooks-source", help="path to hooks.json (default: auto-detect)")
     # vault-root-ok: the installer runs BEFORE the vault it targets is resolvable
     # from anything else -- it does not live in a vault (no script-location signal)
@@ -2317,7 +2418,8 @@ def main() -> int:
             print(f"NOTE: {settings_path} does not exist — nothing is wired yet.")
         return run_verification(
             current, fail_on_missing=args.fail_on_missing,
-            template=_load_shipped_template(Path(args.hooks_source) if args.hooks_source else None))
+            template=_load_shipped_template(Path(args.hooks_source) if args.hooks_source else None,
+                                            left_out_hooks(settings_path.parent)))
 
     # === make the vault the home of Claude Code's memory ===
     # Independent of the hooks install and idempotent, so do it first whenever a
@@ -2346,7 +2448,16 @@ def main() -> int:
         print(f"ERROR: hooks template not found: {hooks_template_path}", file=sys.stderr)
         return 2
 
-    template = load_hooks_template(hooks_template_path)
+    if not args.dry_run and args.developer is not None:
+        marker = settings_path.parent / DEVELOPER_MARKER
+        if args.developer and not args.uninstall:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+    left_out = (left_out_hooks(settings_path.parent) if args.developer is None
+                else set() if args.developer else DEVELOPER_HOOKS)
+    template = load_hooks_template(hooks_template_path, left_out)
 
     # === deploy the hooks that hooks.json invokes from ~/.claude/hooks/ ===
     # BEFORE platformizing and merging: the commands about to be written name
@@ -2392,6 +2503,12 @@ def main() -> int:
             print("Refusing to proceed. Nothing was changed.", file=sys.stderr)
             return 2
 
+    # Uninstall counts from here: with_script_names drops dead commands of ours,
+    # and dropping them is a removal too.
+    as_written = existing
+    if os.name == "nt" and isinstance(existing, dict):
+        existing = with_script_names(existing)
+
     # === uninstall path ===
     if args.uninstall:
         if not _settings_shape_ok(existing):
@@ -2399,9 +2516,24 @@ def main() -> int:
                   "expects, so they cannot be read safely. Nothing was changed.",
                   file=sys.stderr)
             return 2
-        # The template as shipped: `template` has had its vault slots resolved, or
-        # the vault hooks dropped, for this run's --vault-path.
-        cleaned, removed = remove_abs_hooks(existing, load_hooks_template(hooks_template_path))
+        # The template as shipped, developer hooks included: `template` has had its
+        # vault slots resolved and some hooks left out for this run.
+        shipped = load_hooks_template(hooks_template_path, set())
+        cleaned, _ = remove_abs_hooks(existing, shipped)
+        removed = _hook_count(as_written) - _hook_count(cleaned)
+        if not args.dry_run:
+            (settings_path.parent / DEVELOPER_MARKER).unlink(missing_ok=True)
+        # Setup adds some hooks to the notes folder's own settings. Looked for only
+        # when this run is for the real account.
+        if not args.dry_run and settings_path == Path.home() / ".claude" / "settings.json":
+            vault = args.vault_path or _find_vault()
+            if vault:
+                in_vault = clean_old_project_hooks(vault) + remove_project_hooks(vault, shipped)
+                if in_vault and not args.quiet:
+                    print(f"Removed {in_vault} ai-brain-starter hook(s) from the settings in {vault}")
+            elif not args.quiet:
+                print("Your notes folder was not found. Hooks listed in its own "
+                      ".claude/settings.local.json, if any, are still there.")
         if removed == 0:
             if not args.quiet:
                 print(f"No ai-brain-starter hooks found in {settings_path}. Nothing to remove.")
@@ -2447,6 +2579,8 @@ def main() -> int:
     # Retire hooks deleted from the template but still wired in this user's
     # settings.json (merge never deletes). This un-wires removed hooks.
     merged, retired_count = retire_stale_hooks(merged)
+    merged, not_asked_for = _without_hooks(merged, left_out)
+    retired_count += not_asked_for
     # Relocate hooks that MOVED events in the template (merge added the new-event
     # copy but never removed the stale old-event one). Without this a moved hook
     # fires on BOTH events on every existing install (MYC-2359).
@@ -2541,11 +2675,11 @@ def _is_gated_command(cmd: str, script_path: str) -> bool:
     return bool(pattern.search(cmd))
 
 
-def _load_shipped_template(source: Path | None = None) -> dict | None:
+def _load_shipped_template(source: Path | None = None, leave_out: set[str] | None = None) -> dict | None:
     """hooks.json of the checkout this installer runs from (or `source`), or None when
     it cannot be read."""
     try:
-        return load_hooks_template(source if source is not None else find_repo_root() / "hooks.json")
+        return load_hooks_template(source if source is not None else find_repo_root() / "hooks.json", leave_out)
     except (OSError, ValueError):  # FileNotFoundError is an OSError, a JSONDecodeError a ValueError
         return None
 

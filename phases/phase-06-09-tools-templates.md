@@ -157,7 +157,7 @@ The starter ships six richer templates in `~/.claude/skills/ai-brain-starter/tem
 
 | File | What it does |
 |---|---|
-| `Journal Entry.md` | Clean journal scaffold with 16-floor suggester (Shame → Peace) |
+| `Journal Entry.md` | Clean journal scaffold with a floor suggester |
 | `Theme Note.md` | Concept/theme page with Dataviewjs block listing connected files |
 | `CRM Entry.md` | Person note with context, connected, interactions sections |
 | `Writing Draft.md` | Substack/long-form draft with series suggester |

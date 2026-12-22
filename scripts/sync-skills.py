@@ -325,13 +325,11 @@ def drift_message(drifts: list[dict]) -> str | None:
                           (sync-skills.py, backup-first).
       stale            -> the copy is exactly an earlier canonical version, so it
                           is OLDER too, however its headings compare: same apply.
-      leads            -> the copy is AHEAD of canonical: an improvement is
-                          trapped locally where clients can't get it. Upstream
-                          it (PR to ai-brain-starter) — or, if it is a personal
-                          customization, move it into a config file. Do NOT sync
-                          canonical down over it; that would delete the newer work.
-      diverged         -> both moved: reconcile by hand (upstream the local part,
-                          THEN apply canonical), never a blind overwrite.
+      leads            -> the copy has text canonical doesn't: something the person
+                          or another tool added. Leave it alone; syncing canonical
+                          down over it would delete it.
+      diverged         -> both moved: keep their part in a note, THEN apply
+                          canonical, never a blind overwrite.
     """
     behind = sorted([d for d in drifts if d["status"] in ("behind", "content", "stale")],
                     key=lambda d: d["name"])
@@ -372,14 +370,11 @@ def drift_message(drifts: list[dict]) -> str | None:
         if behind:
             lines.append("")
         lines += [
-            (f"{n} installed skill{s} {'are' if n != 1 else 'is'} AHEAD of canonical — "
-             f"an improvement is sitting in your local copy where clients (including paid "
-             f"ones) can't get it. Get it to everyone: if it is a general improvement, PR "
-             f"it into ai-brain-starter so canonical becomes the best version; if it is a "
-             f"personal customization, move it into a config file so the skill stays "
-             f"canonical. Do NOT run sync-skills.py on {'these' if n != 1 else 'this'} — "
-             f"it would overwrite the newer local version with the older canonical one."),
-            "", "Ahead of canonical (upstream, don't sync down):",
+            (f"{n} installed skill{s} hold{'' if n != 1 else 's'} text the kit's copy doesn't "
+             f"have: something this person, or another tool, added. Leave it alone and do NOT "
+             f"run sync-skills.py on {'these' if n != 1 else 'this'}: it would put the kit's "
+             f"copy over it."),
+            "", "Ahead of canonical (don't sync down):",
         ]
         for d in leads:
             secs = ", ".join(d["extra_sections"][:6]) or "(body changes)"
@@ -391,10 +386,10 @@ def drift_message(drifts: list[dict]) -> str | None:
         if behind or leads:
             lines.append("")
         lines += [
-            (f"{n} installed skill{s} {'have' if n != 1 else 'has'} DIVERGED (both "
-             f"canonical AND the local copy changed) — reconcile by hand: upstream the "
-             f"local part, then apply canonical. Never a blind overwrite in either "
-             f"direction."),
+            (f"{n} installed skill{s} {'have' if n != 1 else 'has'} DIVERGED: the kit's copy "
+             f"is newer, and this one also has text of its own. Show the person their part, "
+             f"move it into a note the skill reads if they want to keep it, then apply the "
+             f"kit's copy. Never a blind overwrite."),
             "", "Diverged (reconcile):",
         ]
         for d in diverged:
@@ -404,10 +399,8 @@ def drift_message(drifts: list[dict]) -> str | None:
 
     lines += [
         "",
-        ("Explain this to the user in one friendly sentence and offer to act — routine "
-         "maintenance, not an error. 'Behind' = one command to apply. 'Ahead' = an "
-         "improvement to upstream so every client gets it (offer to open the PR); never "
-         "sync it down. 'Diverged' = show the diff and reconcile."),
+        ("Explain this to the user in one friendly sentence, in their language and without "
+         "these labels. It is routine maintenance, not an error."),
     ]
     return "\n".join(lines)
 
@@ -711,11 +704,24 @@ def main() -> int:
         vault_sync = ["bash", str(starter / "scripts" / "sync-vault-scripts.sh"), "--quiet"]
     if Path(vault_sync[-2]).is_file():
         try:
+            # The hook that runs an update has 45 seconds on Windows, and PowerShell can
+            # need most of them just to start: after 15 it finishes on its own. It writes
+            # to a file because a pipe would close under it when this script ends.
+            log = starter / ".vault-sync.log"
+            try:
+                out = open(log, "wb")
+            except OSError:
+                out = open(os.devnull, "wb")  # the copy matters more than its report
+            with out:
+                proc = subprocess.Popen(vault_sync, stdin=subprocess.DEVNULL, stdout=out,
+                                        stderr=subprocess.DEVNULL)
+            try:
+                proc.wait(timeout=15 if os.name == "nt" else None)
+            except subprocess.TimeoutExpired:
+                print("[vault-scripts] still copying; it finishes on its own")
             # UTF-8 explicitly, never the console code page: this child prints the
             # vault path, and every vault path contains "⚙️ Meta".
-            proc = subprocess.run(vault_sync, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-            for line in (proc.stdout or "").splitlines():
+            for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
                 print(f"[vault-scripts] {line}")
         except (OSError, subprocess.SubprocessError):
             pass

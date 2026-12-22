@@ -355,6 +355,8 @@ Based on their answer, ask follow-up questions, and keep asking while they keep 
 
 **Codified 2026-05-18, revised 2026-11-07.** Gratitude is the single most replicated positive-psychology intervention because it forces receiving the user is often allergic to (Seligman, *Flourish*). Every entry gets up to three gratitudes, folded in and optionally staged as a message draft to the user's chosen gratitude group (iMessage, WhatsApp, or any other channel they have configured). Take them from what the user already wrote; ask only when they wrote none.
 
+**Skip this step** when `About me/Accountability.md` has gratitude under `Don't ask about:`.
+
 **Take (when the entry already shows gratitude):** Read what the user has written today, this session and earlier ones, and today's `gratitudes:` array if the file has one. If it shows gratitude they expressed (thanks, appreciation, being glad of someone or something, a gift or a blessing in their own words; a neutral "it went well" does not count), take three from it: the most specific ones, in their own words, never one they did not write. If they named only one or two, take those and do not pad. Fold them in (Capture, below) and say so in one line in the turn's final message, in the entry's language, naming them so they can swap one: "Took these gratitudes from what you wrote: [a], [b], [c]. Say if you'd swap one." Do not ask. If today's `gratitudes:` array already has them, keep them: neither ask nor repeat the line.
 
 **While the crisis protocol is active:** take them the same way, but silently: no one-line announcement (it is a mechanic, and the protocol stops the mechanics).
@@ -558,7 +560,9 @@ Scan the full conversation for any **action items, follow-ups, or things they sa
 - Conversations they flagged as needed (hard talk with X, call with Y)
 - Events or deadlines mentioned that need a task
 
-**CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: create or update the person's note in the same pass (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say); the receipt's **People** line (Step 9) tells them. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->. Do this first, even when it is the only item.
+**CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: do it in the same pass, and add what the entry says about someone who already has a note (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say); the receipt's **People** line (Step 9) tells them. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->. Do this first, even when it is the only item.
+
+**A new contact card waits for their yes.** Asking for one is that yes. The capture rule setup wrote in CLAUDE.md («creating the note if there isn't one») is not: it covers people who already have a note. Otherwise, when someone in their own life matters in this entry and has no card (look in the CRM folder, nicknames and accents included), offer it in the review list: at most three, by name, never a public figure or someone they only mentioned in passing. Create the ones they keep. When they say no to one, add `Contact card for [name]` under `Don't ask about:` in their accountability note (no note yet: create it with the `No answer yet.` line, as above) and never offer it again.
 
 Something they said they finished was checked off when they said it (standing rule): never file it here as a to-do.
 
@@ -568,6 +572,7 @@ Something they said they finished was checked off when they said it (standing ru
 Before I close tonight, I'd add these to your to-dos:
 - Send Marta the new launch date
 - Call the doctor
+I'd also make a contact card for Marta.
 Add them? Change the words or leave any out.
 ```
 
@@ -582,12 +587,13 @@ Add them? Change the words or leave any out.
 - [ ] [task 2]
 ```
 
-- They leave it unanswered, or say they're done without answering: add nothing, and don't write the lines anywhere; what they said stays in the entry as they said it. Ask at most once.
+- Only to-dos: leave out the card line. Only a card: ask just «Want me to make a contact card for Marta?».
+- They leave it unanswered, or say they're done without answering: add nothing, make no card, and don't write the lines anywhere; what they said stays in the entry as they said it. Ask at most once.
 - Either way, their reply to the list goes into the verbatim appendix like every message (one in-place update).
 - On a Low floor night or under the crisis protocol, don't show the list: the receipt is only "Saved." and nothing from the list is added. On a Low floor night, if they ask what was saved, tell them and offer the list then; under the crisis protocol, just tell them what was saved.
 - This list decides a journal session's to-dos: a session close in the same conversation files none of them and lists none in a session note.
 
-If no clear action items came up, skip the list silently — don't force it.
+If there are no clear action items and nobody to offer a card for, skip the list silently — don't force it.
 
 ### Step 9: After saving
 

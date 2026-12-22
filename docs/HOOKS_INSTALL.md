@@ -37,6 +37,11 @@ Uninstall:
 python3 ~/.claude/skills/ai-brain-starter/scripts/install-hooks-user-level.py --uninstall
 ```
 
+If you write code or maintain this kit, add the developer checks (GitHub alerts, leftover branches, stale code folders, how Claude briefs its helpers). They are off for everyone else, the choice is remembered, and `--no-developer` turns them off:
+```bash
+python3 ~/.claude/skills/ai-brain-starter/scripts/install-hooks-user-level.py --developer
+```
+
 ## Migration from project-level installs
 
 If you installed ai-brain-starter before this fix, your hooks live at project level (`<vault>/.claude/settings.json` or `<vault>/.claude/settings.local.json`). They work in the main vault directory but silently fail in worktrees.
@@ -88,8 +93,8 @@ The hooks shipped by ai-brain-starter (per [`hooks.json`](../hooks.json) source-
 | `Stop` | `session-end-hook.sh` | Aggregators, retention cleanup, git snapshot, Haiku fallback |
 | `PreToolUse:Write\|Edit\|MultiEdit` | `lint-vault-frontmatter.py` | Blocks malformed YAML in vault frontmatter at write boundary |
 | `SessionStart` | `first-week-checkin.py` | Day 3 / 7 / 14 stewardship prompts |
-| `SessionStart` | `surface-dependabot-backlog.py` | Shows open critical and high Dependabot alerts across your repos and orgs (silent when there are none) |
-| `PreCompact` | (inline systemMessage) | Reminds the model to preserve context before compaction |
+| `SessionStart` | `surface-dependabot-backlog.py` | With `--developer`: shows open critical and high Dependabot alerts across your repos and orgs (silent when there are none) |
+| `PreCompact` | `pre-compact-context.py` | Lets the notes added to a conversation be added again after a summary replaces it |
 
 ### Opt-in: sibling-session coordination lock
 

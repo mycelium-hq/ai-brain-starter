@@ -362,6 +362,9 @@ jobs:
         shell: powershell
         run: |
           python "$env:GITHUB_WORKSPACE\scripts\test_student_walk.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # An account with an accent in its name: only Windows has these short paths.
+          python "$env:GITHUB_WORKSPACE\scripts\test_install_nonascii_paths.py"
           exit $LASTEXITCODE
 
       # Verify the premise before arming the leg: Bug 1 only manifests when gh

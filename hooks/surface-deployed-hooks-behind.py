@@ -431,9 +431,11 @@ def _drift_message() -> str | None:
     committed = _committed_by_event(template, owned_basenames, depends_on_vault, deploy_skips)
     deployed = _deployed_by_event(settings, owned_basenames)
 
+    # Never ask for the developer checks this account left out.
+    left_out = getattr(installer, "left_out_hooks", lambda _dir: set())(settings_path.parent)
     missing: dict[str, set[str]] = {}
     for event, bns in committed.items():
-        gap = bns - deployed.get(event, set())
+        gap = bns - deployed.get(event, set()) - left_out
         if gap:
             missing[event] = gap
 

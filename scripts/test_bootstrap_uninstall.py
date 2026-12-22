@@ -29,7 +29,7 @@ MINE = [
     "python3 ~/code/ai-brain-starter/scripts/mine.py",
     "bash ~/.claude/hooks/session-end-hook.sh",
     "python3 ~/code/my-ai-brain-starter/hooks/session-start-context.py",
-    "python3 ~/.claude/mine/agent-briefing-check.py",
+    "python3 ~/.claude/mine/surface-orphan-claude-branches.py",
 ]
 
 # Kit hooks in forms older releases wired, or wired by hand.
