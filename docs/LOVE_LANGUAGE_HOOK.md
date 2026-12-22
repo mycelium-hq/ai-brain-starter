@@ -16,7 +16,7 @@ The hook is silent when:
 
 ## How to add love language data
 
-Two options. The hook reads both formats, with or without the double brackets around the title.
+Two options. The hook reads both formats. The section title also works without the double brackets, as in the kit's example card, once you put in the person's own numbers.
 
 ### Option 1: H2 section (clean)
 
