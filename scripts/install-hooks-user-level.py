@@ -622,14 +622,12 @@ def load_hooks_template(path: Path, leave_out: "set[str] | None" = None) -> dict
     return _without_hooks(template, DEVELOPER_HOOKS if leave_out is None else leave_out)[0]
 
 
-def _without_hooks(settings: dict, basenames: set[str], commands: frozenset = frozenset()) -> tuple[dict, int]:
-    """`settings` minus every hook that runs one of these scripts, or is exactly one of
-    `commands`, and how many went."""
+def _without_hooks(settings: dict, basenames: set[str]) -> tuple[dict, int]:
+    """`settings` minus every hook that runs one of these scripts, and how many went."""
     def runs_one(hook: dict) -> bool:
         command = hook.get("command", "") or ""
         # Only copies this kit put in ~/.claude: somebody's own script can share the name.
-        return command in commands or (
-            ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command)))
+        return ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command))
     out, removed = json.loads(json.dumps(settings)), 0
     for event, groups in list(out.get("hooks", {}).items()):
         kept = []
@@ -822,35 +820,33 @@ def _is_windows() -> bool:
     return os.environ.get("ABS_FORCE_WINDOWS") == "1" or os.name == "nt"
 
 
-def _win_short_path(path: str) -> str | None:
-    """8.3 short form of an EXISTING Windows path, or None if unavailable.
-
-    GetShortPathNameW only resolves components that exist on disk, so the caller
-    is responsible for passing a real path (see _ascii_safe_win_path, which
-    shortens the longest existing ancestor). Returns None on any failure —
-    non-Windows, 8.3 name creation disabled on the volume (`fsutil 8dot3name
-    query`, the default on many modern SSD installs), or a path that has no
-    short name — so the caller can degrade honestly instead of emitting a
-    silently-wrong command.
-    """
+def _win_spelling(path: str, api: str) -> str | None:
+    """What GetShortPathNameW or GetLongPathNameW answers for an EXISTING Windows
+    path, or None: not Windows, no such path, or 8.3 names switched off on the volume
+    (`fsutil 8dot3name query`, the default on many modern SSD installs)."""
     if os.name != "nt":
         return None
     try:
         import ctypes
         from ctypes import wintypes
 
-        get_short = ctypes.windll.kernel32.GetShortPathNameW
-        get_short.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
-        get_short.restype = wintypes.DWORD
-        needed = get_short(path, None, 0)
+        ask = getattr(ctypes.windll.kernel32, api)
+        ask.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        ask.restype = wintypes.DWORD
+        needed = ask(path, None, 0)
         if needed == 0:
             return None
         buf = ctypes.create_unicode_buffer(needed)
-        if get_short(path, buf, needed) == 0:
+        if ask(path, buf, needed) == 0:
             return None
         return buf.value or None
     except Exception:  # noqa: BLE001 — ctypes/kernel32 unavailable: degrade
         return None
+
+
+def _win_short_path(path: str) -> str | None:
+    """8.3 short form of an EXISTING Windows path, or None (see _win_spelling)."""
+    return _win_spelling(path, "GetShortPathNameW")
 
 
 def _ascii_safe_win_path(path: str) -> str:
@@ -868,31 +864,56 @@ def _ascii_safe_win_path(path: str) -> str:
     construction and which every Windows shell resolves to the same directory.
     This is exactly the workaround the affected users apply by hand.
 
+    Only the part up to the last accent is shortened. The rest keeps its name, because
+    every check in this file that asks "is this hook ours?" reads the script's name:
+    with the whole path short ("DETECT~1.PY") a second install added every hook again
+    and uninstall left them behind (tickets#8933).
+
     An ASCII path is returned UNCHANGED — the overwhelmingly common case stays
     byte-identical, so this cannot churn existing installs. A path that cannot
-    be made ASCII (8.3 disabled, or the non-ASCII sits in a component that does
-    not exist yet) is returned unchanged too; the caller detects that and warns.
+    be made ASCII (8.3 disabled, or the non-ASCII folder does not exist yet) is
+    returned unchanged too; the caller detects that and warns.
     """
     if path.isascii():
         return path
-    short = _win_short_path(path)
-    if short and short.isascii():
-        return short
-    # The tail may not exist yet (a hook we are about to deploy). Shorten the
-    # longest EXISTING ancestor — the non-ASCII is in the profile directory in
-    # every reported case — and re-attach the (ASCII) remainder.
-    p = Path(path)
-    tail: list[str] = []
-    for parent in [p, *p.parents]:
-        if parent == parent.parent:  # reached the drive root
-            break
-        if parent.exists():
-            short_parent = _win_short_path(str(parent))
-            if short_parent and short_parent.isascii():
-                return str(Path(short_parent, *reversed(tail)))
-            break
-        tail.append(parent.name)
-    return path
+    last = max(i for i, ch in enumerate(path) if not ch.isascii())
+    end = last + re.search(r"[\\/]|$", path[last:]).start()
+    short = _win_short_path(path[:end])
+    return short + path[end:] if short and short.isascii() else path
+
+
+_SHORT_IN_QUOTES_RE = re.compile(r'"([^"]*~\d[^"]*)"')
+
+
+def with_script_names(settings: dict) -> dict:
+    """`settings` with the names back in the kit's commands that an older version wrote
+    in short form (see _ascii_safe_win_path). A script that no longer exists has no name
+    to give back, so its command goes. Everybody else's commands stay as they are."""
+    def named(match: re.Match) -> str:
+        folder, slash, name = match[1].rpartition("\\")
+        known = _win_spelling(match[1], "GetLongPathNameW")
+        if known is None and folder:
+            known = (_win_spelling(folder, "GetLongPathNameW") or folder) + slash + name
+        return f'"{_ascii_safe_win_path(known or match[1])}"'
+
+    out = json.loads(json.dumps(settings))
+    hooks = out.get("hooks")
+    for groups in hooks.values() if isinstance(hooks, dict) else ():
+        for group in groups if isinstance(groups, list) else ():
+            if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+                continue
+            stay = []
+            for h in group["hooks"]:
+                command = h.get("command") if isinstance(h, dict) else None
+                if isinstance(command, str) and "~" in command:
+                    command = _SHORT_IN_QUOTES_RE.sub(named, command)
+                    if "\\ai-brain-starter\\scripts\\hook_runner.py\"" in command:
+                        if re.search(r'~\d+\.PY"', command):
+                            continue
+                        h = {**h, "command": command}
+                stay.append(h)
+            group["hooks"] = stay
+    return out
 
 
 # A candidate interpreter must print this for us to believe it is a real
@@ -2343,14 +2364,8 @@ def main() -> int:
     # every shell Claude Code might use for hooks. Rewrite to the portable
     # hook_runner form BEFORE merging, so what lands in settings.json runs.
     win_skipped: list[str] = []
-    left_out_commands: frozenset = frozenset()
     if _is_windows():
         template, win_skipped = platformize_template_for_windows(template)
-        # Windows shortens the paths of an account called "José" ("AGENT-~4.PY"), so the
-        # script's name is gone. Build the same commands and compare them whole.
-        everything, _ = platformize_template_for_windows(substitute_python_interpreter(
-            normalize_path_substitutions(load_hooks_template(hooks_template_path, set()), args.vault_path)))
-        left_out_commands = frozenset(_template_commands(everything)) - frozenset(_template_commands(template))
 
     # === load existing ===
     existing = {}
@@ -2361,11 +2376,13 @@ def main() -> int:
             print(f"ERROR: existing {settings_path} is not valid JSON: {e}", file=sys.stderr)
             print("Refusing to proceed. Fix the JSON or use --settings to point elsewhere.")
             return 2
+    if os.name == "nt" and isinstance(existing, dict):
+        existing = with_script_names(existing)
 
     # === uninstall path ===
     if args.uninstall:
         cleaned, removed = remove_abs_hooks(existing)
-        cleaned, for_developers = _without_hooks(cleaned, DEVELOPER_HOOKS, left_out_commands)
+        cleaned, for_developers = _without_hooks(cleaned, DEVELOPER_HOOKS)
         removed += for_developers
         if not args.dry_run:
             (settings_path.parent / DEVELOPER_MARKER).unlink(missing_ok=True)
@@ -2414,7 +2431,7 @@ def main() -> int:
     # Retire hooks deleted from the template but still wired in this user's
     # settings.json (merge never deletes). This un-wires removed hooks.
     merged, retired_count = retire_stale_hooks(merged)
-    merged, not_asked_for = _without_hooks(merged, left_out, left_out_commands)
+    merged, not_asked_for = _without_hooks(merged, left_out)
     retired_count += not_asked_for
     # Relocate hooks that MOVED events in the template (merge added the new-event
     # copy but never removed the stale old-event one). Without this a moved hook

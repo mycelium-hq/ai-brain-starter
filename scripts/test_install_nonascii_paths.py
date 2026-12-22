@@ -30,7 +30,10 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
+import os
 import sys
+import tempfile
 from contextlib import redirect_stderr
 from pathlib import Path
 
@@ -70,6 +73,8 @@ try:
     got = inst._ascii_safe_win_path(ACCENT_PATH)
     check("shortened-path-is-ascii", got.isascii())
     check("shortened-path-has-short-name", "JOS~1" in got)
+    # Install, update and uninstall find our hooks by the script's name (tickets#8933).
+    check("the-script-keeps-its-name", got.endswith("\\.claude\\skills\\abs\\hooks\\x.py"))
 finally:
     inst._win_short_path = _real_short  # type: ignore[assignment]
 
@@ -124,6 +129,35 @@ try:
 finally:
     inst._win_short_path = _real_short               # type: ignore[assignment]
     inst._windows_launcher = _real_launcher          # type: ignore[assignment]
+
+# --- a Windows account with an accent, set up by an older version ------------
+# That version shortened the whole path, script names included (tickets#8933).
+if os.name == "nt":
+    with tempfile.TemporaryDirectory() as tmp:
+        kit = Path(tmp).resolve() / "Jos\u00e9 Mu\u00f1oz" / ".claude" / "skills" / "ai-brain-starter"
+        runner, hook, gone = (kit / f for f in (
+            "scripts/hook_runner.py", "hooks/detect-closing-signal.py", "hooks/a-retired-script.py"))
+        for f in (runner, hook, gone):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("", encoding="utf-8")
+        old = [f'py -3 "{inst._win_short_path(str(runner))}" --fallback silent "{inst._win_short_path(str(f))}"'
+               for f in (hook, gone)]
+        gone.unlink()
+        theirs = 'python "C:\\MYSCRI~1\\backup.py"'
+        if "~" not in Path(old[0].split('"')[3]).name:
+            print("SKIPPED: this volume has no 8.3 names")
+        else:
+            settings = {"hooks": {"UserPromptSubmit": [{"hooks": [
+                {"type": "command", "command": c} for c in (*old, theirs)]}]}}
+            named = inst.with_script_names(settings)
+            left = [h["command"] for h in named["hooks"]["UserPromptSubmit"][0]["hooks"]]
+            check("the-name-is-back", len(left) == 2 and "detect-closing-signal.py" in left[0])
+            check("still-ascii", left[0].isascii())
+            check("their-own-hook-is-untouched", left[-1] == theirs)
+            new = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command":
+                left[0].replace("py -3", "python", 1)}]}]}}
+            merged = json.dumps(inst.merge_hooks(named, new)[0])
+            check("a-new-python-does-not-add-it-twice", merged.count("detect-closing-signal.py") == 1)
 
 if FAILS:
     print("FAIL: " + ", ".join(FAILS), file=sys.stderr)

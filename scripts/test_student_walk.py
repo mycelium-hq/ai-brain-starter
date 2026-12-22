@@ -688,7 +688,8 @@ def updates_reach_their_vault(s: Student) -> None:
                  "_meta_resolver.py", "session-end-hook.sh"):
         shutil.copyfile(REPO / "scripts" / name, kit / "scripts" / name)
     updated = s.run([sys.executable, kit / "scripts/sync-skills.py"], ABS_SYNC_STARTER_DIR=str(kit),
-                    ABS_SYNC_INSTALL_DIR=str(skills), ABS_SKILL_DIR=str(kit), AI_BRAIN_PYTHON=sys.executable)
+                    ABS_SYNC_INSTALL_DIR=str(skills), ABS_SKILL_DIR=str(kit), AI_BRAIN_PYTHON=sys.executable,
+                    PATHEXT="")  # what a Windows update leaves out
     check("an old one" not in (scripts / "session-end-hook.sh").read_text(encoding="utf-8"),
           "an update refreshes the scripts in their vault", updated.stdout + updated.stderr)
 

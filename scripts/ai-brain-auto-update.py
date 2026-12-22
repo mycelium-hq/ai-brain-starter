@@ -476,7 +476,7 @@ def _minimal_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     """
     keep_upper = {
         "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
-        "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR",
+        "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
         "VAULT_ROOT", "ABS_NO_AUTO_GC",
         "ABS_SYNC_STARTER_DIR", "ABS_SYNC_INSTALL_DIR",
         "ABS_FORCE_WINDOWS", "ABS_WIN_UTF8_MODE", "ABS_WIN_LAUNCHER",
