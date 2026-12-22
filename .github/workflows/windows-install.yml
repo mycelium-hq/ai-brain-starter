@@ -144,6 +144,12 @@ jobs:
             Write-Host "::error::connect-github.ps1 guided sign-in suite failed (exit $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
+          # tickets#8897: PowerShell 7's module path does not take 5.1's cmdlets away.
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_module_path.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::bootstrap.ps1 module path suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
           # tickets#8897: pipx is found in the run that installs it.
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_pipx_path.ps1"
           if ($LASTEXITCODE -ne 0) {

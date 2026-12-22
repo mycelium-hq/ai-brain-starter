@@ -33,6 +33,13 @@
 param([switch]$DryRun, [string]$Profile = "")
 
 $ErrorActionPreference = "Stop"
+
+# ai-brain:modulepath:start
+# Started by a program that was itself started from PowerShell 7, Windows
+# PowerShell 5.1 inherits 7's module folders, finds 7's copies of its own modules
+# first and fails with "Get-FileHash is not recognized". Its own folder goes first.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+# ai-brain:modulepath:end
 $RepoUrl = "https://github.com/mycelium-hq/ai-brain-starter.git"
 # Release channel (tickets#6581): new installs track `stable`, the branch a
 # release moves forward. Clones already on `main` stay on `main`.
