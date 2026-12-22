@@ -658,7 +658,7 @@ def _without_launcher(cmd: str) -> str:
     WHY. Windows commands are `<launcher> "<abs>/hook_runner.py" --fallback X
     "<abs>/<hook>.py" [args]`, and the launcher is a fact about the MACHINE —
     which interpreter, and how it is spelled — resolved fresh on every install
-    (MYC-3877 replaced `py -3` with the absolute path it resolves to). It is not
+    (`py -3` became an absolute path and then `py -3 -X utf8`). It is not
     part of a hook's identity: the same runner on the same target with the same
     arguments is the same hook however the interpreter is named.
 
@@ -999,12 +999,12 @@ def _shell_probe_prefixes() -> list[tuple[str, list[str]]]:
     if not any(label == "bash" for label, _ in found):
         git = shutil.which("git")
         if git:
-            root = Path(git).resolve().parent.parent
-            for rel in ("bin/bash.exe", "usr/bin/bash.exe", "bin/bash"):
-                cand = root / rel
-                if cand.is_file():
-                    found.append(("bash", [str(cand), "-c"]))
-                    break
+            # git.exe is in Git/cmd, Git/bin or Git/mingw64/bin.
+            beside = (root / rel for root in Path(git).resolve().parents
+                      for rel in ("bin/bash.exe", "usr/bin/bash.exe", "bin/bash"))
+            bash = next((b for b in beside if b.is_file()), None)
+            if bash:
+                found.append(("bash", [str(bash), "-c"]))
     return found
 
 
@@ -1072,8 +1072,7 @@ def _with_utf8_mode(prefix: list[str]) -> list[str]:
     that already passed the gate, and the whole prefix goes back through
     _token_parses_in_every_shell() before it is written. Unproven -> the prefix
     without it, same fail-safe direction as everything else here.
-    ABS_WIN_UTF8_MODE=0 opts out; like ABS_WIN_ABS_INTERPRETER it can only turn
-    the improvement off."""
+    ABS_WIN_UTF8_MODE=0 opts out."""
     if os.environ.get("ABS_WIN_UTF8_MODE", "1") == "0":
         return prefix
     candidate = [*prefix, "-X", "utf8"]
@@ -1085,18 +1084,18 @@ def _with_utf8_mode(prefix: list[str]) -> list[str]:
 def _windows_launcher() -> list[str] | None:
     """Resolve the Python launcher baked into every Windows hook command.
 
-    Returns an absolute interpreter path when one can be PROVEN to parse as a
-    bare first token in every shell on this machine, else the bare PATH name it
-    was resolved from (`py -3` / `python` / `python3`), else None.
+    Returns the bare PATH name (`py -3` / `python` / `python3`), else this
+    interpreter's own path, else None.
 
-    WHY THE ABSOLUTE PATH IS WORTH IT (MYC-3877). `py -3` is a launcher STUB:
-    py.exe starts, re-reads the PEP 514 registry to find a Python 3, and only
-    then starts the interpreter. Measured 21 ms per spawn on an Intel i5-9300H
-    / Windows 11 with live AV — about 11% of the per-hook cost, paid on every
-    hook of every tool call, to re-derive an answer that does not change between
-    installs. Resolving it once here and writing the result removes it.
+    WHY NOT THE ABSOLUTE PATH. The answer does change between installs: with the
+    path written down, uninstalling that Python after getting a newer one stopped
+    every hook without a word, the updater that would repair them included
+    (tickets#8918). `py -3` finds the one that is there. It costs 21 ms per hook
+    (MYC-3877, i5-9300H / Windows 11 with live AV); ABS_WIN_ABS_INTERPRETER=1
+    writes the path for whoever prefers that, once it is PROVEN to parse as a bare
+    first token in every shell on this machine.
 
-    BOTH GUARANTEES OF THE OLD BARE `py` ARE KEPT:
+    BOTH GUARANTEES OF THE BARE `py` HOLD FOR THE PATH TOO:
       * bare, unquoted, space-free, ASCII first token — enforced by
         _win_bare_token_candidates() and PROVEN per machine by
         _token_parses_in_every_shell(), which refuses anything a present shell
@@ -1112,16 +1111,14 @@ def _windows_launcher() -> list[str] | None:
     Escape hatches: ABS_WIN_LAUNCHER (space-separated tokens) overrides
     everything verbatim, as before — including UTF-8 Mode, so anyone using it to
     pin an exact command line still gets exactly what they wrote.
-    ABS_WIN_ABS_INTERPRETER=0 keeps the bare launcher for anyone who wants their
-    hooks to follow PATH, and ABS_WIN_UTF8_MODE=0 drops `-X utf8`; both can only
-    turn an optimization off, never gate the working default."""
+    ABS_WIN_UTF8_MODE=0 drops `-X utf8`."""
     import shutil
 
     env_override = os.environ.get("ABS_WIN_LAUNCHER")
     if env_override:
         return env_override.split()
 
-    allow_abs = os.environ.get("ABS_WIN_ABS_INTERPRETER", "1") != "0"
+    allow_abs = os.environ.get("ABS_WIN_ABS_INTERPRETER") == "1"
     for candidate, argv in (("py", ["py", "-3"]),
                             ("python", ["python"]),
                             ("python3", ["python3"])):
@@ -1134,7 +1131,6 @@ def _windows_launcher() -> list[str] | None:
             for token in _win_bare_token_candidates(exe):
                 if _token_parses_in_every_shell(token):
                     return _with_utf8_mode([token])
-        # proven interpreter, unproven spelling: keep the bare name
         return _with_utf8_mode(argv)
     # ASCII-safed for the same reason the hook paths are: this token is written
     # UNQUOTED, so an accented profile directory in the interpreter path breaks
