@@ -704,11 +704,24 @@ def main() -> int:
         vault_sync = ["bash", str(starter / "scripts" / "sync-vault-scripts.sh"), "--quiet"]
     if Path(vault_sync[-2]).is_file():
         try:
+            # The hook that runs an update has 45 seconds on Windows, and PowerShell can
+            # need most of them just to start: after 15 it finishes on its own. It writes
+            # to a file because a pipe would close under it when this script ends.
+            log = starter / ".vault-sync.log"
+            try:
+                out = open(log, "wb")
+            except OSError:
+                out = open(os.devnull, "wb")  # the copy matters more than its report
+            with out:
+                proc = subprocess.Popen(vault_sync, stdin=subprocess.DEVNULL, stdout=out,
+                                        stderr=subprocess.DEVNULL)
+            try:
+                proc.wait(timeout=15 if os.name == "nt" else None)
+            except subprocess.TimeoutExpired:
+                print("[vault-scripts] still copying; it finishes on its own")
             # UTF-8 explicitly, never the console code page: this child prints the
             # vault path, and every vault path contains "⚙️ Meta".
-            proc = subprocess.run(vault_sync, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-            for line in (proc.stdout or "").splitlines():
+            for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
                 print(f"[vault-scripts] {line}")
         except (OSError, subprocess.SubprocessError):
             pass
