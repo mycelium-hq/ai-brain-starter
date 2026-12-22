@@ -61,11 +61,11 @@ def month_folder_name(year, month, journals_dir):
     """The folder this month already has, else a new name in the journal's language."""
     english = f"{MONTH_NAMES[month]} {year}"
     spanish = f"{MONTH_NAMES_ES[month]} de {year}"
-    known = {english.lower(), spanish, spanish.replace(" de ", " ")}
-    for d in sorted(journals_dir.iterdir()):
-        if d.is_dir() and d.name.lower() in known:
-            return d.name
-    return spanish if journals_dir.name.endswith(("Diario", "Diarios")) else english
+    names = [english, spanish, spanish.replace(" de ", " ")]
+    if journals_dir.name.endswith(("Diario", "Diarios")):
+        names = [spanish, names[2], english]
+    existing = {d.name.lower(): d.name for d in journals_dir.iterdir() if d.is_dir()}
+    return next((existing[n.lower()] for n in names if n.lower() in existing), names[0])
 
 
 def parse_monthly_summary(filename):
