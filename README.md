@@ -86,11 +86,11 @@ Read the four problems the team version solves: [`for-teams/why-teams-are-differ
 >
 > ```bash
 > # macOS / Linux
-> curl -fsSL https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.6.0/install/screen/default-posix.en.txt
+> curl -fsSL https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.7.0/install/screen/default-posix.en.txt
 > ```
 > ```powershell
 > # Windows: run in PowerShell, not bash
-> (Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.6.0/install/screen/default-windows.en.txt").Content
+> (Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.7.0/install/screen/default-windows.en.txt").Content
 > ```
 >
 > Show the screen verbatim and ask the question at its end. On **yes**, step 2 installs. For "yes, without optional packs", run its last line as `ABS_CONSENTED=1 SKIP_VENDOR_SKILLS=1 bash "$D/bootstrap.sh"`:
@@ -98,13 +98,13 @@ Read the four problems the team version solves: [`for-teams/why-teams-are-differ
 > ```bash
 > # macOS / Linux
 > D=~/.claude/skills/ai-brain-starter
-> [ -f "$D/bootstrap.sh" ] || { T=$(mktemp -d) && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; }
+> [ -f "$D/bootstrap.sh" ] || { T=$(mktemp -d) && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; }
 > ABS_CONSENTED=1 bash "$D/bootstrap.sh"
 > ```
 > ```powershell
 > # Windows: run in PowerShell, not bash
 > $D="$env:USERPROFILE\.claude\skills\ai-brain-starter"
-> if (-not (Test-Path "$D\bootstrap.ps1")) { $t="$env:TEMP\abs-$(Get-Random)"; $z="$t.zip"; Invoke-WebRequest "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.zip" -OutFile $z -UseBasicParsing; Expand-Archive $z $t -Force; if (Test-Path "$t\ai-brain-starter-1.6.0\bootstrap.ps1") { New-Item -ItemType Directory -Force -Path $D | Out-Null; Copy-Item "$t\ai-brain-starter-1.6.0\*" $D -Recurse -Force }; Remove-Item $z,$t -Recurse -Force -ErrorAction SilentlyContinue }
+> if (-not (Test-Path "$D\bootstrap.ps1")) { $t="$env:TEMP\abs-$(Get-Random)"; $z="$t.zip"; Invoke-WebRequest "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.zip" -OutFile $z -UseBasicParsing; Expand-Archive $z $t -Force; if (Test-Path "$t\ai-brain-starter-1.7.0\bootstrap.ps1") { New-Item -ItemType Directory -Force -Path $D | Out-Null; Copy-Item "$t\ai-brain-starter-1.7.0\*" $D -Recurse -Force }; Remove-Item $z,$t -Recurse -Force -ErrorAction SilentlyContinue }
 > $env:ABS_CONSENTED="1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$D\bootstrap.ps1"
 > ```
 >
@@ -120,14 +120,14 @@ Company laptops sometimes block the tools this installs. You do not have to disc
 
 ```bash
 # macOS / Linux — checks only, installs nothing
-T="$(mktemp -d)" && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.tar.gz | tar xz -C "$T" --strip-components=1 && bash "$T/scripts/preflight.sh"; rm -rf "$T"
+T="$(mktemp -d)" && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.tar.gz | tar xz -C "$T" --strip-components=1 && bash "$T/scripts/preflight.sh"; rm -rf "$T"
 ```
 ```powershell
 # Windows — run in PowerShell, checks only, installs nothing
 $T = Join-Path $env:TEMP ("abs-check-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory -Force -Path $T | Out-Null
-Invoke-WebRequest -Uri "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.zip" -OutFile "$T\abs.zip" -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.zip" -OutFile "$T\abs.zip" -UseBasicParsing
 Expand-Archive -LiteralPath "$T\abs.zip" -DestinationPath $T -Force
-& "$T\ai-brain-starter-1.6.0\scripts\preflight.ps1"; Remove-Item $T -Recurse -Force
+& "$T\ai-brain-starter-1.7.0\scripts\preflight.ps1"; Remove-Item $T -Recurse -Force
 ```
 
 It prints what is present, what is missing, and a status: green, warnings, or blockers. Neither command needs git, Homebrew, or an admin password.
@@ -260,7 +260,7 @@ Bootstrap is idempotent — re-running after a `git pull` just installs anything
   - **Session-only (no install at all):** `claude --plugin-url https://github.com/mycelium-hq/ai-brain-starter/releases/latest/download/ai-brain-starter.zip`
 
   The full install above remains the recommended path for the complete substrate (vault setup, MCP wiring, hooks, lifecycle).
-- **Chat-native install not working?** Open Terminal (`Cmd+Space` → "terminal" → Enter), paste `D=~/.claude/skills/ai-brain-starter; T=$(mktemp -d); curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; bash "$D/bootstrap.sh"`, press Enter. Then open Claude Code and paste "set up my AI Brain Starter." This is the deterministic fallback if Claude gets confused by the URL.
+- **Chat-native install not working?** Open Terminal (`Cmd+Space` → "terminal" → Enter), paste `D=~/.claude/skills/ai-brain-starter; T=$(mktemp -d); curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; bash "$D/bootstrap.sh"`, press Enter. Then open Claude Code and paste "set up my AI Brain Starter." This is the deterministic fallback if Claude gets confused by the URL.
 
 </details>
 
@@ -272,11 +272,11 @@ Bootstrap is idempotent — re-running after a `git pull` just installs anything
 >
 > ```bash
 > # macOS / Linux
-> curl -fsSL https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.6.0/install/screen/default-posix.es.txt
+> curl -fsSL https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.7.0/install/screen/default-posix.es.txt
 > ```
 > ```powershell
 > # Windows: corré en PowerShell, no en bash
-> (Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.6.0/install/screen/default-windows.es.txt").Content
+> (Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/mycelium-hq/ai-brain-starter/v1.7.0/install/screen/default-windows.es.txt").Content
 > ```
 >
 > Mostrá la pantalla tal cual y hacé la pregunta del final. Con **sí**, el paso 2 instala. Para "sí, sin paquetes opcionales", corré su última línea como `ABS_CONSENTED=1 SKIP_VENDOR_SKILLS=1 bash "$D/bootstrap.sh"`:
@@ -284,13 +284,13 @@ Bootstrap is idempotent — re-running after a `git pull` just installs anything
 > ```bash
 > # macOS / Linux
 > D=~/.claude/skills/ai-brain-starter
-> [ -f "$D/bootstrap.sh" ] || { T=$(mktemp -d) && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; }
+> [ -f "$D/bootstrap.sh" ] || { T=$(mktemp -d) && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; }
 > ABS_CONSENTED=1 bash "$D/bootstrap.sh"
 > ```
 > ```powershell
 > # Windows: corré en PowerShell, no en bash
 > $D="$env:USERPROFILE\.claude\skills\ai-brain-starter"
-> if (-not (Test-Path "$D\bootstrap.ps1")) { $t="$env:TEMP\abs-$(Get-Random)"; $z="$t.zip"; Invoke-WebRequest "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.zip" -OutFile $z -UseBasicParsing; Expand-Archive $z $t -Force; if (Test-Path "$t\ai-brain-starter-1.6.0\bootstrap.ps1") { New-Item -ItemType Directory -Force -Path $D | Out-Null; Copy-Item "$t\ai-brain-starter-1.6.0\*" $D -Recurse -Force }; Remove-Item $z,$t -Recurse -Force -ErrorAction SilentlyContinue }
+> if (-not (Test-Path "$D\bootstrap.ps1")) { $t="$env:TEMP\abs-$(Get-Random)"; $z="$t.zip"; Invoke-WebRequest "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.zip" -OutFile $z -UseBasicParsing; Expand-Archive $z $t -Force; if (Test-Path "$t\ai-brain-starter-1.7.0\bootstrap.ps1") { New-Item -ItemType Directory -Force -Path $D | Out-Null; Copy-Item "$t\ai-brain-starter-1.7.0\*" $D -Recurse -Force }; Remove-Item $z,$t -Recurse -Force -ErrorAction SilentlyContinue }
 > $env:ABS_CONSENTED="1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$D\bootstrap.ps1"
 > ```
 >
@@ -322,14 +322,14 @@ Las laptops de empresa a veces bloquean las herramientas que esto instala. No ha
 
 ```bash
 # macOS / Linux — sólo revisa, no instala nada
-T="$(mktemp -d)" && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.tar.gz | tar xz -C "$T" --strip-components=1 && bash "$T/scripts/preflight.sh"; rm -rf "$T"
+T="$(mktemp -d)" && curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.tar.gz | tar xz -C "$T" --strip-components=1 && bash "$T/scripts/preflight.sh"; rm -rf "$T"
 ```
 ```powershell
 # Windows — corré en PowerShell, sólo revisa, no instala nada
 $T = Join-Path $env:TEMP ("abs-check-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory -Force -Path $T | Out-Null
-Invoke-WebRequest -Uri "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.zip" -OutFile "$T\abs.zip" -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.zip" -OutFile "$T\abs.zip" -UseBasicParsing
 Expand-Archive -LiteralPath "$T\abs.zip" -DestinationPath $T -Force
-& "$T\ai-brain-starter-1.6.0\scripts\preflight.ps1"; Remove-Item $T -Recurse -Force
+& "$T\ai-brain-starter-1.7.0\scripts\preflight.ps1"; Remove-Item $T -Recurse -Force
 ```
 
 Imprime qué está, qué falta, y un estado: verde, advertencias, o bloqueos. Ninguno de los dos comandos necesita git, Homebrew, ni contraseña de administrador.
@@ -356,7 +356,7 @@ El bootstrap es idempotente — al re-correrlo después de un `git pull` instala
 
 - **¿Querés registrarte vía web antes de instalar Claude Code?** Usá el formulario en [myceliumai.co/es/install](https://myceliumai.co/es/install) (English: [myceliumai.co/install](https://myceliumai.co/install)). Te manda por email un comando de un pegado.
 - **¿Ya usás Claude Code y sólo querés probar las skills contra un vault existente** (sin instalación completa, sin setup de Obsidian)? Cargá el plugin sólo para la sesión actual: `claude --plugin-url https://github.com/mycelium-hq/ai-brain-starter/releases/latest/download/ai-brain-starter.zip`. La instalación completa de arriba sigue siendo la ruta recomendada.
-- **¿La instalación chat-native no funciona?** Abrí Terminal (`Cmd+Espacio` → "terminal" → Enter), pegá `D=~/.claude/skills/ai-brain-starter; T=$(mktemp -d); curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.6.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; bash "$D/bootstrap.sh"`, presioná Enter. Después abrí Claude Code y pegá "configurá mi AI Brain Starter." Este es el fallback determinista si Claude se confunde con el URL.
+- **¿La instalación chat-native no funciona?** Abrí Terminal (`Cmd+Espacio` → "terminal" → Enter), pegá `D=~/.claude/skills/ai-brain-starter; T=$(mktemp -d); curl -fsSL https://github.com/mycelium-hq/ai-brain-starter/archive/refs/tags/v1.7.0.tar.gz | tar xz -C "$T" --strip-components=1 && [ -f "$T/bootstrap.sh" ] && mkdir -p "$D" && cp -R "$T"/. "$D"/ && rm -rf "$T"; bash "$D/bootstrap.sh"`, presioná Enter. Después abrí Claude Code y pegá "configurá mi AI Brain Starter." Este es el fallback determinista si Claude se confunde con el URL.
 
 </details>
 
