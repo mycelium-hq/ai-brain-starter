@@ -82,7 +82,7 @@ def close(vault: Path) -> str:
         timestamp_file="2026-11-06T18-00", worktree="main", vault_root=vault,
         meta_dir=meta, session_file=meta / "Sessions" / "s.md",
         decisions_dir=meta / "Decisions", captures_file=meta / "Session Captures.md",
-        pending_outcomes=[], is_trivial=False, is_ambiguous=False,
+        pending_outcomes=[], is_trivial=False,
         journal_seeds=seeds, others=mod.other_workspaces(vault),
     )
 
@@ -129,7 +129,7 @@ try:
         # 9. Asked before the writes, and no broadcast elsewhere without a yes.
         if "ASK BEFORE PHASE 2" not in text or "WAIT for the answer" not in text:
             failures.append("team vault: the question is not asked before the writes")
-        if "Phase 1.8 posts only to this workspace" not in text:
+        if "team broadcast goes only to this workspace" not in text:
             failures.append("team vault: the team broadcast can still post to another workspace")
         if "committed in ITS vault" not in text:
             failures.append("team vault: writes outside this vault are left uncommitted")

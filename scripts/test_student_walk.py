@@ -88,9 +88,22 @@ class Student:
         return self.run([BASH, (self.meta / "scripts/session-end-hook.sh").as_posix()],
                         {"session_id": session}, VAULT_ROOT=self.vault.as_posix())
 
-    def say(self, text: str, session: str = "s1") -> str:
-        """What the goodbye hook adds to this message ("" for nothing)."""
-        out = self.hook("detect-closing-signal.py", {"prompt": text, "session_id": session}).stdout
+    def say(self, text: str, session: str = "s1", so_far: list | None = None,
+            new: bool = False) -> str:
+        """What the goodbye hook adds to this message ("" for nothing).
+        `so_far` is the conversation, as (role, content[, other fields]); in a `new` one
+        Claude Code names a transcript it has not written yet."""
+        payload = {"prompt": text, "session_id": session}
+        transcript = self.home / f"{session}.jsonl"
+        if new:
+            payload["transcript_path"] = str(transcript)
+        if so_far is not None:
+            transcript.write_text("".join(
+                json.dumps({"type": role, "message": {"role": role, "content": content},
+                            **(extra[0] if extra else {})}) + "\n"
+                for role, content, *extra in so_far), encoding="utf-8")
+            payload["transcript_path"] = str(transcript)
+        out = self.hook("detect-closing-signal.py", payload).stdout
         try:
             reply = json.loads(out)
         except ValueError:
@@ -98,7 +111,7 @@ class Student:
         return reply.get("hookSpecificOutput", {}).get("additionalContext", "")
 
     def notes(self, folder: str = "Sessions") -> dict[str, str]:
-        return {p.name: p.read_text(encoding="utf-8")
+        return {p.name: p.read_text(encoding="utf-8", errors="replace")
                 for p in (self.meta / folder).glob("*.md")}
 
 
@@ -346,8 +359,62 @@ def their_own_logs_survive(s: Student) -> None:
         check(older.count("Day 1499:") == 1, f"{meta}: it is kept once, not once per goodbye")
 
 
+WORK = {  # messages in the middle of a task: nothing closes, nothing is asked
+    "en": ["I'm wrapping up the report, add the totals", "remind me later to call the bank",
+           "tell Ana we'll talk tomorrow", "how do I get a good night's sleep?"],
+    "es": ["ya terminé la tarea 1, ahora la 2", "escríbele a Juan que nos hablamos mañana",
+           "eso es todo lo que tengo de la reunión, haz el resumen", "tengo plazo hasta mañana"],
+}
+UNCLEAR = {"en": ["thanks", "I'm done", "ok"], "es": ["listo", "gracias", "ya quedó"]}
+ASKED = {"en": "Shall I close the session and save everything?",
+         "es": "¿Quieres que cierre la sesión y guarde todo?"}
+YES = {"en": ["yes please", "yes, thanks for everything"], "es": ["sí, dale", "bueno, sí"]}
+NO = {"en": ["not yet, thanks", "yes but first add the total", "ok, not yet"],
+      "es": ["todavía no, gracias", "sí, pero antes agrega el total", "no, ok"]}
+
+
+def goodbye_only_on_goodbye(s: Student) -> None:
+    before = s.notes()
+    said = {text: s.say(text, "w1") for text in WORK[s.lang]}
+    check(not any(said.values()), "work messages never start a goodbye",
+          [text for text, reply in said.items() if reply])
+    replies = [s.say(text, "w1") for text in UNCLEAR[s.lang]]
+    check(all(ASKED[s.lang] in r and "PHASE" not in r for r in replies),
+          "an unclear one only asks one short question", replies)
+    check(s.notes() == before and not list((s.home / ".claude").glob(".closing-signal-w1*")),
+          "and prepares nothing until they answer")
+
+    chat = [("user" if i % 2 else "assistant", f"message {i}") for i in range(12)]
+    hello = {"en": "good night", "es": "buenas noches"}[s.lang]
+    check(s.say(hello, "w6", []) == "" and s.say(hello, "w7", None, new=True) == "",
+          "good night as the first message says hello")
+    asked = [*chat, ("assistant", [{"type": "text", "text": f"Done. {ASKED[s.lang]}"}])]
+    check(all(s.say(yes, "w2", asked).startswith("SESSION CLOSE") for yes in YES[s.lang]),
+          "a yes to that question closes")
+    check(not any("SESSION CLOSE detected" in s.say(no, "w8", asked) for no in NO[s.lang]),
+          "a no, or a yes with something to do first, does not")
+    others = [[("assistant", "Shall I add the totals?")],
+              [("assistant", f"{ASKED[s.lang]} Or shall I add the totals first?")],
+              [("assistant", "Shall I add the totals?"),
+               ("assistant", ASKED[s.lang], {"isSidechain": True})]]
+    check(not any(s.say(YES[s.lang][0], "w3", [*chat, *other]) for other in others),
+          "a yes to anything else does not")
+    gate = s.run([sys.executable, "-c", "import sys; from _lib.closing_claim import is_closing_claim; "
+                  "sys.exit(is_closing_claim(sys.argv[1]))", ASKED[s.lang]], PYTHONPATH=str(REPO / "hooks"))
+    check(gate.returncode == 0, "and asking it is not mistaken for a goodbye", gate.stderr)
+    tools = [("user", [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]),
+             ("user", "<command-name>/model</command-name>"), ("user", "<bash-input>ls</bash-input>")] * 10
+    short = s.say(s.goodbye, "w4", [("user", "hi"), *tools, ("assistant", "Done.")])
+    check("short chat" in short, "what nobody typed does not count as their messages", short[:300])
+
+    full = s.say(s.goodbye, "w5", chat).lower()
+    check("phase 1" in full and not any(w in full for w in ("public repo", "broadcast", "launchd")),
+          "the goodbye has no maintainer steps")
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
-         update_repairs_labels, one_meta_folder, their_choices_survive_an_update]
+         update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
+         goodbye_only_on_goodbye]
 
 
 def main() -> int:

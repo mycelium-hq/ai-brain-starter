@@ -7,7 +7,7 @@ When you finish a Claude Code session, a multi-step capture cascade saves what t
 - **Just say "bye" (or any natural close in EN / ES / PT) and the cascade fires automatically.** No slash command needed.
 - **Power-user shortcut:** type `/close`, `/wrap-up`, `/bye`, `/cerrar`, or `/tchau` to be explicit. They are detector keywords, not registered commands.
 - **The cascade is silent by default.** The model says a clean goodbye and writes captures invisibly. To see a one-line summary at close, set `sessionCloseFeedback: minimal` in your CLAUDE.md frontmatter.
-- **Trivial sessions skip.** Fewer than 5 user messages with no captures = clean goodbye, no protocol.
+- **Trivial sessions skip.** Fewer than 5 messages from you = a clean goodbye and no protocol. Anything you decided or told it that isn't saved yet is written down first.
 - **Nothing is ever silently lost.** If the model bails mid-cascade and you have `ANTHROPIC_API_KEY` set, a Haiku fallback fills the session file from the transcript. Without an API key, a partial-flag is left for `recover-last-close.py`.
 - **Undo:** `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` rolls back the most recent close (interactive).
 
@@ -37,7 +37,7 @@ The model receives the injected context and runs the creative phases:
 1. **Phase 0b — incomplete-work gate.** Surface any background tasks still running, killed mid-run, or pipeline phases that didn't complete. Wait for the user's call ("finish now, or defer?").
 2. **Phase 1 — single-pass conversation scan** for: belief shifts, journal seeds (verbatim), writing notes, actionable content, to-dos, decisions, delegations, time tracking entry.
 3. **Phase 2 — batch writes** to the pre-built shell + per-decision files.
-4. **Phase 3 — final summary** in one line + warm goodbye.
+4. **Phase 4 — final summary** in one line + warm goodbye.
 
 The model never re-runs the deterministic work the hook already did.
 
@@ -108,15 +108,16 @@ Three confidence levels:
 - `/cerrar`, `/terminar`, `/chao`
 - `/fechar`, `/encerrar`, `/tchau`
 
-**High-confidence natural language** (fires the cascade):
-- EN: bye, thanks that's all, good night, ttyl, cya, signing off, talk to you later, wrapping up, that's all for today, I'm done, k bye, k thx, gn
-- ES: chao, chau, nos vemos, hasta luego, hasta mañana, listo gracias, eso es todo, buenas noches, me voy
-- PT: tchau, até logo, valeu, falou, boa noite, pronto, obrigado
+**A goodbye** (closes) when it is the whole message, give or take a thank-you:
+- EN: bye, good night, ttyl, cya, signing off, talk to you later, that's all for today, thanks that's all, close the session
+- ES: chao, chau, nos vemos, hasta luego, hasta mañana, eso es todo por hoy, buenas noches, me voy, cierra la sesión
+- PT: tchau, até logo, falou, boa noite, é tudo por hoje, encerra a sessão
 
-**Ambiguous** (asks "wrapping up, or keeping going?" before firing):
-- EN: ok, cool, great, perfect, sounds good
-- ES: dale, bueno, perfecto, genial
-- PT: beleza, legal, ótimo
+**Unclear** (closes nothing). If something was pending, it's the answer to that; otherwise Claude asks once whether to close and save, and a yes closes:
+- EN: thanks, I'm done, I'm good, ok, cool, great, perfect
+- ES: listo, gracias, eso es todo, ya quedó, ya está, dale, bueno, perfecto
+- PT: pronto, obrigado, valeu, beleza, legal, é isso
+- A goodbye after anything else, because it may be the end of a text: "improve this: Hi Tom, thanks. See you tomorrow", "send the email and close the session", "If the user is idle, end the session"
 
 **Emoji-only**:
 - 👋, 🙏, ✌️, 🫡, 💤
@@ -127,9 +128,11 @@ Three confidence levels:
 - "ok now do Y" (transition, not close)
 - "done with auth, lets move on" (subtask completion)
 - "listo para empezar" (readiness, not close)
+- "tell Juan we'll talk tomorrow", "ya terminé la tarea 1, ahora la 2" (a request, not a goodbye)
+- "before we close the session, add the total", "don't close the session" (naming it is not closing it)
 - Code blocks containing close keywords
 - Quoted close keywords ("bye" in quotes)
-- A close phrase with a negation just before it in the same clause: "don't close this session", "we're not wrapping up yet", "no need to close this session", "no cerremos esta sesión", "no es todo por hoy". This holds for your own `closingSignals.custom` phrases too. A comma, a period or "but"/"pero" ends the negation's reach, so "don't worry, close this session" still closes. Each pack lists its own negation words under `negations`
+- Your own `closingSignals.custom` phrase, or a command, with a negation just before it in the same clause: "don't close this session", "no cerremos esta sesión". A comma, a period or "but"/"pero" ends the negation's reach, so "don't worry, close this session" still closes. Each pack lists its own negation words under `negations`
 
 ## Recovery + rollback
 
@@ -152,7 +155,7 @@ python3 scripts/test-closing-signals.py --verbose
 python3 scripts/test-closing-signals.py --fixture en-bye
 ```
 
-The harness ships with 74 fixtures across all three languages, ambiguous cases, false positives, and adversarial inputs. CI-runnable: exits 0 on all-pass, 1 on any failure.
+The harness checks hundreds of real messages in the three languages: goodbyes, unclear ones, and work that only sounds like one. CI-runnable: exits 0 on all-pass, 1 on any failure.
 
 ## Adding custom close signals
 
@@ -167,7 +170,7 @@ closingSignals.custom: ["k thx bai", "im out for real"]
 
 These match as **explicit** confidence (no ambiguity check, fires immediately). The one thing that still cancels them is a negation just before the phrase, see the false-positive list above.
 
-**Per-language pack (PR-worthy):** edit `templates/closing-signals/{lang}.json`, add to the appropriate level (`explicit`, `high_confidence`, `ambiguous`, `emoji_only`), run the test harness with new fixtures, open a PR.
+**Per-language pack (PR-worthy):** edit `templates/closing-signals/{lang}.json`, add to the appropriate level (`explicit`, `close`, `goodbyes`, `maybe`, `emoji_only`), run the test harness with new fixtures, open a PR.
 
 To add a new language entirely, create `templates/closing-signals/{lang}.json` following the schema of `en.json` and add `{lang}` to `CLOSING_SIGNAL_LANGS` env var.
 
@@ -238,7 +241,6 @@ On a mature vault (10k–60k+ tracked files), the close-time git snapshot is the
   "session_file": "/Users/.../⚙️ Meta/Sessions/2026-04-30T14-23-main-abc123.md",
   "user_msg_count": 23,
   "is_trivial": false,
-  "is_ambiguous": false,
   "elapsed_ms": 4
 }
 ```

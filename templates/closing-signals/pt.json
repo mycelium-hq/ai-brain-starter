@@ -1,68 +1,62 @@
 {
   "language": "pt",
   "_comment": "Portuguese closing signals. Brazilian + European variants.",
-
   "explicit": [
     "^/(fechar|encerrar|bye|tchau)\\b",
     "(?:^|\\s)/(fechar|encerrar|bye|tchau)\\b"
   ],
-
-  "high_confidence": [
-    "^(ok(ay)?[,.\\s]+)?tchau+\\b",
-    "^(ok(ay)?[,.\\s]+)?tchau+!*$",
-    "\\baté (logo|mais|amanhã|breve|a próxima)\\b",
-    "\\bboa noite\\b",
-    "\\bfalou[!.\\s]*$",
-    "\\bvaleu[,.!\\s]*(tchau)?[!.\\s]*$",
-    "\\b(é|foi) isso\\b",
-    "\\bera isso\\b",
-    "\\bencerrar\\b",
-    "\\bencerrando\\b",
-    "\\b(termina|fecha|encerra)\\s+por\\s+(hoje|agora)\\b",
-    "\\bnos falamos\\b",
-    "\\btô indo\\b",
-    "\\bestou indo\\b",
-    "^pronto[!.\\s]*$",
-    "^obrigad[oa][!.\\s]*$",
-    "^valeu[!.\\s]*$",
-    "\\bobrigad[oa],? (é|foi|era) isso\\b"
+  "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` (ordering it) and `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
+  "close": [
+    "(?:(?:voce )?pode(?:mos)? |vamos |quero )?(?:(?:encerr|fech)(?:a|e|ar|emos|amos)|(?:termin|finaliz)(?:a|ar)) (?:a |esta |essa |nossa |minha )?sessao(?: de hoje)?(?: e salv(?:a|ar|e)(?: tudo)?)?"
   ],
-
-  "ambiguous": [
-    "^ok(ay)?[!.\\s]*$",
-    "^beleza[!.\\s]*$",
-    "^legal[!.\\s]*$",
-    "^perfeito[!.\\s]*$",
-    "^ótim[oa][!.\\s]*$",
-    "^parece bom[!.\\s]*$"
+  "goodbyes": [
+    "tchau+|tchauzinho|bye+",
+    "ate (?:logo|mais|amanha|breve|a proxima|depois)",
+    "boa noite",
+    "falou",
+    "nos vemos(?: (?:amanha|depois|logo))?",
+    "(?:e|foi|era) (?:isso|tudo) por hoje",
+    "(?:encerrar|encerrando|encerramos|encerra|termina|terminamos|fecha|fechamos|paramos)(?: por (?:hoje|aqui))",
+    "(?:a gente se fala|nos falamos)(?: (?:amanha|depois))?",
+    "(?:estou|to) indo|tenho que ir|vou dormir",
+    "(?:flw|vlw flw)",
+    "ate (?:segunda|terca|quarta|quinta|sexta|sabado|domingo)",
+    "(?:e |foi |era )?(?:so )?isso por hoje|por hoje e (?:so|isso|tudo)|isso (?:e|foi) tudo por hoje|e so por hoje",
+    "(?:acabou|chega) por hoje|(?:vamos )?parar por aqui",
+    "a gente se ve|preciso ir|vou nessa",
+    "continuamos amanha|amanha continuamos",
+    "(?:e|era) (?:isso|tudo) (?:muito )?obrigad[oa]",
+    "terminei por hoje|xau+",
+    "salva(?: tudo)? e (?:fecha|encerra)(?: a sessao)?"
   ],
-
+  "maybe": [
+    "pronto",
+    "(?:muito )?obrigad[oa]",
+    "valeu",
+    "(?:e|foi|era) (?:isso|tudo)(?: por agora)?",
+    "encerrar|encerrando",
+    "ok(?:ay)?|beleza|legal|perfeito|otim[oa]|parece bom",
+    "e so isso|isso e tudo",
+    "bom descanso",
+    "🙏"
+  ],
+  "courtesies": [
+    "ok(?:ay)?|beleza|legal|perfeito|otimo|entao|bom|muito bem|e|sim|por (?:hoje|agora)|claude",
+    "(?:muito )?obrigad[oa](?: por tudo)?|valeu",
+    "(?:eu )?acho que|vamos|pode|nao se preocup[ae]",
+    "(?:um )?abracos?|se cuida|bom descanso",
+    "por favor|galera|pessoal|gente|bjs|beijos?|durma bem",
+    "(?:bom|otimo|excelente) trabalho(?: hoje)?"
+  ],
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
-    "^[\\s]*🙏[\\s]*$",
     "^[\\s]*✌️?[\\s]*$"
   ],
-
-  "false_positive_guards": [
-    {
-      "_comment": "Don't match 'tchau' inside quotes",
-      "pattern": "[\"'`].*\\b(tchau|bye|valeu)\\b.*[\"'`]"
-    },
-    {
-      "_comment": "Don't match 'pronto para X' — user describing readiness",
-      "pattern": "\\bpronto\\s+para\\s+\\w+"
-    },
-    {
-      "_comment": "Don't match 'beleza, agora/então' transitions",
-      "pattern": "^(beleza|ok(ay)?)[,.\\s]+(agora|então|continua|vamos)\\b"
-    },
-    {
-      "_comment": "Don't match meta-questions about close signals",
-      "pattern": "\\b(o que|como|por que|quando|quem|define|explica|significa)\\b.{0,40}\\b(tchau|valeu|falou|obrigad[oa]|pronto)\\b"
-    },
-    {
-      "_comment": "Don't match question-form prompts ending in '?'",
-      "pattern": "\\b(tchau|valeu|falou|obrigad[oa]|pronto)\\b[^?]*\\?\\s*$"
-    }
+  "strict_guards": [],
+  "_negations_comment": "Words that cancel a command or one of the person's own closing phrases just after them: \"não encerre a sessão\".",
+  "negations": [
+    "n[ãa]o",
+    "nunca",
+    "jamais"
   ]
 }

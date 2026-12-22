@@ -324,7 +324,7 @@ if [[ -f "$SKILL_DIR/scripts/test-closing-signals.py" ]]; then
   # CLOSING_SIGNAL_DETECTION / VAULT_ROOT / ANTHROPIC_API_KEY -- so an ambient
   # CLOSING_SIGNAL_LANGS reaches the child and fails a check about working code.
   if env -u CLOSING_SIGNAL_LANGS python3 "$SKILL_DIR/scripts/test-closing-signals.py" >/dev/null 2>&1; then
-    ok "test-closing-signals.py 74/74"
+    ok "test-closing-signals.py"
   else
     fail "test-closing-signals.py had failures"
   fi

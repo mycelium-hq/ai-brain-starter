@@ -551,9 +551,9 @@ Then go to Phase 24.5.
 
 After the handoff link, do a quick verbal pointer to how the close works. This is the last setup beat. Say in PRIMARY_LANGUAGE:
 
-**EN:** "One more thing. When you're done with a session, just say 'bye' or 'thanks, that's all' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. If you ever want to be explicit, type `/wrap-up` or `/close`. To roll back the most recent close, run `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. That's it."
+**EN:** "One more thing. When you're done with a session, just say 'bye' or 'that's all for today' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. If you ever want to be explicit, type `/wrap-up` or `/close`. To roll back the most recent close, run `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. That's it."
 
-**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'listo, gracias' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Si querés ser explícito, escribí `/cerrar` o `/wrap-up`. Para deshacer el último cierre: `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. Eso es todo."
+**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'eso es todo por hoy' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Si querés ser explícito, escribí `/cerrar` o `/wrap-up`. Para deshacer el último cierre: `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. Eso es todo."
 
 Why this phase matters: the close cascade is the most active piece of the setup, firing on every "bye". If users don't know it exists or don't trust it, they keep typing `/wrap-up` defensively (annoying) or skip closes entirely (lost context). One sentence pointing at the natural-language path is enough to flip default behavior to trust.
 
@@ -587,13 +587,12 @@ Why this phase matters: install completion is the moment of highest motivation A
 
 Trigger the cascade now by treating "install completed Phase 24.6" as equivalent to the user saying "bye." Run the standard close protocol:
 
-1. Phase 0 timestamp
-2. Phase 0b incomplete-work gate (any failed installs, deferred backups, missing wearables/labs the user wanted to come back to — surface them in the session file)
-3. Phases 0c-0e cleanup + health checks
-4. Phase 1 conversation scan — capture every personal-context revelation that didn't already land in About Me / CLAUDE.md via the universal capture rule. Most should already be there; this is the safety net.
-5. Phase 2 session file write at `⚙️ Meta/Sessions/{timestamp}-install.md`. Include: what got installed (skills, MCPs, plugins, themes), what choices the user made (folder structure, journal time, panel roster picks, wearable / lab status, tools wired), what's pending (lab PDF upload, granola LaunchAgent install, any unfinished items)
-6. Phase 2b git snapshot — commits everything to the vault's local git so the install state is recoverable
-7. Phase 3 aggregators — rebuilds Last Session.md so the user's NEXT session opens with full context about yesterday's install
+1. Phase 0a — one command runs the health checks and rebuilds Last Session.md and Decision Log.md
+2. Phase 0b — what is unfinished (any failed installs, deferred backups, missing wearables/labs the user wanted to come back to: list them in the session file)
+3. Phase 1 — read the conversation once and capture every personal-context revelation that didn't already land in About Me / CLAUDE.md via the universal capture rule. Most should already be there; this is the safety net.
+4. Phase 2 session file write at `⚙️ Meta/Sessions/{timestamp}-install.md`. Include: what got installed (skills, MCPs, plugins, themes), what choices the user made (folder structure, journal time, panel roster picks, wearable / lab status, tools wired), what's pending (lab PDF upload, granola LaunchAgent install, any unfinished items)
+5. Phase 2b — save a copy: a vault with git commits it, one without git sends its off-machine copy
+6. Phase 4 — say goodbye in one line. The Stop hook then rebuilds Last Session.md, so the user's NEXT session opens with today's install
 
 After the cascade completes, run a self-verification check before saying goodbye. Invoke the `diagnose` skill (it landed during Phase 0 bootstrap) via the Skill tool with `skill: diagnose`. The skill scans the installed state and returns a green/yellow/red report covering:
 - CLAUDE.md exists at vault root with required sections

@@ -21,14 +21,12 @@ irreducibly creative work (conversation scan + verbatim capture).
 Behavior contract:
   - Reads user prompt from stdin (Claude Code hook contract)
   - Detects close signal via language-pack regex + optional Haiku fallback
-  - The shared packs' natural-language tiers only look at SHORT prompts
-    (SHORT_PROMPT_MAX_CHARS) and anchor ^/$ to the whole message or to its
-    last line, so a line ending in "listo" inside a pasted handoff is not a
-    sign-off; the explicit slash-command tier and the user's custom phrases
-    fire at any length
-  - A close phrase with a negation just before it in the same clause ("don't
-    close this session", "no cerremos esta sesión") is not a close, in the
-    custom, explicit and high_confidence tiers alike (see is_negated)
+  - The shared packs' goodbyes only count in SHORT prompts
+    (SHORT_PROMPT_MAX_CHARS) and only as a clause of their own (see
+    clause_signal); the explicit slash-command tier and the user's custom
+    phrases fire at any length
+  - A command or custom phrase with a negation just before it in the same
+    clause is not a close (see is_negated)
   - Runs FAST prep (timestamp, paths, marker file, decisions-with-empty-outcome
     list, recently-touched-files list, session-file shell pre-build)
   - Returns additionalContext that injects all of the above plus the cascade
@@ -82,6 +80,7 @@ import re
 import shlex
 import sys
 import time
+import unicodedata
 from pathlib import Path
 from datetime import datetime
 
@@ -188,14 +187,118 @@ def find_repo_root() -> Path:
     return candidate
 
 
+def _plain(text: str) -> str:
+    """Small letters, no accents, straight apostrophes: "Hasta MAÑANA" and the
+    "hasta manana" people type on a phone are the same words."""
+    decomposed = unicodedata.normalize("NFD", text.replace("’", "'").lower())
+    return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
+
+
+def _clauses(text: str) -> list[str]:
+    """The message cut at every punctuation mark, emoji, new line and "but"."""
+    return [" ".join(part.split())
+            for part in re.split(r"[^\w\s']+|\n|\b(?:but|pero)\b", _plain(text))
+            if part.strip(" '")]
+
+
+class Phrases:
+    """One language's `close`, `goodbyes`, `maybe` and `courtesies`."""
+
+    LONGEST = 9  # words in the longest phrase of a pack
+    KINDS = ("courtesy", "maybe", "goodbye", "close")
+
+    def __init__(self, pack: dict):
+        def any_of(phrases: list[str]) -> re.Pattern:
+            return re.compile("(?:" + "|".join(map(_strip_marks, phrases or ["(?!)"])) + ")")
+
+        self._ranks = [any_of(pack.get(k, [])) for k in ("courtesies", "maybe", "goodbyes", "close")]
+        self.emoji = {p for p in pack.get("maybe", []) if not re.search(r"\w", p)}
+
+    def _read(self, words: list[str], yes: re.Pattern | None = None) -> list[int | None]:
+        """For each i, the strongest thing the first i words say when they are
+        phrases from end to end (an index of KINDS), else None.
+
+        Word by word on purpose: the same thing as one regex repeats a choice
+        between overlapping phrases, which took minutes on "gracias gracias...".
+        """
+        best: list[int | None] = [0] + [None] * len(words)
+        for start, sofar in enumerate(best):
+            if sofar is None:
+                continue
+            for end in range(start + 1, min(len(words), start + self.LONGEST) + 1):
+                said = " ".join(words[start:end])
+                rank = next((r for r in (3, 2, 1, 0) if self._ranks[r].fullmatch(said)),
+                            0 if yes and yes.fullmatch(said) else None)
+                if rank is None:
+                    continue
+                best[end] = max(sofar, rank, best[end] or 0)
+        return best
+
+    def kind(self, clause: str) -> str:
+        """One of KINDS, "and close" ("send it and close the session") or "work"."""
+        if clause in ("no", "nao"):  # "no, eso es todo"; in "no es todo" it negates
+            return "courtesy"
+        words = clause.split()
+        rank = self._read(words)[-1]
+        if rank is not None:
+            return self.KINDS[rank]
+        for i, word in enumerate(words):
+            if word in ("and", "then", "y", "e") and self._read(words[i + 1:])[-1] == 3:
+                return "and close"
+        return "work"
+
+    def agrees(self, clause: str) -> bool:
+        return self._read(clause.split(), re.compile(_YES))[-1] is not None
+
+
+def _strip_marks(pattern: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", pattern)
+                   if unicodedata.category(c) != "Mn")
+
+
+def clause_signal(text: str, languages: list[Phrases]) -> tuple[str | None, str | None]:
+    """The goodbye a short message ends in, and the words that say it.
+
+    Only courtesies around it: they are leaving. After anything else a goodbye,
+    or "close the session", only might be one, because the rest may be a request
+    or a text they want written ("improve this: Hi Tom, thanks. See you
+    tomorrow", "if they are idle, end the session"), so Claude asks. A "maybe" counts alone, never after work: "Son tres: Ana,
+    Juan y Pedro. Eso es todo" goes on. In a question only "can you close the
+    session?" counts, alone.
+    """
+    clauses = _clauses(text)
+    best: tuple[str | None, str | None] = (None, None)
+    for phrases in languages:
+        if not clauses:
+            if text.strip(" \ufe0f") in phrases.emoji:
+                return ("ambiguous", text)
+            continue
+        kinds = [phrases.kind(c) for c in clauses]
+        last = next((i for i in reversed(range(len(kinds))) if kinds[i] != "courtesy"), None)
+        if last is None or kinds[last] == "work":
+            continue
+        said, busy = clauses[last], {"work", "and close"} & set(kinds)
+        if "?" in text and (busy or kinds[last] != "close"):
+            continue
+        if kinds[last] == "close" and all(  # "sí, cierra la sesión"
+                k == "courtesy" or phrases.agrees(c) for k, c in zip(kinds[:last], clauses)):
+            return ("high_confidence", said)
+        if not busy and phrases.kind(" ".join(clauses)) in ("goodbye", "close"):
+            return ("high_confidence", " ".join(clauses))  # "thanks, that's all"
+        if not busy and "goodbye" in kinds:
+            return ("high_confidence", clauses[kinds.index("goodbye")])
+        if kinds[last] != "maybe" or not busy:
+            best = ("ambiguous", said)
+    return best
+
+
 def load_language_packs(langs: list[str]) -> dict:
     """Load JSON language packs and merge into a single rule set.
 
     strict_guards (codified 2026-05-25): override ALL tiers including
-    explicit + high_confidence. Used for unambiguous non-close contexts
+    explicit. Used for unambiguous non-close contexts
     (meta-discussion of close cascade, debugging, technical references)
-    where false positives are very costly. The original false_positive_guards
-    only suppress weak tiers (ambiguous / emoji_only).
+    where false positives are very costly.
 
     negations (codified 2026-10-31): each pack's list of negation words. They
     stay with the language that wrote them, because Spanish "no" is a negation
@@ -208,14 +311,12 @@ def load_language_packs(langs: list[str]) -> dict:
     pack_dir = repo / "templates" / "closing-signals"
     merged = {
         "explicit": [],
-        "high_confidence": [],
-        "ambiguous": [],
         "emoji_only": [],
-        "false_positive_guards": [],
         "strict_guards": [],
     }
     cues_by_pattern: dict[str, list[str]] = {}
     all_cues: list[str] = []
+    phrases: list[Phrases] = []
     for lang in langs:
         path = pack_dir / f"{lang.strip()}.json"
         if not path.is_file():
@@ -226,15 +327,19 @@ def load_language_packs(langs: list[str]) -> dict:
         except (json.JSONDecodeError, OSError) as e:
             log_debug(f"failed to load {path}: {e}")
             continue
+        try:
+            phrases.append(Phrases(data))
+        except re.error as e:
+            log_debug(f"bad phrase in {path}: {e}")
         for key in merged:
             merged[key].extend(data.get(key, []))
         cues = data.get("negations", [])
         all_cues.extend(cues)
-        for tier in ("explicit", "high_confidence"):
-            for pattern in data.get(tier, []):
-                cues_by_pattern.setdefault(pattern, []).extend(cues)
+        for pattern in data.get("explicit", []):
+            cues_by_pattern.setdefault(pattern, []).extend(cues)
     merged["negations"] = cues_by_pattern
     merged["all_negations"] = all_cues
+    merged["phrases"] = phrases
     return merged
 
 
@@ -413,17 +518,17 @@ def is_negated(text: str, start: int, cues: list[str]) -> bool:
 
 def _live_match(
     pattern: str, text: str, cues: list[str], flags: int = re.IGNORECASE
-) -> bool:
-    """True when `pattern` matches `text` somewhere no negation cancels it.
+) -> str | None:
+    """The words `pattern` matches somewhere no negation cancels it.
 
     Looks at every match, not just the first, so "don't close this session yet.
     OK, close this session now." still closes on the second one.
     """
     for m in re.finditer(pattern, text, flags):
         if not is_negated(text, m.start(), cues):
-            return True
+            return m.group(0).strip()
         log_debug(f"negated, skipping match of {pattern!r} at {m.start()}")
-    return False
+    return None
 
 
 def classify_signal(
@@ -433,7 +538,7 @@ def classify_signal(
     suppress: list[str] | None = None,
     custom_only: bool = False,
 ) -> tuple[str | None, str | None]:
-    """Return (confidence, matched_pattern) or (None, None) if no match.
+    """Return (confidence, the words they said) or (None, None) if no match.
 
     Confidence levels: explicit > high > ambiguous > emoji.
 
@@ -449,20 +554,10 @@ def classify_signal(
 
     text = prompt.strip()
 
-    # Strong-tier matches (custom, explicit, high_confidence) OVERRIDE
-    # false-positive guards. The guard is meant to catch "okay let's continue"
-    # mid-conversation transitions — NOT to suppress "okay let's close this
-    # session" which contains a clear close verb. Fix shipped 2026-05-12 after
-    # an "Okay, let's close this session" prompt was silently suppressed by the
-    # `^ok(ay)?[,.\s]+(let'?s|now)...` guard despite high_confidence pattern
-    # `\b(let'?s\s+)?close\s+(this|the)\s+session\b` also matching.
-
     # STRICT guards (codified 2026-05-25): override EVERYTHING, including
-    # explicit/high_confidence/custom. Use only for unambiguous non-close
+    # explicit/custom. Use only for unambiguous non-close
     # contexts where false positives are very costly. Checked FIRST so
-    # meta-discussion of close cascade never fires a stub. The original
-    # FP guards remain for weak-tier-only suppression — strict guards do
-    # NOT override the user's custom patterns, those still win.
+    # meta-discussion of close cascade never fires a stub.
     if is_false_positive(text, packs.get("strict_guards", [])):
         log_debug("strict guard matched, suppressing ALL tiers")
         return (None, None)
@@ -478,17 +573,18 @@ def classify_signal(
     # Quoted phrases are content; a custom close elsewhere still participates.
     signal_text = _without_quoted_content(text)
 
-    # User custom patterns are highest authority — always win, FP guard skipped.
+    # User custom patterns are highest authority — always win.
     # The one thing that still cancels them is a negation just before the phrase
     # ("don't close this session" holds the literal phrase and asks for the
     # opposite). A custom phrase has no language, so every pack's cues apply.
     custom_cues = packs.get("all_negations", [])
     for pattern in custom:
         try:
-            if _live_match(
+            said = _live_match(
                 pattern, signal_text, custom_cues, re.IGNORECASE | re.MULTILINE
-            ):
-                return ("explicit", pattern)
+            )
+            if said:
+                return ("explicit", said)
         except re.error:
             continue
 
@@ -501,70 +597,26 @@ def classify_signal(
         log_debug("customOnly set and no custom match — skipping shared pack tiers")
         return (None, None)
 
-    # A sign-off is short and it ENDS the message; a pasted brief, spec, or
-    # handoff is work, not a wave. Three false positives in nine days on one
-    # Spanish vault ("ya está" and "Borrador listo" as inner lines of multi-line
-    # handoffs, "estoy listo para el día" as a readiness statement) shared two
-    # causes: re.MULTILINE let every $-anchored sign-off pattern match the end
-    # of ANY line, and the length of the message was never considered.
-    #
-    # The shared language-pack tiers are therefore matched against the whole
-    # message WITHOUT MULTILINE (so `$` is the true end of the message) and,
-    # separately, against its last line alone (so a `^bye`-shaped pattern still
-    # recognizes "All good.\nbye" — the goodbye is on the last line, where a
-    # goodbye belongs). An inner line ending in "listo" satisfies neither. The
-    # natural-language tiers additionally only look at short prompts. The
-    # `explicit` tier (slash commands like /close, /cerrar) still fires at any
-    # length — typing a command is deliberate — and the user's own custom
-    # phrases keep their original semantics for the same reason.
+    # A command such as /close counts anywhere and at any length, because typing
+    # one is deliberate, unless a word of its own language negates it. The rest
+    # looks only at short messages: a pasted brief or handoff is work, not a wave.
     is_short = len(text) <= SHORT_PROMPT_MAX_CHARS
-    last_line = signal_text.splitlines()[-1].strip() if "\n" in signal_text else signal_text
-
-    # A negation cancels a pack match the same way ("don't close this session",
-    # "we're not wrapping up yet", "no es todo por hoy"). Each pattern is checked
-    # against the cues of the pack it came from only: English "no thanks, that's
-    # all" must not be read through Spanish "no".
     cues_by_pattern = packs.get("negations", {})
-
-    def _pack_match(pattern: str) -> bool:
-        cues = cues_by_pattern.get(pattern, [])
-        if _live_match(pattern, signal_text, cues):
-            return True
-        return last_line != signal_text and _live_match(pattern, last_line, cues)
-
-    # Strong tiers (explicit, high_confidence) override FP guards
-    for level in ("explicit", "high_confidence"):
-        if level == "high_confidence" and not is_short:
-            log_debug("prompt too long for high_confidence sign-off detection, skipping tier")
-            continue
+    for level in ("explicit", "emoji_only"):
+        if level != "explicit" and not is_short:
+            log_debug("prompt too long for a goodbye, skipping")
+            return (None, None)
         for pattern in packs.get(level, []):
             try:
-                if _pack_match(pattern):
-                    log_debug(f"matched [{level}] (FP guard bypassed): {pattern}")
-                    return (level, pattern)
+                said = _live_match(pattern, signal_text, cues_by_pattern.get(pattern, []))
             except re.error as e:
                 log_debug(f"bad pattern '{pattern}': {e}")
                 continue
+            if said:
+                log_debug(f"matched [{level}]: {pattern}")
+                return (level, said)
 
-    # For weaker tiers (emoji_only, ambiguous), apply FP guards
-    if not is_short:
-        log_debug("prompt too long for weak-tier sign-off detection, skipping")
-        return (None, None)
-    if is_false_positive(text, packs.get("false_positive_guards", [])):
-        log_debug("false-positive guard matched (no strong-tier match), skipping")
-        return (None, None)
-
-    for level in ("emoji_only", "ambiguous"):
-        for pattern in packs.get(level, []):
-            try:
-                if _pack_match(pattern):
-                    log_debug(f"matched [{level}]: {pattern}")
-                    return (level, pattern)
-            except re.error as e:
-                log_debug(f"bad pattern '{pattern}': {e}")
-                continue
-
-    return (None, None)
+    return clause_signal(signal_text, packs.get("phrases", []))
 
 
 def ambiguous_haiku_check(prompt: str) -> bool:
@@ -691,29 +743,45 @@ def verify_meta_dir(meta_dir: Path) -> tuple[bool, str]:
     return True, ""
 
 
+def _records(transcript_path: str):
+    """The conversation's own records, without what subagents said."""
+    with open(transcript_path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict) and not rec.get("isSidechain"):
+                yield rec
+
+
+# "user" records nobody typed: a command such as /model, a background task.
+_NOT_TYPED = ("<command-", "<local-command-", "<bash-", "<task-notification>")
+
+
 def count_user_messages(transcript_path: str | None) -> int:
-    """Count user messages in the transcript to enforce skip-if-trivial rule."""
+    """How many messages the person wrote, for the short-chat rule."""
     if not transcript_path:
         return 99  # unknown — assume substantive
-    p = Path(transcript_path)
-    if not p.is_file():
-        return 99
+    if not Path(transcript_path).exists():
+        return 0  # Claude Code creates it after the first message
     count = 0
     try:
-        with p.open("r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if rec.get("type") == "user" or (
-                    isinstance(rec.get("message"), dict)
-                    and rec["message"].get("role") == "user"
-                ):
-                    count += 1
+        for rec in _records(transcript_path):
+            message = rec.get("message")
+            message = message if isinstance(message, dict) else {}
+            if rec.get("type") != "user" and message.get("role") != "user":
+                continue
+            # A tool's answer is recorded as a "user" message too.
+            content = message.get("content")
+            if rec.get("isMeta") or rec.get("isCompactSummary") or (
+                    isinstance(content, list) and any(
+                        isinstance(b, dict) and b.get("type") == "tool_result"
+                        for b in content)):
+                continue
+            if _record_text(rec).lstrip().startswith(_NOT_TYPED):
+                continue
+            count += 1
     except OSError:
         return 99
     return count
@@ -737,9 +805,60 @@ def _record_text(rec: dict) -> str:
         return content
     if isinstance(content, list):
         return "".join(
-            blk.get("text", "") for blk in content if isinstance(blk, dict)
+            str(blk.get("text") or "") for blk in content if isinstance(blk, dict)
         )
     return ""
+
+
+# What Claude asks after an unclear "listo" or "thanks". A yes to it is a close.
+CLOSE_QUESTIONS = {
+    "en": "Shall I close the session and save everything?",
+    "es": "¿Quieres que cierre la sesión y guarde todo?",
+    "pt": "Quer que eu encerre a sessão e salve tudo?",
+}
+_YES = (r"(?:yes|yep|yeah|yup|sure|of course|sounds good|please(?: do)?|go ahead|do it|close it"
+        r"|s[iy]+p?|claro(?: que si)?|dale|vale|va|bueno|de una|orale|correcto|exacto|asi es|por supuesto"
+        r"|si quiero|por favor|porfa|hazlo|cierrala|cierra|guarda(?:lo)?(?: todo)?|save(?: it| everything)?"
+        r"|sim|isso(?: mesmo)?|com certeza|pode(?: sim| ser)?|claro que sim|beleza|encerra|salva(?: tudo)?"
+        r"|ok|okay|okey|listo|perfecto|perfect|great)")
+_NO_RE = re.compile(r"\b(?:no|nope|not|don't|nao|todavia|aun|but|pero|mas|antes|before|first|primero"
+                    r"|after|wait|espera\w*|later|yet)\b")
+
+
+def last_reply(transcript_path: str | None) -> str | None:
+    """The last text Claude wrote in this session. "" when it has not answered
+    yet, None when there is no transcript to tell by."""
+    if not transcript_path:
+        return None
+    if not Path(transcript_path).exists():
+        return ""
+    last = ""
+    try:
+        for rec in _records(transcript_path):
+            if rec.get("type") == "assistant":
+                last = _record_text(rec).strip() or last or "(no text)"
+    except OSError:
+        return None
+    return last
+
+
+def says_yes(prompt: str, languages: list[Phrases]) -> bool:
+    """A yes and nothing else: "sí, gracias", "ok, dale", 👍. "Sí, pero antes
+    agrega el total" and "no, gracias" are not."""
+    said = _plain(prompt)
+    if len(prompt) > 120 or "?" in prompt or _NO_RE.search(said):
+        return False
+    clauses = _clauses(prompt)
+    if not clauses:
+        return prompt.strip()[:1] in ("👍", "👌", "✅")
+    return bool(re.search(rf"\b{_YES}\b", said)) and all(
+        any(p.agrees(c) for p in languages) for c in clauses)
+
+
+def asked_to_close(reply: str | None) -> bool:
+    """Claude's last message ended in the question, with no other one after it."""
+    end = (reply or "")[-250:]
+    return any(q in end and "?" not in end.split(q)[-1] for q in CLOSE_QUESTIONS.values())
 
 
 def active_session_goal(transcript_path: str | None) -> str | None:
@@ -775,7 +894,7 @@ def active_session_goal(transcript_path: str | None) -> str | None:
                     rec = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                text = _record_text(rec)
+                text = _record_text(rec) if isinstance(rec, dict) else ""
                 if _GOAL_CMD not in text:
                     continue  # matched inside some other field, not a command
                 m = _GOAL_ARGS_RE.search(text)
@@ -1348,7 +1467,6 @@ def build_injected_context(
     captures_file: Path,
     pending_outcomes: list[str],
     is_trivial: bool,
-    is_ambiguous: bool,
     goal_condition: str | None = None,
     todo_files: list[Path] | None = None,
     offsite_warning: str = "",
@@ -1362,32 +1480,24 @@ def build_injected_context(
     inline so the model doesn't need to read a separate rule file.
     """
     if is_trivial:
+        kind, home = journal_seeds
+        if kind == SEEDS_HELD:
+            personal = ("This vault is shared: what they told you about themselves is not "
+                        "written anywhere. Say so in one line, so they can keep it.")
+        elif kind == SEEDS_PERSONAL and home:
+            personal = (f"This vault is shared: what they told you about themselves goes to "
+                        f"{home}, never here.")
+        else:
+            personal = "What they told you about themselves goes there too."
         # A live /goal blocks stopping regardless of how small the session was,
         # so the goal note survives the skip-if-trivial rule.
         return (
             f"SESSION CLOSE detected (signal: {matched!r}, confidence: {confidence}). "
-            f"This session is trivial (<5 user messages). Per the skip rule, "
-            f"skip the cascade and just say a clean goodbye. The Stop hook will "
-            f"still log a timestamp."
+            f"This was a short chat (<5 user messages), so skip the cascade and just "
+            f"say a warm goodbye. One exception, for what isn't saved yet, in their "
+            f"words: append what they decided or promised to {captures_file}. {personal}"
+            + (f"\n\n{offsite_warning}" if offsite_warning else "")
             + _goal_clear_block(goal_condition, trivial=True)
-        )
-
-    if is_ambiguous:
-        # User said "ok" or similar — confirm before running the heavy cascade
-        return (
-            f"POSSIBLE SESSION CLOSE detected (signal: {matched!r}, confidence: ambiguous). "
-            f"This could be a close, or it could be a mid-conversation transition. "
-            f"Before running the cascade, confirm in ONE short sentence: "
-            f"\"Wrapping up, or keeping going?\" — and then act on the answer. "
-            f"If they confirm close, follow the FULL cascade instructions below. "
-            f"If they keep going, just continue normally.\n\n"
-            + _full_cascade_block(
-                timestamp_human, timestamp_file, worktree, vault_root,
-                meta_dir, session_file, decisions_dir, captures_file,
-                pending_outcomes, goal_condition=None, todo_files=todo_files,
-                offsite_warning=offsite_warning, session_id=session_id,
-                journal_seeds=journal_seeds, others=others,
-            )
         )
 
     return (
@@ -1400,6 +1510,19 @@ def build_injected_context(
             offsite_warning=offsite_warning, session_id=session_id,
             journal_seeds=journal_seeds, others=others,
         )
+    )
+
+
+def unclear_goodbye_note(matched: str) -> str:
+    """For a bare "listo", "gracias" or "ok": the task comes first."""
+    asks = " / ".join(f'"{q}"' for q in CLOSE_QUESTIONS.values())
+    return (
+        f"POSSIBLE SESSION CLOSE (signal: {matched!r}, confidence: ambiguous). "
+        f"If you had asked them something, told them to do a step, or work is still "
+        f"open, this is their answer, and a goodbye inside a text they want written is "
+        f"part of that text: carry on and don't mention closing. Only when "
+        f"nothing is pending, end your reply with exactly this question, in their "
+        f"language: {asks} Close nothing before they say yes."
     )
 
 
@@ -1581,8 +1704,8 @@ def _workspace_routing_block(
     ASK BEFORE PHASE 2, in one message listing every held item word for word,
     and WAIT for the answer, as in Phase 0b. If everything belongs here, say
     nothing about this. This vault's to-do file and Captures take only what
-    belongs here. Phase 1.8 posts only to this workspace, never another one,
-    unless the member said yes to it here.
+    belongs here. A team broadcast goes only to this workspace, never another
+    one, unless the member said yes to it here.
 """
     inbox_script = Path(__file__).resolve().parent.parent / "scripts" / "needs-a-home.py"
     if personal is not None:
@@ -1615,6 +1738,25 @@ NEEDS_A_HOME_ITEM"""
     Phase 4 adds "Held N for you to place." when any are held.
 """
     return pre, rule, step
+
+
+def _team_broadcast_block() -> str:
+    """The team message, only for someone who installed that companion skill."""
+    skill = Path.home() / ".claude" / "skills" / "team-broadcast"
+    if not (skill / "scripts" / "auto-send.py").is_file():
+        return ""
+    return f"""PHASE 1.8 — TEAM BROADCAST (after the Phase 2 writes):
+The team-broadcast skill is installed. If this session shipped, decided or
+unblocked something the team should know about, post the plain recap this
+conversation already showed the user, once per workspace it matters to:
+
+  python3 "{skill / 'scripts' / 'auto-send.py'}" <workspace> \\
+    --trigger session-close --body-file <file>
+
+Skip it for housekeeping, for anything personal (journaling, coaching,
+calendar, finance), or if it was already sent. Use --dry-run first when unsure.
+If it fails, say so in the summary. Mention where you posted there too.
+"""
 
 
 def _full_cascade_block(
@@ -1717,7 +1859,7 @@ runs whichever sub-scripts are installed and skips the rest (never fatal):
 
   bash "{runner}"{runner_session}
 {session_note}
-After it finishes, walk the remaining Phases (0b -> 1 -> 2 -> 2b -> 3) below. Do
+After it finishes, walk the remaining Phases (0b -> 1 -> 2 -> 2b -> 4) below. Do
 NOT re-walk 0c/0d/0e by hand — the runner already did those."""
     else:
         phase_0a = f"""PHASE 0a — DETERMINISTIC AGGREGATION (run by hand; the canonical
@@ -1726,7 +1868,7 @@ have not re-synced scripts, and NOT a blocker). Run whichever of these exist
 under "{meta_dir}/scripts/", each non-fatal, with VAULT_ROOT set:
   - aggregate-sessions.py    (refreshes Last Session.md)
   - aggregate-decisions.py   (refreshes the Decision Log)
-Then walk Phases 0b -> 1 -> 2 -> 2b -> 3 below."""
+Then walk Phases 0b -> 1 -> 2 -> 2b -> 4 below."""
     # Phase 2b depends on how the vault keeps its history. A vault inside a git
     # work tree commits its close artifacts (vault-safe-commit.sh). A vault kept
     # as a plain folder has nothing to commit: its off-machine copy is made some
@@ -1746,7 +1888,7 @@ this, which was wrong: the verify hook fires BEFORE the post-Stop hook,
 so trusting auto-commit causes a hard block + forced re-run.
 
 The post-Stop hook handles ONLY: aggregators (aggregate-sessions.py /
-aggregate-decisions.py), retention cleanup (stubs >7d), worktree-archive
+aggregate-decisions.py), retention cleanup (moves notes >7d to Archive), worktree-archive
 preparation. It does NOT auto-commit; that is Phase 2b above and it is
 your job before goodbye."""
     elif offsite.is_file():
@@ -1760,13 +1902,13 @@ machine now, not at the next scheduled backup:
 Quote its last line in the close summary. If it fails, or says another run is
 still going, say so there too; the vault's scheduled backup still runs.
 
-The post-Stop hook handles ONLY: aggregators, retention cleanup (stubs >7d)
+The post-Stop hook handles ONLY: aggregators, retention cleanup (moves notes >7d to Archive)
 and worktree-archive preparation."""
     else:
         phase_2b = """NO COMMIT STEP. This vault is not a git repository, so there is nothing to
 commit and vault-safe-commit.sh does not apply. Move on.
 
-The post-Stop hook handles ONLY: aggregators, retention cleanup (stubs >7d)
+The post-Stop hook handles ONLY: aggregators, retention cleanup (moves notes >7d to Archive)
 and worktree-archive preparation."""
     return f"""SESSION CLOSE — pre-resolved context (use these exact values):
 
@@ -1786,13 +1928,6 @@ PHASE 0b — Incomplete-work gate (DO THIS AFTER 0a, before any writes):
 Surface any background tasks still running, pipeline phases killed mid-run,
 errors not retried. Ask the user "finish now, or defer?" Wait for their call.
 If nothing incomplete: say "No incomplete work" and proceed.
-
-PHASE 0c / 0d / 0e — covered in Phase 0a (by the runner if installed, else the
-manual aggregation). Listed below only as reference for what 0a covered; do not
-re-execute these by hand.
-  Phase 0c — Consumable-artifact cleanup: scans Handoffs/ + consumes_when frontmatter.
-  Phase 0d — Orphan task-list guard: runs check-orphan-task-lists.py.
-  Phase 0e — Launchd health check: runs check-launchd-health.sh.
 
 PHASE 1 — Single-pass conversation scan (compose all in memory before writing):
   • Belief shifts: did the user end the session believing something different?
@@ -1833,74 +1968,10 @@ PHASE 2 — Batch writes (one tool-call block, append never overwrite):
 PHASE 2b — vault-safe-commit, or the off-machine copy in a vault with no git:
 {phase_2b}
 
-Phases 0c/0d/0e and the Phase 3 audit are MODEL-SIDE. The post-Stop hook
-does NOT run them.
-
-PHASE 1.8 — TEAM BROADCAST (per workspace, MODEL-SIDE, OPT-IN; physically
-here in run order because broadcasts must follow Phase 2 writes — the
-"1.8" name matches the canonical reference in chief-of-staff/SKILL.md):
-SKIP this phase entirely unless the OPTIONAL companion skill is installed:
-  ~/.claude/skills/team-broadcast/scripts/auto-send.py
-If absent (the common case for solo / personal-vault users): do nothing,
-do not narrate, move on to Phase 3. The companion skill is install-it-
-yourself; ai-brain-starter does NOT auto-install it.
-
-If installed AND this session shipped, decided, or unblocked anything
-the team should know about, broadcast via:
-
-  python ~/.claude/skills/team-broadcast/scripts/auto-send.py \\
-    {{onde|mycelium}} --trigger session-close --body-file <file>
-
-Use --body-file with the plain 5th-grader recap THIS conversation already
-showed the user (do NOT re-derive or re-scan; --allow-rescan is an escape
-hatch, not the default). Body lives in scratchpad; the script consumes
-+ removes it after posting.
-
-Per-workspace rule: post to EACH workspace where the work is materially
-relevant. A typical product-ticket ship -> that product's workspace only.
-A change to a shared substrate (an *-mcp, a public skill) -> the
-substrate's workspace. Cross-umbrella work -> both.
-
-SKIP conditions (broadcast nothing):
-  - Tiny / housekeeping session (close cascade alone, no substantive ship)
-  - Personal-only work (journaling, coaching, calendar, finance)
-  - Already broadcast earlier this session
-
-Dry-run first (--dry-run) when uncertain about content or audience; go
-live once the dry-run output reads clean. Audit log is automatic.
-
-If a workspace's Slack creds are missing, the script fails loud — do NOT
-silently swallow. Report the failure in Phase 4 + add a to-do to fix the
-creds.
-
-PHASE 3 — Functional audit (conditional, MODEL-SIDE):
-If this session shipped code or docs to a PUBLIC REPO that users download
-(ai-brain-starter, humanizer, mycelium-site, any *-mcp, etc.), run the
-6-step audit before close:
-  1. Syntax: `python3 -m py_compile` every new/modified .py;
-     `bash -n` every new/modified .sh;
-     `python3 -c "import json; json.load(open(...))"` every new/modified .json.
-  2. Path resolution: grep every `~/.claude/skills/...` path in docs/templates
-     against the actual filesystem. Every path must resolve.
-  3. Orphan scan: grep every new file under hooks/, scripts/, templates/
-     against the docs that should reference it. Unreferenced = invisible.
-  4. Smoke test: invoke each new script with `--help` or minimal args.
-  5. Misleading copy: search shipped docs for "this hook blocks X" /
-     "three gates enforce Y" that imply auto-installation. If the artifact
-     isn't auto-installed, rewrite to "opt-in, install via:".
-  6. Relative link check: resolve every `](...)` relative link in modified
-     README/docs against the filesystem.
-Report: "Audit: N python OK, M bash OK, K JSON OK, P paths resolved,
-Q orphans found + fixed, R smoke tests passed."
-If session shipped to a public repo and you SKIP this audit, you've left
-the close cascade incomplete. CI covers the bulk-mechanical checks
-(syntax, em-dash, cross-reference) but does NOT cover smoke tests,
-misleading copy, or unreferenced files. The audit catches what CI can't.
-
-PHASE 4 — Final summary (one line, after audit if Phase 3 fired):
+{_team_broadcast_block()}
+PHASE 4 — Final summary (one line):
 "Filed X seeds, Y to-dos (yours: A, delegations: B), Z decisions, checked
-off M items[, broadcast to <workspaces> if Phase 1.8 fired]. Anything I
-missed?"
+off M items. Anything I missed?"
 
 Then say goodbye in the user's primary language, warm, no machinery
 narration.{_goal_clear_block(goal_condition)}"""
@@ -1995,8 +2066,26 @@ def main() -> int:
         # Hybrid: ambiguous matches OR no match get a Haiku second look
         if confidence in (None, "ambiguous"):
             if ambiguous_haiku_check(prompt):
-                confidence = confidence or "high_confidence"
+                confidence = "high_confidence"
                 matched = matched or prompt[:60]
+
+        # The transcript can be long: read it only when the answer depends on it.
+        if confidence in (None, "ambiguous"):
+            if says_yes(prompt, packs["phrases"]) and asked_to_close(last_reply(transcript_path)):
+                confidence, matched = "high_confidence", prompt[:60]
+                signal_seen["matched"] = matched
+        elif confidence != "explicit" and count_user_messages(transcript_path) <= 1 \
+                and last_reply(transcript_path) == "":
+            confidence = None  # the first message: "buenas noches" says hello
+
+        if confidence == "ambiguous":
+            # Nothing is written and no marker is left: this may be an answer in
+            # the middle of a task. Outside a vault there is nothing to save.
+            if find_meta_dir(vault_root).is_dir():
+                emit_context(unclear_goodbye_note(matched or ""))
+            else:
+                emit_passthrough()
+            return 0
 
         if confidence is None:
             log_debug(f"no signal match in: {prompt[:80]!r}")
@@ -2041,8 +2130,6 @@ def main() -> int:
         user_msg_count = count_user_messages(transcript_path)
         is_trivial = user_msg_count < 5
 
-        is_ambiguous = (confidence == "ambiguous")
-
         # Pre-build session file shell unless trivial. The name carries the
         # session id: minute + worktree alone collides across parallel
         # sessions on the same checkout (see session_file_stem).
@@ -2073,7 +2160,6 @@ def main() -> int:
             "session_file": str(session_file),
             "user_msg_count": user_msg_count,
             "is_trivial": is_trivial,
-            "is_ambiguous": is_ambiguous,
             "elapsed_ms": int((time.time() - start) * 1000),
         })
 
@@ -2090,7 +2176,6 @@ def main() -> int:
             captures_file=captures_file,
             pending_outcomes=pending_outcomes,
             is_trivial=is_trivial,
-            is_ambiguous=is_ambiguous,
             goal_condition=active_session_goal(transcript_path),
             todo_files=todo_files,
             offsite_warning=offsite_vault_warning(vault_root, cwd),
