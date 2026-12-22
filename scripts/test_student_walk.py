@@ -645,10 +645,12 @@ OLD_PROTOCOL = (
     """at the vault root 2) ⚙️ Meta/Last Session.md 3) ⚙️ Meta/Current Priorities.md — Do NOT greet the user or """
     """respond until all three files have been read. This is non-negotiable."}}'""")
 OLD_UPDATER = (
-    'LAST=~/.claude/.ai-brain-starter-last-update; if [ ! -f "$LAST" ] || [ -n "$(find "$LAST" -mtime +6 2>/dev/null)" ]; '
-    'then touch "$LAST" && cd ~/.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null '
-    '&& if [ "$(git rev-parse HEAD 2>/dev/null)" != "$(git rev-parse origin/main 2>/dev/null)" ]; then '
-    "git pull --quiet origin main 2>/dev/null; fi; fi")
+    'cd ~/.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null && if [ "$(git '
+    'rev-parse HEAD 2>/dev/null)" != "$(git rev-parse origin/main 2>/dev/null)" ]; then echo \'{"hookSpecificOutput":'
+    '{"hookEventName":"UserPromptSubmit","additionalContext":"AI Brain Starter skill has an update available. Tell the '
+    'user: There is a newer version of the AI Brain Starter skill. Want me to update? If yes, run git pull in '
+    '~/.claude/skills/ai-brain-starter and read CHANGELOG.md to tell them what is new."}}\'; else echo '
+    '\'{"continue":true,"suppressOutput":true}\'; fi')
 
 
 def updates_reach_their_vault(s: Student) -> None:
@@ -658,15 +660,16 @@ def updates_reach_their_vault(s: Student) -> None:
     (s.home / ".claude.json").write_text(json.dumps({"projects": {str(s.vault): {}}}), encoding="utf-8")
     scripts = s.meta / "scripts"
     save, look = (f"bash '{(scripts / name).as_posix()}'" for name in ("session-end-hook.sh", "write-hook.sh"))
-    own = OLD_PROTOCOL.replace("in order:", "in order: 0) Mi agenda")[:-1] + " mine'"
+    own = OLD_PROTOCOL.replace("in order:", "in order: 0) Mi agenda")
+    copies = OLD_UPDATER.replace("; then echo", "; then cp -R ~/notes ~/copia; echo")
     def hook(*commands: str) -> list:
         return [{"hooks": [{"type": "command", "command": c} for c in commands]}]
     settings = s.vault / ".claude/settings.local.json"
     settings.parent.mkdir(exist_ok=True)
     before = {"permissions": {"allow": ["Read"]}, "hooks": {
         "UserPromptSubmit": hook(OLD_PROTOCOL) + hook(OLD_UPDATER, "echo mine")
-        + hook("python3 ~/.claude/hooks/vault-context.py") + hook(own),
-        "Stop": hook(save), "PostToolUse": hook(look)}}
+        + hook("python3 ~/.claude/hooks/vault-context.py") + hook(own, copies),
+        "SessionStart": [{"hooks": None}, 7], "Stop": hook(save), "PostToolUse": hook(look)}}
     settings.write_text(json.dumps(before, ensure_ascii=False, indent=2), encoding="utf-8")
     (scripts / "session-end-hook.sh").write_text("# an old one\n", encoding="utf-8")
 
@@ -685,9 +688,9 @@ def updates_reach_their_vault(s: Student) -> None:
                   "--hooks-source", REPO / "hooks.json"])
     after = json.loads(settings.read_text(encoding="utf-8"))
     left = [h["command"] for g in after["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
-    check(left == ["echo mine", own], "an update removes the old hooks and keeps theirs",
+    check(left == ["echo mine", own, copies], "an update removes the old hooks and keeps theirs",
           [left, done.stdout[-300:], done.stderr[-300:]])
-    check(all(after["hooks"][e] == before["hooks"][e] for e in ("Stop", "PostToolUse"))
+    check(all(after["hooks"][e] == before["hooks"][e] for e in ("SessionStart", "Stop", "PostToolUse"))
           and after["permissions"] == before["permissions"], "and keeps the rest of their settings", after)
     check(len(list(settings.parent.glob("settings.local.json.*"))) == 1, "with a copy of what was there",
           list(settings.parent.iterdir()))
