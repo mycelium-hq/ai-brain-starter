@@ -308,20 +308,7 @@ For now — just use it. Journal. Add notes. Ask me things. The system compounds
 
 "Last thing — and this might be the most underrated part. Every time we have a deep session, patterns form. A metaphor you use twice. A framework you keep reaching for. A decision logic that repeats. Without a capture habit, they evaporate. The Instinct Engine fixes that."
 
-Ask: "Do you want to set up a `/patterns` command that extracts recurring patterns from your sessions and turns them into captures — Originals files, new CLAUDE.md rules, concept notes?"
-
-If yes:
-
-Create `~/.claude/skills/patterns/` and copy the skill template from this repo:
-```bash
-mkdir -p ~/.claude/skills/patterns
-cp [REPO_PATH]/skills/patterns/SKILL.md ~/.claude/skills/patterns/SKILL.md
-```
-
-Then replace the `[VAULT]` placeholder with their actual vault path:
-```bash
-sed -i '' "s|\[VAULT\]|[VAULT_PATH]|g" ~/.claude/skills/patterns/SKILL.md
-```
+The `/patterns` skill is already installed. Never write or edit its file: an update replaces it.
 
 Add the `/patterns` routing to their CLAUDE.md (global at `~/.claude/CLAUDE.md` if it exists, or the vault root):
 

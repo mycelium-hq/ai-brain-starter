@@ -47,8 +47,8 @@ Easiest path: re-run `/setup-brain` and tell it "add the missing full-tier featu
 
 1. Read your existing CLAUDE.md to confirm your context.
 2. Install the two hooks (`scripts/graph-context-hook.sh`, panel-trigger-hook) per Phase 5.
-3. Generate the full advisory panel skill per Phase 10b (asks you to pick 5-7 voices first if you don't have a panel roster).
-4. Replace your light insights skill with the full version per Phase 18.
+3. Use the bundled panel and insights skills, which every update brings.
+4. Schedule them per Phase 18.
 5. Add a `/monthly` cron job alongside your existing weekly one.
 
 If you originally picked "full," you have nothing to add — you already have everything.

@@ -254,6 +254,56 @@ def one_meta_folder(s: Student) -> None:
           "a vault with a plain Meta folder works without a second one")
 
 
+def their_choices_survive_an_update(s: Student) -> None:
+    """Setup used to write a journal skill of their own over the bundled one."""
+    habit = {"en": "Swim twice a week", "es": "Nadar dos veces por semana"}[s.lang]
+    skills = s.home / ".claude/skills"
+    journal = skills / "daily-journal"
+    journal.mkdir(parents=True)
+    (journal / "SKILL.md").write_text(f"# Daily journal\n\n- {habit}\n", encoding="utf-8")
+    # A kit with a history of its own: CI checks this repo out without one.
+    kit = s.home / "kit"
+    bundled = kit / "skills/daily-journal/SKILL.md"
+    bundled.parent.mkdir(parents=True)
+    git = ["git", "-C", kit, "-c", "user.name=t", "-c", "user.email=t@example.com",
+           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"]
+    s.run([*git, "init", "-q"])
+    for text in ("# Daily journal\n\nversion one\n", "# Daily journal\n\nversion two\n"):
+        bundled.write_bytes(text.encode())
+        s.run([*git, "add", "."])
+        s.run([*git, "commit", "-qm", "kit"])
+    where = {"ABS_SYNC_STARTER_DIR": str(kit), "ABS_SYNC_INSTALL_DIR": str(skills),
+             "ABS_SKILL_DIR": str(kit)}
+
+    def sync(*args: str):
+        return s.run([sys.executable, REPO / "scripts/sync-skills.py", *args], **where)
+
+    def session_start() -> str:
+        return s.run([sys.executable, REPO / "hooks/surface-deployed-hooks-behind.py"],
+                     {"hook_event_name": "SessionStart"}, **where).stdout
+
+    sync()
+    copies = [p for p in journal.glob("SKILL.md.bak-*")
+              if habit in p.read_text(encoding="utf-8")]
+    check(len(copies) == 1, "an update keeps a copy of their own journal skill", copies)
+    asked = session_start()
+    check(bool(copies) and copies[0].name in asked and "About me/Accountability.md" in asked,
+          "the next session is asked to move their choices into their notes", asked[:400])
+    moved = sync("--answers-moved")
+    check("--answers-moved" not in session_start() and copies[0].is_file(),
+          "once moved, nobody is asked again and the copy stays", moved.stdout + moved.stderr)
+
+    # An older journal the kit shipped, even with Windows line endings, is not theirs.
+    old = journal / "SKILL.md.bak-2026-01-01-0900"
+    old.write_bytes(b"# Daily journal\r\n\r\nversion one\r\n")
+    check("--answers-moved" not in session_start(), "the kit's own older journal is not taken for theirs")
+    old.write_text(f"# Daily journal\n\n- {habit}, again\n", encoding="utf-8")
+    (kit / ".git/shallow").write_text(
+        s.run([*git, "rev-parse", "HEAD"]).stdout, encoding="utf-8")
+    check("--answers-moved" not in session_start(), "a kit without its history asks nothing")
+
+
+
 def their_own_logs_survive(s: Student) -> None:
     """Text they kept in Last Session or Decision Log before the kit wrote those."""
     for meta in (META, "Meta"):
@@ -285,11 +335,19 @@ def their_own_logs_survive(s: Student) -> None:
               f"{meta}: what they wrote in Last Session is still there after five goodbyes")
         check(any("Move to the coast" in t for t in texts),
               f"{meta}: what they wrote in Decision Log is still there after five goodbyes")
+        log = v.meta / "Last Session.md"
+        log.write_bytes(log.read_text(encoding="utf-8").replace("⚙️", "").replace("—", "-")
+                        .encode("cp1252", "replace") + "\ncumpleaños\n".encode("cp1252"))
+        v.run([sys.executable, v.meta / "scripts/aggregate-sessions.py"])
+        check(any("cumpleaños".encode("cp1252") in p.read_bytes()
+                  for p in v.meta.glob("Last Session (original*.md")),
+              f"{meta}: a log saved again in an old Windows encoding keeps its accents in a copy")
         older = (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8")
         check(older.count("Day 1499:") == 1, f"{meta}: it is kept once, not once per goodbye")
 
 
-STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe, update_repairs_labels, one_meta_folder]
+STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
+         update_repairs_labels, one_meta_folder, their_choices_survive_an_update]
 
 
 def main() -> int:

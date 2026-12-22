@@ -28,7 +28,7 @@ These improvisations look helpful in the moment but break the install. Catch you
 | "Leave this session — `cd ~/.claude/skills/ai-brain-starter && claude`, then run `/setup-brain`" / bouncing the user to a NEW session (or any `cd` / manual `/setup-brain`) to begin the interview | NEVER. Continue Phase 1 HERE. The ONE exception is a surface that genuinely cannot run commands (web chat, read-only, no tools): then route the user to the **Claude Code desktop app** + the install prompt from the README's Install section, which re-enters this flow. They never type `/setup-brain` or `cd`. |
 | "Install complete! Your vault is ready — tell me when you'd like to start the setup interview" / ending your turn once `bootstrap.sh` finishes / treating the install as the finished task | NEVER. The install is step one; the interview is the rest. The moment `Install complete` prints, flow straight into Phase 1 in the SAME turn — your next message is the Phase 1 language question. The user never has to ask for the interview. |
 | "I'll skip Phase X — you didn't mention [topic]" | Don't assume. ASK explicitly per phase. (Books, wearables, frameworks, backup — every phase has a mandatory ask.) |
-| "Here are some default voices for your journal panel — want to swap any?" | The full 90+ roster goes into the daily-journal skill verbatim. The skill picks 3-5 per-entry. No setup-time panel customization. |
+| "Here are some default voices for your journal panel — want to swap any?" | The daily-journal skill already has the full 90+ roster and picks 3-5 per entry. No setup-time panel customization; a change they ask for later goes in `About me/My panel.md`. |
 | "Want me to..." mid-phase, except when a phase REQUIRES a specific user input | Just do it: the install-screen yes covers it. Ask only about what the screen does not list (connectors, the email sign-up) or what the phase needs from them. |
 | "For the workshop we'll just do CORE / defer connectors / skip OAuth / trim to phase X" | No workshop mode exists. There is one install. Every phase runs. Time / room-pace / "they'll get tired" framings are out of frame per the project's best-of-best lockout. |
 | "Light version / lite install / quick path / minimum viable setup" | No such tier exists on YOUR initiative. There is one install: the full install. If the user asks for a stripped version, explain once that the install is general enough that everyone benefits from all phases — then, if they still want less, honor their choice, tell them what they're skipping, and note it can be added later. Their explicit ask always wins. |
@@ -66,7 +66,7 @@ If they've already run setup and are coming back to fix or upgrade something, as
 
 ## Modular Phase Architecture
 
-This setup has 25 phases (0-24). Each phase is stored in its own file under `phases/`. **Read each phase file ONLY when you're about to execute it** to keep context usage low. Large embedded templates (CLAUDE.md template, insights skill, etc.) are in `templates/generated/` and referenced by the phase files.
+This setup has 25 phases (0-24). Each phase is stored in its own file under `phases/`. **Read each phase file ONLY when you're about to execute it** to keep context usage low. Large embedded templates (CLAUDE.md template, etc.) are in `templates/generated/` and referenced by the phase files.
 
 **Every install runs every phase. No tiers, no light/full split, no workshop-trimmed variant.** The content is general enough that everyone — solo founders, students, creators, teams, workshop attendees, non-tech beginners — gets the same full install. Time, build complexity, and "is this room going to wait that long" are NOT inputs to what gets shipped. They are out of frame per the project's best-of-best lockout.
 
@@ -80,11 +80,11 @@ This setup has 25 phases (0-24). Each phase is stored in its own file under `pha
 | 4 | `phases/phase-04-claude-md.md` | Build their CLAUDE.md (interview + template). Template at `templates/generated/claude-md-template.md` |
 | 5 | `phases/phase-05-context-layer.md` | Context notes, session hooks, aggregator scripts, decision log, graph-context-hook, panel-trigger-hook |
 | 6-9 | `phases/phase-06-09-tools-templates.md` | Tool routing, import existing notes, templates, verify all skills |
-| 10a | `phases/phase-10a-journaling.md` | Daily journaling setup: interview, floor framework, skill generation, trigger |
-| 10b | `phases/phase-10b-panel-roster.md` | Advisory panel roster + voice routing trigger table |
+| 10a | `phases/phase-10a-journaling.md` | Daily journaling setup: interview, floor framework, their answers saved in notes |
+| 10b | `phases/phase-10b-panel-roster.md` | `/journal` routing + the daily reminder |
 | 11 | `phases/phase-11-external-tools.md` | Connect email/calendar/Slack/CRM, meeting tool wiring |
 | 12-17 | `phases/phase-12-17-imports-rules.md` | Book notes, health data, concept taxonomy, backup, Obsidian rules, tool check. Obsidian rules template at `templates/generated/obsidian-rules-template.md` |
-| 18 | `phases/phase-18-insights.md` | Weekly/monthly insights setup + cron, with pattern analysis. Skill template at `templates/generated/insights-skill-template.md` |
+| 18 | `phases/phase-18-insights.md` | Weekly/monthly insights setup + cron, with pattern analysis. |
 | 19-23 | `phases/phase-19-23-finish.md` | Test drive, team vault, what's next, Instinct Engine, theme, session-close walkthrough. Team weekly template at `templates/generated/team-weekly-skill-template.md` |
 | **23.5** | `phases/phase-19-23-finish.md` (appended) | **MUST BE LAST INSTALL PHASE — token-aware.** second-brain-mapping install: `/setup-vault-types` wizard, first free metadata + insight run, defer graphify decision (expensive), wire CRM auto-log from journal. Phases 1 + 4 are zero-LLM; Phase 2 (graphify) is opt-in. |
 | 24 | `phases/phase-19-23-finish.md` (appended) | Handoff from installed to used. Point the user to a short companion read on recommended first-week uses (three commands and one habit). Language-conditional: show only the link matching their PRIMARY_LANGUAGE. Closes the "now what?" gap. |
@@ -140,13 +140,14 @@ finishing. Look at the artifacts:
 | Vault folders exist, but no filled `CLAUDE.md` | 3b | **4** |
 | `<vault>/CLAUDE.md` with real content (not a skeleton) | 4 | **5** |
 | `<vault>/⚙️ Meta/Last Session.md` + `Current Priorities.md` | 5 | **6-9** |
-| `~/.claude/skills/daily-journal/SKILL.md` | 10b | **11** |
-| `<vault>/⚙️ Meta/journal-index.json` + `~/.claude/skills/insights/SKILL.md` | 18 | **19** |
-| `~/.claude/skills/patterns/SKILL.md` | 22 | **23** |
+| `<vault>/About me/Accountability.md` **and** all 34 floor notes in `<vault>/📝 Notes/Floors/` (journaling alone makes the first, and only a few of the second) | 10a | **10b** |
+| `<vault>/⚙️ Meta/scripts/run-insights.sh` (`.ps1` on Windows) | 18 | **19** |
+
+The skill folders in `~/.claude/skills/` prove nothing here: phase 0 installs them all.
 
 These are **lower bounds**, not exact positions — phases 6-9 and 12-17 leave no
 single signature artifact. So: state what you found in one line ("Your vault has
-a CLAUDE.md and the context layer, but no journal skill, so you stopped around
+a CLAUDE.md and the context layer, but no journal answers, so you stopped around
 Phase 10"), confirm with the user, then start at the phase you named. Re-running
 a completed phase costs a repeated question; skipping an incomplete one costs
 them the feature permanently. When torn, go back one phase, not forward.

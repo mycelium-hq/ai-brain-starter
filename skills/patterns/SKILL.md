@@ -18,7 +18,7 @@ Run this after a weekly review, after a heavy journaling session, or whenever th
 
 ## First-run config
 
-On first invocation, look for `[VAULT]/.patterns-prefs.md`. If it doesn't exist, ask:
+`[VAULT]` below is the user's notes folder (`VAULT_ROOT`, or the folder this session is in). On first invocation, look for `[VAULT]/.patterns-prefs.md`. If it doesn't exist, ask:
 
 1. **Last-session file path** (where the most recent session summary lives, e.g. `Meta/Last Session.md`, or `none`)
 2. **Decision log path** (e.g. `Meta/Decision Log.md`, or `none`)
