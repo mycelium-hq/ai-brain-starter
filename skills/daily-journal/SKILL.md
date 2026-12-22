@@ -599,11 +599,11 @@ runs. Nothing else rebuilds it — there is no hook and no scheduled task, and t
 *read* the index.
 
 ```bash
-python3 "[VAULT_PATH]/Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]" --journal-dir "[JOURNAL_FOLDER]"
+python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]" --journal-dir "[JOURNAL_FOLDER]"
 ```
 
 Pass `--vault-root` and `--journal-dir` explicitly whenever the vault uses localized or
-emoji-prefixed folder names (`⚙️ Meta`, `📓 Journals`) — the script cannot infer those, and on
+emoji-prefixed folder names (`⚙️ Meta`, `📓 Journals`; if theirs is plain `Meta`, write that) — the script cannot infer those, and on
 Windows use `python`, not `/usr/bin/python3`.
 
 Expected output: `Indexed N entries → ...`, where N equals the number of journals on disk. **If it

@@ -268,9 +268,10 @@ for profile, platform in screen.SETS:
         check(f"{path.name}: {'states' if has_daily else 'does not claim'} the daily cleanup job",
               all(w in text for w in (daily, "~/dev", "ABS_NO_AUTO_GC=1")) == has_daily
               and ("ABS_NO_AUTO_GC=1" in text) == has_daily, text[-900:])
-insights = (REPO / "phases" / "phase-18-insights.md").read_text(encoding="utf-8")
-check("phase-18 runs the insights jobs unattended, allowed to edit files and run shell commands",
-      "--permission-mode acceptEdits" in insights and '--allowedTools "Read,Write,Edit,Glob,Grep,Bash"' in insights)
+for name in ("run-insights.sh", "run-insights.ps1"):
+    insights = (REPO / "scripts" / name).read_text(encoding="utf-8-sig")
+    check(f"{name} runs the insights jobs unattended, allowed to edit files and run shell commands",
+          "--permission-mode acceptEdits" in insights and '--allowedTools "Read,Write,Edit,Glob,Grep,Bash"' in insights)
 
 print("9. every screen file the README and phase-00 point to is a committed file")
 SCREEN_FILE = re.compile(r"install[/\\]screen[/\\]([\w.-]+\.txt)")

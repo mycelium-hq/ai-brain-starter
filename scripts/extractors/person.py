@@ -10,10 +10,9 @@ written in plain text. Expensive per-file, cached per-run.
 import os
 import re
 import sys
-import yaml
 
 from _base import (
-    VAULT, CRM_ROOT, iso_date_from, count_words, ExtractionResult,
+    VAULT, CRM_ROOT, iso_date_from, count_words, ExtractionResult, load_yaml,
     is_inside_vault, iter_vault_markdown, parse_frontmatter,
 )
 from _floors import floor_num_from_fm
@@ -185,7 +184,7 @@ def _build_journal_index():
         if end == -1:
             continue
         try:
-            fm = yaml.safe_load(content[3:end]) or {}
+            fm = load_yaml(content[3:end]) or {}
         except Exception:
             continue
 

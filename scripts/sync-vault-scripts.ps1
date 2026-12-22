@@ -154,7 +154,7 @@ foreach ($line in (Get-Content -LiteralPath $ShFile)) {
     if ($line -match '^VAULT_LIB_MODULES=\(') { $folder = "_lib/"; continue }
     if ($null -ne $folder) {
         if ($line -match '^\s*\)') { $folder = $null; continue }
-        $m = [regex]::Match($line, '"([^"]+\.(?:py|sh))"')
+        $m = [regex]::Match($line, '"([^"]+\.(?:py|sh|ps1))"')
         if ($m.Success) { $scripts += $folder + $m.Groups[1].Value }
     }
 }

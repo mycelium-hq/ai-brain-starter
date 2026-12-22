@@ -383,13 +383,13 @@ The metadata extractors need content to extract FROM. Running on an empty vault 
 /setup-vault-types
 ```
 
-Asks what kinds of notes they take, installs matching extractors. 18 types available; they pick their actual doc types. Custom types (podcaster = `podcast_episode`, consultant = `client_project`) get scaffolded.
+Asks what kinds of notes they take. 18 types work already. Custom types (podcaster = `podcast_episode`, consultant = `client_project`) get scaffolded.
 
 ### Step 3: First metadata run (free — no LLM)
 
 ```bash
-python3 "<VAULT>/scripts/vault-metadata-extract.py" --dry-run
-python3 "<VAULT>/scripts/vault-metadata-extract.py"
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/vault-metadata-extract.py --dry-run
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/vault-metadata-extract.py
 ```
 
 Fast. Zero tokens. Output: "Wrote: N, Already tagged: 0, Errors: 0."
@@ -397,7 +397,7 @@ Fast. Zero tokens. Output: "Wrote: N, Already tagged: 0, Errors: 0."
 ### Step 4: First insight run (free — no LLM)
 
 ```bash
-python3 "<VAULT>/scripts/vault-insight-engine.py" --top 3
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/vault-insight-engine.py --top 3
 ```
 
 Writes `⚙️ Meta/Second-Brain Insights.md` with cross-type analyses (lucky-charm people, drag people, dormant concepts, deep-processing streaks, highly-rated books). Thresholds self-tune from their vault's actual distribution — a 50-journal user and a 5000-journal user both get meaningful cuts.
@@ -430,7 +430,7 @@ Skip the block only if they already run a weekly planning routine of their own t
 Verify `/journal` skill calls `auto-crm-from-mentions.py` after each save. The skill template already includes this. Test by running:
 
 ```bash
-python3 "<VAULT>/scripts/auto-crm-from-mentions.py" --dry-run
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/auto-crm-from-mentions.py --dry-run
 ```
 
 If it detects 0 candidates on a fresh install, that's correct — no journals yet.

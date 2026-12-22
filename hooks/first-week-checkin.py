@@ -83,18 +83,20 @@ def derive_install_date() -> datetime | None:
             return datetime.fromisoformat(text)
         except (ValueError, OSError):
             pass
-    # Fall back to git creation date of the skill clone
+    # Fall back to the day the kit was cloned
     if (SKILL_DIR / ".git").exists():
         import subprocess
         try:
             result = subprocess.run(
-                ["git", "-C", str(SKILL_DIR), "log", "--reverse", "--format=%aI", "--max-count=1"],
+                # The clone is the oldest line of this computer's own log; the
+                # commits are the kit's, and say nothing about this person.
+                ["git", "-C", str(SKILL_DIR), "log", "-g", "--format=%gd", "--date=unix", "HEAD"],
                 capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=5,
             )
-            if result.returncode == 0 and result.stdout.strip():
-                date_str = result.stdout.strip().split("\n")[0]
-                return datetime.fromisoformat(date_str)
+            found = re.findall(r"@\{(\d+)\}", result.stdout)
+            if result.returncode == 0 and found:
+                return datetime.fromtimestamp(int(found[-1]), timezone.utc)
         except Exception:
             pass
     return None
@@ -234,7 +236,9 @@ def main() -> int:
     fired = set(state.get("fired", []))
 
     target = None
-    if days >= 14 and "day-14" not in fired:
+    if days > 21:
+        pass  # "two weeks in" makes no sense months later
+    elif days >= 14 and "day-14" not in fired:
         target = "day-14"
     elif days >= 7 and "day-7" not in fired:
         target = "day-7"
@@ -245,7 +249,9 @@ def main() -> int:
         emit_passthrough()
         return 0
 
-    fired.add(target)
+    # The earlier ones are past: a day-3 message after the day-14 one is noise.
+    order = list(CHECKIN_MESSAGES)
+    fired.update(order[:order.index(target) + 1])
     state["fired"] = sorted(fired)
     state["installed_at"] = install_date.isoformat()
     state["last_checkin"] = datetime.now(timezone.utc).isoformat()

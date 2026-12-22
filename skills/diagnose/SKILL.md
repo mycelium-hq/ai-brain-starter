@@ -31,7 +31,7 @@ output_shape:
 
 # /diagnose
 
-> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). Shared starter files live at the repo root two levels up: `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
+> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). **`{STARTER}`** = the starter's own folder, with the files the skills share: `{SKILL_DIR}/../ai-brain-starter` when it exists, otherwise `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
 
 Tells you whether your second brain is healthy.
 
@@ -49,22 +49,22 @@ Most "Claude is broken" reports trace to one of:
 
 ## What to do
 
-1. Find the script: `{SKILL_DIR}/../../scripts/diagnose.sh` (the starter repo root sits two levels above this skill's folder on every install shape).
+1. Find the script: `{STARTER}/scripts/diagnose.sh`.
 
 2. Run it. Pick the right one for the platform:
 
    **Mac / Linux:**
    ```bash
-   bash "{SKILL_DIR}/../../scripts/diagnose.sh"
+   bash "{STARTER}/scripts/diagnose.sh"
    # or pass an explicit vault:
-   bash "{SKILL_DIR}/../../scripts/diagnose.sh" "/path/to/vault"
+   bash "{STARTER}/scripts/diagnose.sh" "/path/to/vault"
    ```
 
    **Windows:**
    ```powershell
-   pwsh "{SKILL_DIR}/../../scripts/diagnose.ps1"
+   powershell -NoProfile -ExecutionPolicy Bypass -File "{STARTER}/scripts/diagnose.ps1"
    # or:
-   pwsh "{SKILL_DIR}/../../scripts/diagnose.ps1" -Vault "C:\path\to\vault"
+   powershell -NoProfile -ExecutionPolicy Bypass -File "{STARTER}/scripts/diagnose.ps1" -Vault "C:\path\to\vault"
    ```
 
    By default it uses `$VAULT_PATH` if set, else the current directory.
@@ -88,10 +88,10 @@ Most "Claude is broken" reports trace to one of:
 | 7 | Vault is a git repo | - | Recommend `git init` for snapshot history |
 | 8 | All .ps1 have BOM, no em dashes, parse clean | Fix the parser error | Add BOM and strip em dashes (see SKILL.md notes) |
 | 9 | MCP config valid JSON | Fix the JSON | No MCPs registered (fine if intentional) |
-| 10 | ai-brain-starter up to date with origin/main | Re-clone | git pull in the starter root (`{SKILL_DIR}/../..`) |
+| 10 | ai-brain-starter up to date with origin/main | Re-clone | git pull in the starter root (`{STARTER}`) |
 | 10b | No scheduled-task name collides with a skill; cron-only tasks `_`-prefixed | - | Rename per docs/MAINTENANCE.md |
 | 11 | Vault on a local disk, not a consumer cloud-sync root | Move it local (docs/CLOUD_SYNC.md) | Could not evaluate the path |
-| 12 | Vault has an off-machine backup | Set one up: `bash scripts/vault-backup.sh setup` (docs/BACKUP.md) | Backup configured but no snapshot yet |
+| 12 | Vault has an off-machine backup | Set one up: `bash "{STARTER}/scripts/vault-backup.sh" setup` (docs/BACKUP.md) | Backup configured but no snapshot yet |
 | 13 | No repeated Obsidian renderer crashes (macOS; skips elsewhere) | - | Heavy indexer likely OOM-ing the renderer on a large vault: restricted mode -> Dataview only -> add others one at a time (see the obsidian-plugins rule, "Large-vault plugin posture") |
 | 14b | Ingest connectors still producing data (the silent-empty 0-vs-0 gap) | - | A connector exited 0 but returned 0 items (a vendor changed a surface): check its auth/permissions, re-run its ingest skill, confirm it pulls >0 items |
 | 17 | No git worktree living inside the Obsidian-watched vault tree | - | The Desktop per-session worktree checkbox dropped a checkout under `.claude/worktrees/` inside the vault -> renderer OOM/crash. Relocation is dead; the flag does NOT gate it. Relaunch the vault PLAIN with the worktree box UNCHECKED (`cd <vault> && claude`). See docs/VAULT_WORKTREE_MELT.md |

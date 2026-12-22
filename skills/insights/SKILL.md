@@ -32,7 +32,7 @@ Read `[VAULT_PATH]/⚙️ Meta/journal-index.json` (or `[VAULT_PATH]/Meta/journa
 
 If the index doesn't exist or is more than 7 days old, rebuild it first. **Note this check measures age, not completeness** — a freshly built index can still be missing entries written after it. The daily-journal skill rebuilds the index every time it writes an entry, which is what keeps this guard honest; if entries are missing here, that step is the first thing to check:
 ```bash
-/usr/bin/python3 "[VAULT_PATH]/Meta/scripts/build-journal-index.py"
+python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]"
 ```
 
 ### Step 1: Filter entries by date range
@@ -301,7 +301,7 @@ Skip for /weekly (too short a window for prescriptive month-long practices).
 
 ### 5b. First-principles audit
 
-Scan `[VAULT_PATH]/Meta/Decisions/` for any decisions logged this period with `stakes: high`. Check whether they have `deconstruct: true` in their YAML frontmatter.
+Scan `[VAULT_PATH]/⚙️ Meta/Decisions/` for any decisions logged this period with `stakes: high`. Check whether they have `deconstruct: true` in their YAML frontmatter.
 
 - If any high-stakes decisions were made WITHOUT a deconstruct pass, flag them:
   > "You made [X] high-stakes decision(s) this week without running a first-principles check: [decision name(s)]. Not every decision needs one, but if any of these feel like you followed a playbook instead of thinking it through, it's not too late to run `/deconstruct` on them."
@@ -312,11 +312,11 @@ This is the accountability loop for first-principles thinking. The deconstruct s
 
 ### 5b2. Decision retrospective
 
-Scan `[VAULT_PATH]/Meta/Decisions/` for active decision files (those NOT in the `Archive/` subfolder). For each one:
+Scan `[VAULT_PATH]/⚙️ Meta/Decisions/` for active decision files (those NOT in the `Archive/` subfolder). For each one:
 
 1. **Check if enough time has passed** to evaluate the outcome. Use the `speed` field as a guide: if `speed: Instant` or `speed: Hours`, it's ready for retrospective within a week. If `speed: Days`, wait 2-4 weeks. If `speed: Weeks`, wait 1-3 months.
 2. **If ready:** prompt the user to fill in `Outcome` (what actually happened) and `Pattern` (what this reveals about how they decide). Don't fill these in yourself; ask the user. The learning only works if they articulate it.
-3. **If Outcome AND Pattern are both filled in:** move the file to `[VAULT_PATH]/Meta/Decisions/Archive/`. The decision is complete; it has taught what it can teach.
+3. **If Outcome AND Pattern are both filled in:** move the file to `[VAULT_PATH]/⚙️ Meta/Decisions/Archive/`. The decision is complete; it has taught what it can teach.
 4. **Surface any patterns across decisions:** "You've made 3 decisions from a tired/anxious state this month, and 2 of them had worse outcomes than expected." Or: "Every time you decided quickly on hiring, the outcome was positive. Your instinct here is reliable."
 
 If there are no active decisions to review, skip this section silently.
@@ -443,7 +443,7 @@ Over time, clicking `[[Fear]]` won't show a textbook definition. It'll show YOUR
 
 After updating floor notes, scan this week's journal entries for missing wikilinks:
 
-1. Read the Wikilink Reference at `[VAULT_PATH]/Meta/Wikilink Reference.md`
+1. Read the Wikilink Reference at `[VAULT_PATH]/⚙️ Meta/Wikilink Reference.md`
 2. For each journal entry from this period, check if key concepts mentioned in plain text have matching entries in the Wikilink Reference that aren't wikilinked
 3. Add `[[wikilinks]]` where they're missing (first occurrence per file only, use alias syntax)
 4. Don't over-link, only link concepts that are actual vault notes, not random words
@@ -454,7 +454,7 @@ After updating floor notes, scan this week's journal entries for missing wikilin
 
 ### 8. System health audit (monthly only, skip for /weekly)
 
-Run `python3 "[VAULT_PATH]/Meta/scripts/context-audit.py"` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
+Run `VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 ~/.claude/skills/ai-brain-starter/scripts/context-audit.py` and include the results. Then pull 3 panel voices to comment on the overall setup, by the same rule as section 5 (`About me/My panel.md` decides). Unless they removed them:
 
 - **Patrick Collison** (Stripe co-founder, speed + quality) on whether the system is enabling fast, high-quality work or adding overhead
 - **Keith Rabois** (PayPal/Square exec, operational clarity) on whether there's unnecessary complexity that should be cut

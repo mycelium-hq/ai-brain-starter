@@ -834,8 +834,7 @@ def cmd_export(args, memory_dir: Path) -> int:
     try:
         import yaml
     except ImportError:
-        print("ERROR: export needs PyYAML (pip install pyyaml).", file=sys.stderr)
-        return 2
+        yaml = None
     shareable = getattr(args, "shareable", False)
     patterns: list[tuple[str, re.Pattern]] = []
     if shareable:
@@ -907,7 +906,10 @@ def cmd_export(args, memory_dir: Path) -> int:
     out.sort(key=lambda r: r["confidence"], reverse=True)
     doc = {"instinct_pack_version": 1, "exported_for_project": proj,
            "exported_count": len(out), "instincts": out}
-    text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
+    if yaml is None or getattr(args, "json", False):  # JSON is YAML too, so the pack opens anywhere
+        text = json.dumps(doc, indent=2, ensure_ascii=False, default=str) + "\n"
+    else:
+        text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
     suffix = f" (--shareable excluded {excluded_type} reference/project/untyped)" if shareable else ""
     if args.out:
         Path(args.out).expanduser().write_text(text, encoding="utf-8")
@@ -921,13 +923,18 @@ def cmd_import(args, memory_dir: Path) -> int:
     try:
         import yaml
     except ImportError:
-        print("ERROR: import needs PyYAML (pip install pyyaml).", file=sys.stderr)
-        return 2
+        yaml = None
     src = Path(args.file).expanduser()
     if not src.is_file():
         print(f"ERROR: no such file {src}", file=sys.stderr)
         return 1
-    doc = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    text = src.read_text(encoding="utf-8")
+    try:
+        doc = json.loads(text) if yaml is None else yaml.safe_load(text) or {}
+    except ValueError:
+        print("ERROR: this pack was made on a computer with PyYAML, and this one has "
+              "none. Export it again there with --json.", file=sys.stderr)
+        return 2
     incoming = doc.get("instincts", [])
     inherited_dir = memory_dir / "inherited"
     today = _today()
@@ -1134,6 +1141,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("export", parents=[common])
     sp.add_argument("--project"); sp.add_argument("--min-confidence", type=float, default=0.0)
     sp.add_argument("--all", action="store_true"); sp.add_argument("--out")
+    sp.add_argument("--json", action="store_true", help="a pack any computer can import, with or without PyYAML")
     sp.add_argument("--shareable", action="store_true",
                     help="exclude reference/project-type (and untyped) instincts, and fail "
                          "closed -- writing nothing -- if any surviving instinct's filename, "

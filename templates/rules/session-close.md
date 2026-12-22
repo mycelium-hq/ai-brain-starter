@@ -115,7 +115,7 @@ Runs after your turn with zero involvement from you, and silently from the user'
 
 ## Recovery, manual run, config, opt-out
 
-- **Recover a bailed close:** `python3 scripts/recover-last-close.py` (`--list` to see flags). **Undo:** `python3 scripts/undo-last-close.py` (interactive).
+- **Recover a bailed close:** `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py` (`--list` to see flags). **Undo:** `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` (interactive).
 - **Trigger manually:** type `/close`, `/bye`, `/done`, `/cerrar`, `/tchau`, etc. — detector keywords, not registered commands.
 - **Config (CLAUDE.md frontmatter):** `closingSignals.custom: [...]`, `closeDetection: regex|hybrid`, `sessionCloseFeedback: silent|minimal|verbose` (default silent).
 - **Skip / off:** trivial sessions auto-skip; `export CLOSING_SIGNAL_DETECTION=off` for one shell; remove the hook entries from `hooks.json` to uninstall.

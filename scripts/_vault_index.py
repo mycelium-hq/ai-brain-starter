@@ -49,7 +49,8 @@ def _copy_once(path: Path, name: str, data: bytes) -> Path:
                 fh.write(data)
             return copy
         except FileExistsError:
-            continue
+            if copy.read_bytes() == data:  # saved before, by a run that then failed
+                return copy
     raise OSError(f"too many copies of {path.name}")
 
 

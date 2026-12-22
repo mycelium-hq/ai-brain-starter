@@ -13,7 +13,7 @@
 #   3. Every JSON config parses
 #   4. Every hook script returns valid JSON when piped a sample input
 #   5. Every aggregator script runs --help / dry-run without crashing
-#   6. Every bundled skill folder has a SKILL.md
+#   6. Every bundled skill is installed, and the files it names are there
 #   7. Optional: every skill responds to a no-op invocation
 #
 # Usage:
@@ -283,14 +283,24 @@ for s in aggregate-sessions.py aggregate-decisions.py rotate-meta-archives.py; d
   fi
 done
 
-# === 6. Bundled skills have SKILL.md ===
+# === 6. Bundled skills, where setup put them ===
+# A skill copied to ~/.claude/skills/<name> names files in its own folder and in
+# the starter's. Check them from there: the starter's own copy always resolves.
 hdr "Bundled skills"
-for s in daily-journal deconstruct diagnose for-my-team graphify insights meeting-todos nano-banana patterns repurpose-talk second-brain-mapping setup-vault-types; do
-  if [[ -f "$SKILL_DIR/skills/$s/SKILL.md" ]]; then
-    ok "skills/$s/SKILL.md"
-  else
-    warn "skills/$s/SKILL.md missing (may not be bundled)"
-  fi
+for d in "$SKILL_DIR"/skills/*/; do
+  s="$(basename "$d")"
+  [[ -f "$d/SKILL.md" ]] || continue
+  own="$(dirname "$SKILL_DIR")/$s"
+  [[ -f "$own/SKILL.md" ]] || { warn "$s is not installed"; continue; }
+  gone=""
+  while IFS= read -r ref; do
+    case "$ref" in
+      "{STARTER}"*) f="$(dirname "$SKILL_DIR")/ai-brain-starter${ref#"{STARTER}"}" ;;
+      *) f="$own${ref#"{SKILL_DIR}"}" ;;
+    esac
+    [[ -e "$f" ]] || gone="$gone $ref"
+  done < <(sed 's/}"/}/g' "$own/SKILL.md" | grep -oE '\{(SKILL_DIR|STARTER)\}/[A-Za-z0-9_./-]*[A-Za-z0-9_]' | grep -v '^{SKILL_DIR}/\.\./\(\.\.\|ai-brain-starter\)$' | sort -u)
+  if [[ -z "$gone" ]]; then ok "$s"; else fail "$s names files that are not there:$gone"; fi
 done
 
 # === 7. Schema validator self-test ===

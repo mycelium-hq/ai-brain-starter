@@ -20,7 +20,6 @@ import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
-import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "extractors"))
@@ -32,7 +31,7 @@ _REAL_EXTRACTORS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ex
 if _REAL_EXTRACTORS not in sys.path:
     sys.path.insert(1, _REAL_EXTRACTORS)
 
-from _base import VAULT, SKIP_PARTS, iso_date_from, iter_vault_markdown  # noqa: E402
+from _base import VAULT, SKIP_PARTS, iso_date_from, iter_vault_markdown, load_yaml  # noqa: E402
 from _floors import floor_num_from_fm  # noqa: E402
 
 # scripts/ -> repo root -> hooks/_lib. Reach the ONE audited safe_read
@@ -222,7 +221,7 @@ def load_vault_index(skipped=None):
         if end == -1:
             continue
         try:
-            fm = yaml.safe_load(content[3:end]) or {}
+            fm = load_yaml(content[3:end]) or {}
         except Exception:
             continue
         doc_type = (fm.get("type") or "").strip().lower().replace("-", "_")

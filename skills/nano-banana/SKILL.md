@@ -7,6 +7,8 @@ description: "Use to create or edit an image (logo, thumbnail, header, infograph
 
 Image generation skill powered by Google's Gemini 3 Pro Image model. Enables text-to-image generation, image editing, multi-image composition, and real-time data visualization.
 
+> **`{SKILL_DIR}`** = this skill's own folder, the one this SKILL.md is in.
+
 ## Requirements
 
 - `GEMINI_API_KEY` environment variable set
@@ -14,7 +16,7 @@ Image generation skill powered by Google's Gemini 3 Pro Image model. Enables tex
 
 Install dependencies:
 ```bash
-pip install -r requirements.txt
+python3 -m pip install -r "{SKILL_DIR}/requirements.txt"
 ```
 
 ## Quick Start
@@ -22,19 +24,19 @@ pip install -r requirements.txt
 ### Generate an Image
 
 ```bash
-python scripts/generate_image.py "A cat wearing a wizard hat" cat.png
+python3 "{SKILL_DIR}/scripts/generate_image.py" "A cat wearing a wizard hat" cat.png
 ```
 
 ### Edit an Existing Image
 
 ```bash
-python scripts/edit_image.py photo.png "Add a sunset to the background" edited.png
+python3 "{SKILL_DIR}/scripts/edit_image.py" photo.png "Add a sunset to the background" edited.png
 ```
 
 ### Compose Multiple Images
 
 ```bash
-python scripts/compose_images.py "Create a group photo in an office" team.png person1.png person2.png
+python3 "{SKILL_DIR}/scripts/compose_images.py" "Create a group photo in an office" team.png person1.png person2.png
 ```
 
 ## Available Scripts
@@ -58,7 +60,7 @@ python scripts/compose_images.py "Create a group photo in an office" team.png pe
 ### Usage with Options
 
 ```bash
-python scripts/generate_image.py "Futuristic motorcycle on Mars" mars.png --aspect 16:9 --size 4K
+python3 "{SKILL_DIR}/scripts/generate_image.py" "Futuristic motorcycle on Mars" mars.png --aspect 16:9 --size 4K
 ```
 
 ## Task Workflows
@@ -66,25 +68,25 @@ python scripts/generate_image.py "Futuristic motorcycle on Mars" mars.png --aspe
 ### Logo Generation
 
 ```bash
-python scripts/generate_image.py "Clean black-and-white logo with text 'Daily Grind', sans-serif font, coffee bean icon, minimalist style" logo.png --aspect 1:1
+python3 "{SKILL_DIR}/scripts/generate_image.py" "Clean black-and-white logo with text 'Daily Grind', sans-serif font, coffee bean icon, minimalist style" logo.png --aspect 1:1
 ```
 
 ### Product Mockup
 
 ```bash
-python scripts/generate_image.py "Studio-lit product photo on polished concrete, 3-point softbox, 45-degree angle, professional e-commerce style" product.png --aspect 4:3 --size 4K
+python3 "{SKILL_DIR}/scripts/generate_image.py" "Studio-lit product photo on polished concrete, 3-point softbox, 45-degree angle, professional e-commerce style" product.png --aspect 4:3 --size 4K
 ```
 
 ### Photorealistic Portrait
 
 ```bash
-python scripts/generate_image.py "A photorealistic close-up portrait, shot on 85mm lens, golden hour lighting, shallow depth of field, cinematic" portrait.png --size 4K
+python3 "{SKILL_DIR}/scripts/generate_image.py" "A photorealistic close-up portrait, shot on 85mm lens, golden hour lighting, shallow depth of field, cinematic" portrait.png --size 4K
 ```
 
 ### Stylized Art (Anime/Sticker)
 
 ```bash
-python scripts/generate_image.py "A kawaii red panda sticker, bold outlines, cel-shading, white background, cute expression" sticker.png
+python3 "{SKILL_DIR}/scripts/generate_image.py" "A kawaii red panda sticker, bold outlines, cel-shading, white background, cute expression" sticker.png
 ```
 
 ### Iterative Design Refinement
@@ -92,7 +94,7 @@ python scripts/generate_image.py "A kawaii red panda sticker, bold outlines, cel
 Use the chat script for back-and-forth refinement:
 
 ```bash
-python scripts/chat_image.py
+python3 "{SKILL_DIR}/scripts/chat_image.py"
 ```
 
 Then interact:
@@ -109,7 +111,7 @@ Then interact:
 Generate infographics with current data:
 
 ```bash
-python scripts/search_grounded_image.py "Visualize today's weather in Tokyo as an infographic" tokyo_weather.png --aspect 9:16
+python3 "{SKILL_DIR}/scripts/search_grounded_image.py" "Visualize today's weather in Tokyo as an infographic" tokyo_weather.png --aspect 9:16
 ```
 
 Use cases:
@@ -123,7 +125,7 @@ Use cases:
 Combine reference images:
 
 ```bash
-python scripts/compose_images.py "Create a product comparison shot with these items side by side, professional lighting" comparison.png item1.png item2.png item3.png --aspect 16:9
+python3 "{SKILL_DIR}/scripts/compose_images.py" "Create a product comparison shot with these items side by side, professional lighting" comparison.png item1.png item2.png item3.png --aspect 16:9
 ```
 
 Use cases:

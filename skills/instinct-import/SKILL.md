@@ -6,7 +6,7 @@ trigger: /instinct-import
 
 # /instinct-import — portable instinct pack in (confidence-gated)
 
-> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). Shared starter files live at the repo root two levels up: `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
+> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). **`{STARTER}`** = the starter's own folder, with the files the skills share: `{SKILL_DIR}/../ai-brain-starter` when it exists, otherwise `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
 
 Merges another harness's or teammate's instinct pack into your vault WITHOUT
 clobbering your own hard-won instincts. The merge rule is confidence-gated.
@@ -17,13 +17,13 @@ Equal-or-lower-confidence import is skipped." Reimplemented clean.
 ## Always dry-run first
 
 ```bash
-python3 "{SKILL_DIR}/../../scripts/instinct.py" import PACK.yaml --dry-run
+python3 "{STARTER}/scripts/instinct.py" import PACK.yaml --dry-run
 ```
 
 Read the planned `add` / `update` / `skip` lines. Then apply:
 
 ```bash
-python3 "{SKILL_DIR}/../../scripts/instinct.py" import PACK.yaml
+python3 "{STARTER}/scripts/instinct.py" import PACK.yaml
 ```
 
 ## Merge rules

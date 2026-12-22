@@ -116,13 +116,13 @@ To remove the default auto-trigger: edit `~/.claude/settings.json` and drop the 
 
 ## Opt-in: scheduled tasks instead of hooks
 
-If you prefer cron-style scheduling (machine on, network up, fires at fixed times regardless of whether you open Claude Code), you can wire scheduled tasks via the `/schedule` skill. Suggested cadence:
+If you prefer fixed times, ask Claude for a scheduled task on this computer (`mcp__scheduled-tasks__create_scheduled_task`, in your own time zone). It runs while the Claude app is open, or the next time you open it. The cloud `/schedule` skill can't reach your health data. Suggested cadence:
 
 - `_health-daily-sync` — 06:00 daily, runs `health_import_oura(yesterday, yesterday)` + `health_import_fitbit(yesterday, yesterday)`
 - `_coach-daily-prescription` — preferred_workout_clock - 30min, runs `/coach today`
 - `_coach-weekly-plan` — Sundays at 18:00, runs `/coach week`
 
-The hook path is preferred because it doesn't depend on the machine being on at a fixed time, but both can coexist (the substrate is idempotent on duplicate runs).
+The hook path is preferred because it doesn't depend on the app being open at a fixed time, but both can coexist (the substrate is idempotent on duplicate runs).
 
 ## Why this matters
 

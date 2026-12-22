@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -355,6 +356,14 @@ def their_own_logs_survive(s: Student) -> None:
         check(any("cumpleaños".encode("cp1252") in p.read_bytes()
                   for p in v.meta.glob("Last Session (original*.md")),
               f"{meta}: a log saved again in an old Windows encoding keeps its accents in a copy")
+        decisions = v.meta / "Decision Log.md"
+        decisions.write_text(decisions.read_text(encoding="utf-8") + "\nA line they added below\n",
+                             encoding="utf-8")
+        for _ in range(5):
+            v.run([sys.executable, v.meta / "scripts/aggregate-decisions.py"])
+        kept = decisions.read_text(encoding="utf-8")
+        check(kept.count("A line they added below") == 1 and kept.count("## Archived decisions") <= 1,
+              f"{meta}: a line added below the Decision Log stays, once", kept[-900:])
         older = (v.meta / "Sessions/legacy-pre-split.md").read_text(encoding="utf-8")
         check(older.count("Day 1499:") == 1, f"{meta}: it is kept once, not once per goodbye")
 
@@ -412,9 +421,174 @@ def goodbye_only_on_goodbye(s: Student) -> None:
           "the goodbye has no maintainer steps")
 
 
+def tool(folder: Path, name: str, body: str) -> None:
+    """A stand-in program, for bash and (on Windows) for PowerShell."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_bytes(f"#!/bin/sh\n{body}\n".encode())
+    (folder / name).chmod(0o755)
+
+
+def documented_commands_run(s: Student) -> None:
+    """Every command the skills name, as written, from where setup puts them."""
+    skills = s.home / ".claude/skills"
+    kit = skills / "ai-brain-starter"
+    for name in subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True,
+                               check=True).stdout.decode("utf-8").split("\0"):
+        # The kit as a whole, and each skill once more in a folder of its own.
+        for to in (kit / name, skills / name[len("skills/"):] if name.startswith("skills/") else None):
+            if name and to and (REPO / name).is_file():
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(REPO / name, to)
+    missing = []
+    for source in sorted((kit / "skills").iterdir()):
+        if not (source / "SKILL.md").is_file():
+            continue
+        flat = skills / source.name
+        text = (source / "SKILL.md").read_text(encoding="utf-8")
+        for base, path in re.findall(r"\{(SKILL_DIR|STARTER)\}\"?(/[\w./-]*\w)", text):
+            if not ((kit if base == "STARTER" else flat) / path.lstrip("/")).exists():
+                missing.append(f"{source.name}: {{{base}}}{path}")
+    check(not missing, "every file a skill names is there on a fresh install", missing)
+
+    # A new computer has no PyYAML.
+    bare = s.home / "bare"
+    bare.mkdir()
+    (bare / "yaml.py").write_text("raise ImportError('no yaml here')\n", encoding="utf-8")
+    tool(s.home / "bin", "python3", f'exec "{Path(sys.executable).as_posix()}" "$@"')
+    path = os.pathsep.join([str(s.home / "bin"), s.env["PATH"]])
+
+    type_, folder = {"en": ("book", "Books"), "es": ("libro", "Libros")}[s.lang]
+    book = s.vault / "\U0001f4dd Notes" / folder / "Cien años.md"
+    book.parent.mkdir(parents=True)
+    book.write_text(f"---\ntype: {type_}\nauthor: \"Gabriel García Márquez\"\nrating: 5\n"
+                    "tags:\n  - novela\n---\n\n# Cien años\n\nUna familia en Macondo.\n", encoding="utf-8")
+    hard = {}
+    for i, author in enumerate((">-\n  Flann O'Brien", "Flann\n  O'Brien", "[sin cerrar", '"Garc\\xEDa"')):
+        note_ = book.with_name(f"Otro {i}.md")
+        hard[note_] = f"---\ntype: {type_}\nauthor: {author}\n---\n\nUna nota.\n"
+        note_.write_text(hard[note_], encoding="utf-8")
+    person = s.vault / "Ana.md"
+    person.write_text(f"---\ntype: {'person' if s.lang == 'en' else 'persona'}\ncompany: # where they work\n---\n\n"
+                      "Una amiga.\n", encoding="utf-8")
+    podcast = s.vault / "Podcast.md"
+    podcast.write_text("---\ntype: podcast_episode\n---\n\nuno dos tres\n", encoding="utf-8")
+    own = s.vault / "scripts/extractors/podcast_episode.py"
+    own.parent.mkdir(parents=True)
+    own.write_text("from _base import count_words, ExtractionResult\nF = ('word_count',)\n"
+                   "def extract(filepath, body, fm, context):\n"
+                   "    return ExtractionResult({'word_count': count_words(body)}, F, auto_fields=F)\n",
+                   encoding="utf-8")
+    entry = s.vault / "\U0001f4d3 Journals/2026/12/2026-12-20.md"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("---\ncreationDate: 2026-12-20\ntype: journal\nfloor: Hope\nbody_check: {slept: y, ate: n}\n"
+                     "gratitude: # three things\n---\n\nHoy, con [[Ana]].\n", encoding="utf-8")
+
+    (s.meta / "Agent Memory").mkdir()  # phase 5 makes it
+
+    ran = []
+    for doc in [kit / f"skills/{n}/SKILL.md" for n in
+                ("second-brain-mapping", "sunday-review", "evolve", "insights", "daily-journal")] + [
+                kit / "phases/phase-18-insights.md", kit / "phases/phase-19-23-finish.md"]:
+        text = re.sub(r"\\\n\s*", "", doc.read_text(encoding="utf-8"))
+        for command in re.findall(r'^\s*((?:VAULT_ROOT="[^"]*" VAULT_ROOT_FORCE=1 )?python3 ["~].*\.py.*)$', text, re.M):
+            if any(w in command for w in ("graphify", "--scope-files", "security-cadence", "PACK.yaml")):
+                continue  # need a graph, a list, or a tool students don't have
+            if doc.parent.name == "sunday-review" and "[VAULT_PATH]/⚙️ Meta/scripts/" in command:
+                continue  # "if the script exists in this vault"
+            command = (command.replace("{STARTER}", kit.as_posix()).replace("{SKILL_DIR}", (skills / doc.parent.name).as_posix())
+                       .replace("[VAULT_PATH]", s.vault.as_posix()).replace("$FLAGS", "")
+                       .replace("[JOURNAL_FOLDER]", "\U0001f4d3 Journals"))
+            done = s.run([BASH, "-c", command], PATH=path, PYTHONPATH=str(bare))
+            ran.append(command)
+            if done.returncode not in (0, 1) or "Traceback" in done.stderr or "No such file" in done.stderr:
+                check(False, f"{doc.parent.name}: {command}", done.stdout[-300:] + done.stderr[-600:])
+    check(len(ran) >= 10, f"{len(ran)} documented commands run as written", ran)
+    check("book_" in book.read_text(encoding="utf-8"), "a book note gets its details without PyYAML", book.read_text(encoding="utf-8"))
+    touched = [p.read_text(encoding="utf-8") for p, was in hard.items() if p.read_text(encoding="utf-8") != was]
+    check(not touched, "one it can't read is left as it was", touched)
+    ana = person.read_text(encoding="utf-8")
+    check("person_journal_mention_count: 1" in ana and "where they work\"" not in ana,
+          "a person's note counts their mentions in the journal, and a comment is not a value", ana)
+    check("word_count" in podcast.read_text(encoding="utf-8"), "their own kind of note works from their vault")
+    check((s.meta / "Second-Brain Insights.md").is_file(), "the insights note is written in the vault")
+    index = json.loads((s.meta / "journal-index.json").read_text(encoding="utf-8"))
+    check(index["total"] == 1, "the journal index finds entries in month folders", index)
+
+
+def reports_run_on_their_clock(s: Student) -> None:
+    """The weekly report nobody is there to start."""
+    log, seen, bin_ = s.meta / "scripts/.insights-cron.log", s.home / "asked.txt", s.home / "bin"
+    windows = os.name == "nt"
+    clean = os.pathsep.join(d for d in s.env["PATH"].split(os.pathsep)
+                            if not shutil.which("claude", path=d))
+
+    def report(*args: str, path: str):
+        if windows:
+            return s.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          s.meta / "scripts/run-insights.ps1", *args], PATH=path,
+                         APPDATA=str(s.home), LOCALAPPDATA=str(s.home))
+        return s.run([BASH, s.meta / "scripts/run-insights.sh", *args], PATH=path)
+
+    weekly = ("-Period", "weekly") if windows else ("weekly",)
+    if windows or not shutil.which("claude", path="/opt/homebrew/bin:/usr/local/bin"):
+        gone = report(*weekly, path=clean)
+        check(gone.returncode == 1 and "FAILED" in log.read_text(encoding="utf-8-sig"),
+              "without Claude the log says it failed", gone.stdout + gone.stderr)
+        log.unlink()
+    if windows:
+        bin_.mkdir(exist_ok=True)
+        (bin_ / "claude.cmd").write_text(f'@echo %* > "{seen}"\n@echo report done\n', encoding="utf-8")
+    else:
+        tool(bin_, "claude", f'echo "$@" > "{seen}"; echo report done')
+        tool(bin_, "crontab", f'f="{s.home}/cron"; if [ "$1" = -l ]; then cat "$f"; else cat > "$f.new"; mv "$f.new" "$f"; fi')
+        (s.home / "cron").write_text("5 5 * * * /their/own/job\n0 9 * * 1 /bin/bash \"/other/run-insights.sh\" weekly\n"
+                                     f"0 14 * * 1 /bin/bash \"{s.meta}/scripts/run-insights.sh\" weekly\n",
+                                     encoding="utf-8")
+    path = os.pathsep.join([str(bin_), clean])
+    done = report(*weekly, path=path)
+    said = log.read_text(encoding="utf-8-sig") if log.is_file() else ""
+    check(done.returncode == 0 and "Finished weekly report" in said and "report done" in said
+          and "/insights" in seen.read_text(encoding="utf-8"), "the weekly report runs and says so",
+          said + done.stdout + done.stderr)
+    if windows and os.environ.get("CI"):  # it would change a real computer's schedule
+        saved = report("-Install", "-At", "07:30", path=path)
+        due = s.run(["powershell", "-NoProfile", "-Command",
+                     "Get-ScheduledTask 'AI Brain *' | Get-ScheduledTaskInfo | ForEach-Object "
+                     "{ $_.TaskName + ' ' + $_.NextRunTime.ToString('dddd dd HH:mm', [cultureinfo]::InvariantCulture) }"]).stdout
+        check("Weekly Insights Monday" in due and "Monthly Insights" in due and " 02 07:30" in due
+              and due.count("07:30") == 2, "both reports are scheduled at their hour", saved.stdout + saved.stderr + due)
+    elif not windows:
+        report("install", "7", path=path)
+        saved = report("install", "8", path=path)
+        cron = (s.home / "cron").read_text(encoding="utf-8").splitlines()
+        check(len(cron) == 4 and cron[0] == "5 5 * * * /their/own/job" and "/other/" in cron[1]
+              and cron[2].startswith("0 8 * * 1 ") and cron[3].startswith("0 8 2 * * "),
+              "both reports are scheduled at their hour, and their other jobs stay", [cron, saved.stderr])
+
+
+def first_weeks_check_in_once(s: Student) -> None:
+    source, kit = s.home / "kit", s.home / ".claude/skills/ai-brain-starter"
+    state = s.home / ".claude/.ai-brain-checkin-state.json"
+
+    def installed(days: int) -> list[bool]:
+        if kit.exists():  # Windows cannot delete git's read-only files
+            kit.rename(s.home / f"kit-before-{days}")
+        state.unlink(missing_ok=True)
+        when = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+        s.run(["git", "clone", "-q", source, kit], GIT_COMMITTER_DATE=when,
+              GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        return ["CHECK-IN" in s.hook("first-week-checkin.py", {}).stdout for _ in range(3)]
+
+    (source / ".git/shallow").unlink(missing_ok=True)
+    seen = {days: installed(days) for days in (1, 8, 15, 60)}
+    check(seen == {1: [False] * 3, 8: [True, False, False], 15: [True, False, False], 60: [False] * 3},
+          "the first weeks' question comes once, by the day they installed", seen)
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
          update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
-         goodbye_only_on_goodbye]
+         goodbye_only_on_goodbye, documented_commands_run,
+         reports_run_on_their_clock, first_weeks_check_in_once]
 
 
 def main() -> int:
