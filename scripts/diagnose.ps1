@@ -2,10 +2,12 @@
 # Windows port of diagnose.sh. Runs ~10 checks, prints green/yellow/red.
 #
 # Usage:
-#   pwsh diagnose.ps1                      # use $env:VAULT_PATH or current dir
+#   pwsh diagnose.ps1                      # $env:VAULT_PATH, else this folder if it is a vault,
+#                                          # else the vault this computer's kit serves
 #   pwsh diagnose.ps1 -Vault C:\path\vault
 #
-# Exit codes: 0 = all green, 1 = at least one FAIL, 2 = only WARNs.
+# Exit codes: 0 = all green, 1 = at least one FAIL, 2 = only WARNs,
+#   3 = nothing to check: no notes folder set up yet, or no telling which one (tickets#8975).
 #
 # This file MUST start with a UTF-8 BOM (EF BB BF). Windows PowerShell 5.1
 # reads BOM-less .ps1 as Windows-1252 and crashes on non-ASCII bytes.
@@ -34,10 +36,40 @@ function Bad($msg, $hint = $null) {
 }
 
 # ----- locate vault -----
-if (-not $Vault) { $Vault = (Get-Location).Path }
+# Never just "the folder the terminal is in": from the home folder that called a
+# healthy install broken (tickets#8975). Same order as diagnose.sh.
+if (-not $Vault) {
+  $here = (Get-Location).Path
+  foreach ($d in @("$([char]0x2699)$([char]0xFE0F) Meta", "Meta", ".obsidian")) {
+    if (Test-Path -LiteralPath (Join-Path $here $d) -PathType Container) { $Vault = $here; break }
+  }
+}
+if (-not $Vault) {
+  $finder = Join-Path $PSScriptRoot "heal-journal-guard.py"
+  if (-not (Test-Path -LiteralPath $finder)) { $finder = Join-Path $env:USERPROFILE ".claude\skills\ai-brain-starter\scripts\heal-journal-guard.py" }
+  # The path comes back as UTF-8; Windows PowerShell would read accents wrong otherwise.
+  $prevEnc = [Console]::OutputEncoding
+  try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+  foreach ($c in @("py", "python", "python3")) {
+    $cmd = Get-Command $c -ErrorAction SilentlyContinue
+    if (-not $cmd) { continue }
+    try { $found = "$(& $cmd.Source -X utf8 $finder --find-vault 2>$null | Select-Object -First 1)" } catch { $found = "" }
+    if ($found -and (Test-Path -LiteralPath $found -PathType Container)) { $Vault = $found; break }
+  }
+  try { [Console]::OutputEncoding = $prevEnc } catch { }
+}
+# Set up once, and not found any more: that one is a real problem, so name it.
+$record = Join-Path $env:USERPROFILE ".claude\.ai-brain-starter-vault"
+if ((-not $Vault) -and (Test-Path -LiteralPath $record)) {
+  $Vault = "$(Get-Content -LiteralPath $record -Encoding UTF8 -TotalCount 1)".Trim()
+}
+if (-not $Vault) {
+  Write-Host "Nothing to check yet: this checks your notes folder, and I can't tell which one that is. If you're new, the setup interview makes it. After that, type /diagnose in Claude."
+  exit 3
+}
 if (-not (Test-Path -LiteralPath $Vault -PathType Container)) {
-  Write-Host "Vault path not a directory: $Vault" -ForegroundColor Red
-  Write-Host "Pass the vault path: pwsh diagnose.ps1 -Vault C:\path\to\vault"
+  Write-Host "Your notes folder is not there: $Vault" -ForegroundColor Red
+  Write-Host "If you moved it, pass where it is now: diagnose.ps1 -Vault C:\path\to\your\notes"
   exit 1
 }
 $Vault = (Resolve-Path -LiteralPath $Vault).Path

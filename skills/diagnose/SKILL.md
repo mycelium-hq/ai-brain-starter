@@ -67,7 +67,7 @@ Most "Claude is broken" reports trace to one of:
    powershell -NoProfile -ExecutionPolicy Bypass -File "{STARTER}/scripts/diagnose.ps1" -Vault "C:\path\to\vault"
    ```
 
-   By default it uses `$VAULT_PATH` if set, else the current directory.
+   With no path it checks `$VAULT_PATH` if set, else the current folder if it is a vault, else the vault this computer's starter serves. If it says there is nothing to check yet (exit code 3), nothing is broken: ask which folder their notes are in and pass it, or offer `/setup-brain` if they haven't set up yet.
 
 3. Read the output to the user in plain language. Don't dump the raw report unless they ask. Translate:
 

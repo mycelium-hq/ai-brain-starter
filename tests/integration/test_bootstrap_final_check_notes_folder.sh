@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The installer's last check looks at the person's notes folder, never at the
-# folder the terminal happens to be in (tickets#8975). A new Mac has no notes
-# folder yet, and was told "Something is broken" right before "Install complete".
+# The health check looks at the person's notes folder, never just at the folder
+# the terminal happens to be in (tickets#8975). A new Mac has no notes folder yet,
+# and the installer said "Something is broken" right before "Install complete".
 # Runs the real block taken from bootstrap.sh, with the real finder and
 # diagnose.sh, in a temporary home. No network, writes only its tmpdir.
 set -uo pipefail
@@ -14,11 +14,11 @@ check() { if eval "$1"; then echo "  ok   $2"; else echo "  FAIL $2"; sed 's/^/ 
 awk '/^DIAGNOSE_SCRIPT="\$SKILL_DIR/{f=1} /^# State breadcrumb/{exit} f{print}' "$SRC" > "$TMP/block.sh"
 grep -q 'bash "\$DIAGNOSE_SCRIPT"' "$TMP/block.sh" || { echo "FAIL: could not take the check out of $SRC"; exit 1; }
 
-run() {  # run <home> <en|es> [VAR=value ...], from the home folder, as a person does
-  local home="$1" lang="$2"; shift 2
-  ( cd "$home" && env -u VAULT_ROOT -u VAULT_PATH -u CLAUDE_PROJECT_DIR HOME="$home" LANG2="$lang" SKILL_DIR="$REPO" "$@" bash -c '
+run() {  # run <home> <en|es> [folder the terminal is in], the home folder by default, as a person does
+  local home="$1" lang="$2" from="${3:-$1}"
+  ( cd "$from" && env -u VAULT_ROOT -u VAULT_PATH -u CLAUDE_PROJECT_DIR HOME="$home" LANG_CODE="$lang" SKILL_DIR="$REPO" bash -c '
     set -euo pipefail
-    t() { if [ "$LANG2" = es ]; then printf "%s" "$2"; else printf "%s" "$1"; fi; }
+    t() { if [ "$LANG_CODE" = es ]; then printf "%s" "$2"; else printf "%s" "$1"; fi; }
     hdr() { echo "$*"; }; log() { echo "$*"; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }
     PY=python3; DRY_RUN=0
     source "$1"
@@ -41,10 +41,26 @@ run "$old" en
 check 'grep -q "^Vault: .*Brain$" "$TMP/out"' "it checks the notes folder, not the home folder"
 check 'grep -q "Meta folder present" "$TMP/out" && grep -q "CLAUDE.md" "$TMP/out"' "and shows the whole check, from its first line"
 
-echo "a notes folder that lost its Meta folder:"
-rm -rf "$brain/⚙️ Meta"
-run "$old" en VAULT_PATH="$brain"
-check 'grep -q "Meta folder missing" "$TMP/out" && grep -q "Something is broken" "$TMP/out"' "a real problem is still reported"
+echo "the terminal is in the starter's own folder:"
+run "$new" en "$REPO"
+check '! grep -qE "broken|FAIL" "$TMP/out"' "that folder is not taken for their notes"
+
+echo "/diagnose, with the terminal in the home folder:"
+( cd "$old" && env -u VAULT_ROOT -u VAULT_PATH HOME="$old" bash "$REPO/scripts/diagnose.sh" ) > "$TMP/out" 2>&1
+check 'grep -q "^Vault: .*Brain$" "$TMP/out"' "it checks the notes folder too"
+
+echo "two notes folders, and nothing says which one:"
+two="$TMP/two"; mkdir -p "$two/.claude/skills" "$two/Documents/A/Meta/scripts" "$two/Documents/B/Meta/scripts"
+run "$two" en
+check 'grep -q "which one" "$TMP/out" && ! grep -qE "broken|FAIL" "$TMP/out"' "it says so, and calls nothing broken"
+
+echo "notes that were set up and are not there any more:"
+mv "$brain/⚙️ Meta" "$TMP/gone"
+run "$old" en
+check 'grep -q "Meta folder missing" "$TMP/out" && grep -q "Something is broken" "$TMP/out"' "a notes folder without its Meta folder is reported"
+rm -rf "$brain"
+run "$old" en
+check 'grep -q "Your notes folder is not there: .*Brain" "$TMP/out" && grep -q "reported issues" "$TMP/out"' "so is one that is gone, by its name"
 check 'grep -q THE-INSTALL-CONTINUED "$TMP/out"' "and the install goes on"
 
 [ "$fails" -eq 0 ] && { echo "PASS: test_bootstrap_final_check_notes_folder"; exit 0; }

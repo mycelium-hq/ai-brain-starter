@@ -5,13 +5,15 @@
 # Runs ~10 checks and prints a green/yellow/red report.
 #
 # Usage:
-#   bash diagnose.sh              # auto-detect vault from $VAULT_PATH or cwd
+#   bash diagnose.sh              # $VAULT_PATH, else this folder if it is a vault, else the vault
+#                                 # this computer's kit serves (heal-journal-guard.py --find-vault)
 #   bash diagnose.sh /path/vault  # check a specific vault
 #
 # Exit codes:
 #   0 = all green
 #   1 = at least one red (something is broken)
 #   2 = only yellows (warnings, not broken)
+#   3 = nothing to check: no notes folder set up yet, or no telling which one (tickets#8975)
 #
 # Designed to be safe to run any time. No writes, no network.
 
@@ -48,10 +50,35 @@ bad()  { echo "  ${R}FAIL${N}  $1"; [ -n "${2:-}" ] && echo "        -> $2"; RED
 section() { echo; echo "${B}$1${N}"; }
 
 # ----- locate vault -----
-VAULT="${1:-${VAULT_PATH:-$PWD}}"
+# Never just "the folder the terminal is in": from the home folder that called a
+# healthy install broken (tickets#8975).
+VAULT="${1:-${VAULT_PATH:-}}"
+if [ -z "$VAULT" ]; then
+  for _d in "$PWD/⚙️ Meta" "$PWD/Meta" "$PWD/.obsidian"; do
+    [ -d "$_d" ] && VAULT="$PWD" && break
+  done
+fi
+if [ -z "$VAULT" ]; then
+  _finder="$(cd "$(dirname "$0")" && pwd)/heal-journal-guard.py"
+  [ -f "$_finder" ] || _finder="$HOME/.claude/skills/ai-brain-starter/scripts/heal-journal-guard.py"
+  [ -f "$_finder" ] && VAULT="$(python3 "$_finder" --find-vault 2>/dev/null)"
+  [ -d "$VAULT" ] || VAULT=""
+fi
+# Set up once, and not found any more: that one is a real problem, so name it.
+if [ -z "$VAULT" ] && [ -f "$HOME/.claude/.ai-brain-starter-vault" ]; then
+  VAULT="$(head -1 "$HOME/.claude/.ai-brain-starter-vault" | tr -d '\r')"
+fi
+if [ -z "$VAULT" ]; then
+  if [ "${LANG_CODE:-}" = "es" ]; then
+    echo "Nada que revisar por ahora: esto revisa tu carpeta de notas y todavía no sé cuál es. Si recién empezás, la entrevista de configuración la crea. Después, escribí /diagnose en Claude."
+  else
+    echo "Nothing to check yet: this checks your notes folder, and I can't tell which one that is. If you're new, the setup interview makes it. After that, type /diagnose in Claude."
+  fi
+  exit 3
+fi
 if [ ! -d "$VAULT" ]; then
-  echo "${R}Vault path not a directory:${N} $VAULT"
-  echo "Pass the vault path: bash diagnose.sh /path/to/vault"
+  echo "${R}Your notes folder is not there:${N} $VAULT"
+  echo "If you moved it, pass where it is now: bash diagnose.sh /path/to/your/notes"
   exit 1
 fi
 VAULT="$(cd "$VAULT" && pwd)"

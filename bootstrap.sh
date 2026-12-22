@@ -2612,9 +2612,7 @@ fi
 
 # ───────────────────────────────────────────────────────────────────────────────
 # Post-install diagnose — final go/no-go beyond the basic CHECKS above.
-# Skipped in dry-run. Non-blocking. It checks the person's notes folder, found the
-# way updates find it, never the folder the terminal is in. A new computer has none
-# until the setup interview makes it, so there is nothing to check yet (tickets#8975).
+# Skipped in dry-run. Non-blocking.
 # ───────────────────────────────────────────────────────────────────────────────
 
 DIAGNOSE_SCRIPT="$SKILL_DIR/scripts/diagnose.sh"
@@ -2623,21 +2621,16 @@ if [[ ! -f "$DIAGNOSE_SCRIPT" ]] && [[ -f "$HOME/Desktop/ai-brain-starter/script
 fi
 if [[ -f "$DIAGNOSE_SCRIPT" ]] && [[ "$DRY_RUN" -eq 0 ]]; then
   hdr "$(t "Post-install diagnose" "Diagnóstico post-instalación")"
-  DIAG_VAULT="${VAULT_PATH:-$("$PY" "$SKILL_DIR/scripts/heal-journal-guard.py" --find-vault 2>/dev/null || true)}"
-  if [[ -z "$DIAG_VAULT" ]]; then
-    log "$(t "Skipped for now: it checks your notes folder, and I can't tell which one that is yet. If you're new, the setup interview makes it. After that, type /diagnose in Claude to run this check." \
-            "Se omite por ahora: revisa tu carpeta de notas y todavía no sé cuál es. Si recién empezás, la entrevista de configuración la crea. Después, escribí /diagnose en Claude para correr esta revisión.")"
-  else
-    log "$(t "Running scripts/diagnose.sh for the final go/no-go." \
-            "Corriendo scripts/diagnose.sh para el go/no-go final.")"
-    set +e
-    bash "$DIAGNOSE_SCRIPT" "$DIAG_VAULT" 2>&1
-    DIAG_RC=$?
-    set -e
-    if [[ $DIAG_RC -ne 0 ]]; then
-      warn "$(t "Diagnose reported issues — see output above. Re-running bootstrap is safe." \
-              "Diagnose reportó problemas — mirá arriba. Volver a correr el bootstrap es seguro.")"
-    fi
+  log "$(t "Running scripts/diagnose.sh for the final go/no-go." \
+          "Corriendo scripts/diagnose.sh para el go/no-go final.")"
+  set +e
+  LANG_CODE="$LANG_CODE" bash "$DIAGNOSE_SCRIPT" 2>&1
+  DIAG_RC=$?
+  set -e
+  # 3 = no notes folder yet, which is how a new computer looks before the setup interview.
+  if [[ $DIAG_RC -ne 0 && $DIAG_RC -ne 3 ]]; then
+    warn "$(t "Diagnose reported issues — see output above. Re-running bootstrap is safe." \
+            "Diagnose reportó problemas — mirá arriba. Volver a correr el bootstrap es seguro.")"
   fi
 fi
 
