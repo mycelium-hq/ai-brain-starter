@@ -144,6 +144,18 @@ jobs:
             Write-Host "::error::connect-github.ps1 guided sign-in suite failed (exit $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
+          # tickets#8897: PowerShell 7's module path does not take 5.1's cmdlets away.
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_module_path.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::bootstrap.ps1 module path suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+          # tickets#8897: pipx is found in the run that installs it.
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_bootstrap_ps1_pipx_path.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::bootstrap.ps1 pipx PATH suite failed (exit $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_vault_backup_ps1_settings_race.ps1"
           if ($LASTEXITCODE -ne 0) {
             Write-Host "::error::vault-backup.ps1 settings suite failed (exit $LASTEXITCODE)"
@@ -320,6 +332,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+
+      # tickets#8897: uninstall removes the kit's hooks, only those, in the Windows form.
+      - name: hook install and uninstall round trip
+        shell: pwsh
+        run: python scripts/test_uninstall_hooks.py
 
       # The journal self-heal's WINDOWS repair (mycelium-hq/tickets#77).
       # heal-journal-guard.py repairs a missing journal-preflight.py by launching
@@ -619,3 +636,24 @@ jobs:
           }
           Write-Host "Windows install screen matches the install, and the yes was recorded."
           exit 0
+
+      # tickets#8897: the same promise against what bootstrap.ps1 really installed.
+      - name: uninstall after a real install leaves none of the kit's hooks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $settings = Join-Path $env:USERPROFILE ".claude/settings.json"
+          function Get-Commands { @((Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json).hooks.PSObject.Properties.Value | ForEach-Object { $_.hooks } | ForEach-Object { $_.command }) }
+          $installed = @(Get-Commands)
+          if ($installed.Count -lt 40) { Write-Host "::error::only $($installed.Count) hooks installed, so this proves nothing"; exit 1 }
+          $mine = 'python "C:\mine\lint-vault-frontmatter.py"'
+          $s = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
+          $s.hooks.Stop = @($s.hooks.Stop) + [pscustomobject]@{ hooks = @([pscustomobject]@{ type = "command"; command = $mine }) }
+          [System.IO.File]::WriteAllText($settings, ($s | ConvertTo-Json -Depth 20))
+          python "$env:GITHUB_WORKSPACE\scripts\install-hooks-user-level.py" --uninstall --settings $settings
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::uninstall exited $LASTEXITCODE"; exit 1 }
+          $left = @(Get-Commands)
+          $kit = @($left | Where-Object { $_ -ne $mine })
+          if ($kit.Count -gt 0) { $kit | ForEach-Object { Write-Host "::error::left behind: $_" }; exit 1 }
+          if ($left -notcontains $mine) { Write-Host "::error::the student's own hook is gone"; exit 1 }
+          Write-Host "PASS: $($installed.Count) kit hooks removed, the student's own kept."

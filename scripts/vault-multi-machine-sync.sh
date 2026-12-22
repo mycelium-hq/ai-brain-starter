@@ -172,7 +172,7 @@ do_status() {
   fi
   log "Tracked paths with local changes:"
   local touched=0
-  for p in "${EXISTING_PATHS[@]}"; do
+  for p in ${EXISTING_PATHS[@]+"${EXISTING_PATHS[@]}"}; do
     if git diff --name-only HEAD -- "$p" 2>/dev/null | grep -q .; then
       log "  $p"
       touched=$((touched + 1))
@@ -184,7 +184,7 @@ do_status() {
 do_push() {
   hdr "Pushing local vault state"
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    dry "Would stage: ${EXISTING_PATHS[*]}"
+    dry "Would stage: ${EXISTING_PATHS[*]-}"
     dry "Would commit + push to origin"
     return 0
   fi
