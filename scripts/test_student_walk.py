@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -716,7 +717,16 @@ def updates_reach_their_vault(s: Student) -> None:
         {"hooks": {"Stop": hook(f"bash '{(empty / 'session-end-hook.sh').as_posix()}'")}}, ensure_ascii=False), encoding="utf-8")
     theirs = s.run(find).stdout.strip()
     check(bool(theirs) and Path(theirs).resolve() == desktop.resolve(), "and wins when its settings name it", theirs)
+    # One vault whose accents the disk and Claude Code's list spell in two ways.
     shutil.rmtree(desktop)
+    shutil.rmtree(other)
+    accents = s.home / "Documents" / unicodedata.normalize("NFD", "Cerebro Ñandú")
+    (accents / META / "scripts").mkdir(parents=True)
+    (s.home / ".claude.json").write_text(json.dumps(
+        {"projects": {str(s.home / "Documents" / unicodedata.normalize("NFC", accents.name)): {}}}), encoding="utf-8")
+    theirs = s.run(find).stdout.strip()
+    check(bool(theirs) and Path(theirs).resolve().samefile(accents), "a vault with accents in its name counts once", theirs)
+    shutil.rmtree(accents)
     shutil.move(str(s.home / ".away"), str(s.meta))
     s.sync_vault_scripts()
     named = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()

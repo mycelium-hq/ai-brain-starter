@@ -49,6 +49,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 GUARD_BASENAME = "warn-journal-saved-without-context.py"
@@ -289,7 +290,8 @@ def _vault_candidates() -> "list[str]":
                 if not any((child / meta / "scripts").is_dir()
                            for meta in ("⚙️ Meta", "Meta")):
                     continue
-                key = str(child.resolve()).casefold()
+                # A Mac can store «Ñ» in two ways, and the two lists can each use one.
+                key = unicodedata.normalize("NFC", str(child.resolve())).casefold()
             except (OSError, RuntimeError):
                 continue
             seen.setdefault(key, str(child))
@@ -470,7 +472,7 @@ def repair_preflight(clone: Path, vault: str) -> bool:
         env["VAULT_ROOT"] = vault
     try:
         if os.name == "nt":
-            # PowerShell param style (-Quiet / -Vault), NOT the bash --flags. Prefer PS7
+            # PowerShell param style (-Quiet), NOT the bash --flags. Prefer PS7
             # (pwsh); fall back to Windows PowerShell 5.1 (powershell). The .ps1 is
             # compatible with both.
             import shutil
