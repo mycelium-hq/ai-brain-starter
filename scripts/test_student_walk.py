@@ -88,12 +88,16 @@ class Student:
         return self.run([BASH, (self.meta / "scripts/session-end-hook.sh").as_posix()],
                         {"session_id": session}, VAULT_ROOT=self.vault.as_posix())
 
-    def say(self, text: str, session: str = "s1", so_far: list | None = None) -> str:
+    def say(self, text: str, session: str = "s1", so_far: list | None = None,
+            new: bool = False) -> str:
         """What the goodbye hook adds to this message ("" for nothing).
-        `so_far` is the conversation, as (role, content) pairs."""
+        `so_far` is the conversation, as (role, content) pairs; in a `new` one
+        Claude Code names a transcript it has not written yet."""
         payload = {"prompt": text, "session_id": session}
+        transcript = self.home / f"{session}.jsonl"
+        if new:
+            payload["transcript_path"] = str(transcript)
         if so_far is not None:
-            transcript = self.home / f"{session}.jsonl"
             transcript.write_text("".join(
                 json.dumps({"type": role, "message": {"role": role, "content": content}}) + "\n"
                 for role, content in so_far), encoding="utf-8")
@@ -362,8 +366,10 @@ WORK = {  # messages in the middle of a task: nothing closes, nothing is asked
 }
 UNCLEAR = {"en": ["thanks", "I'm done", "ok"], "es": ["listo", "gracias", "ya quedó"]}
 ASKED = {"en": "Shall I close the session and save everything?",
-         "es": "¿Cierro la sesión y guardo todo?"}
-YES = {"en": "yes please", "es": "sí, dale"}
+         "es": "¿Quieres que cierre la sesión y guarde todo?"}
+YES = {"en": ["yes please", "yes, thanks for everything"], "es": ["sí, dale", "bueno, sí"]}
+NO = {"en": ["not yet, thanks", "yes but first add the total"],
+      "es": ["todavía no, gracias", "sí, pero antes agrega el total"]}
 
 
 def goodbye_only_on_goodbye(s: Student) -> None:
@@ -378,12 +384,19 @@ def goodbye_only_on_goodbye(s: Student) -> None:
           "and prepares nothing until they answer")
 
     chat = [("user" if i % 2 else "assistant", f"message {i}") for i in range(12)]
-    check(s.say({"en": "good night", "es": "buenas noches"}[s.lang], "w6", []) == "",
+    hello = {"en": "good night", "es": "buenas noches"}[s.lang]
+    check(s.say(hello, "w6", []) == "" and s.say(hello, "w7", None, new=True) == "",
           "good night as the first message says hello")
     asked = [*chat, ("assistant", [{"type": "text", "text": f"Done. {ASKED[s.lang]}"}])]
-    check(s.say(YES[s.lang], "w2", asked).startswith("SESSION CLOSE"), "a yes to that question closes")
-    check(s.say(YES[s.lang], "w3", [*chat, ("assistant", "Shall I add the totals?")]) == "",
+    check(all(s.say(yes, "w2", asked).startswith("SESSION CLOSE") for yes in YES[s.lang]),
+          "a yes to that question closes")
+    check(not any("SESSION CLOSE detected" in s.say(no, "w8", asked) for no in NO[s.lang]),
+          "a no, or a yes with something to do first, does not")
+    check(s.say(YES[s.lang][0], "w3", [*chat, ("assistant", "Shall I add the totals?")]) == "",
           "a yes to anything else does not")
+    gate = s.run([sys.executable, "-c", "import sys; from _lib.closing_claim import is_closing_claim; "
+                  "sys.exit(is_closing_claim(sys.argv[1]))", ASKED[s.lang]], PYTHONPATH=str(REPO / "hooks"))
+    check(gate.returncode == 0, "and asking it is not mistaken for a goodbye", gate.stderr)
     tools = [("user", [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}])] * 10
     short = s.say(s.goodbye, "w4", [("user", "hi"), *tools, ("assistant", "Done.")])
     check("short chat" in short, "what tools answered does not count as their messages", short[:300])

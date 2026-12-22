@@ -76,7 +76,7 @@ FIXTURES: list[tuple[str, str, str | None]] = [
     ("es-hasta-luego", "hasta luego", "high_confidence"),
     ("es-hasta-manana", "hasta mañana", "high_confidence"),
     ("es-listo-gracias", "listo, gracias", "ambiguous"),
-    ("es-eso-es-todo", "eso es todo", "high_confidence"),
+    ("es-eso-es-todo", "eso es todo", "ambiguous"),
     ("es-buenas-noches", "buenas noches", "high_confidence"),
     ("es-me-voy", "me voy", "high_confidence"),
     ("es-listo-alone", "listo", "ambiguous"),
@@ -105,7 +105,7 @@ FIXTURES: list[tuple[str, str, str | None]] = [
 
     # === Emoji-only ===
     ("emoji-wave", "👋", "emoji_only"),
-    ("emoji-pray", "🙏", "emoji_only"),
+    ("emoji-pray", "🙏", "ambiguous"),
     ("emoji-peace", "✌️", "emoji_only"),
 
     # === Ambiguous (should ask "wrapping up?") ===
@@ -209,7 +209,7 @@ FIXTURES: list[tuple[str, str, str | None]] = [
     ("neg-es-next-task", "ya terminé la tarea 1, ahora la 2", None),
     ("neg-es-all-i-have", "eso es todo lo que tengo de la reunión, haz el resumen", None),
     ("neg-es-tell-juan", "escríbele a Juan que nos hablamos mañana", None),
-    ("neg-es-tell-juan-comma", "escríbele a Juan, nos hablamos mañana", None),
+    ("amb-es-tell-juan-comma", "escríbele a Juan, nos hablamos mañana", "ambiguous"),
     ("neg-es-message-good-night", "mándale a mi mamá un mensaje de buenas noches", None),
     ("neg-es-goodnight-routine", "ayúdame con la rutina de buenas noches de mi hijo", None),
     ("neg-es-until-tomorrow", "tengo plazo hasta mañana", None),
@@ -234,13 +234,49 @@ FIXTURES: list[tuple[str, str, str | None]] = [
     ("es-adios", "adiós", "high_confidence"),
     ("es-tengo-que-ir", "me tengo que ir, chao", "high_confidence"),
     ("en-have-to-go", "I have to go, bye", "high_confidence"),
-    ("neg-en-card", "write a card that ends with, see you soon", None),
-    ("neg-es-mail", "escribe un correo a Ana, nos vemos mañana", None),
+    ("amb-en-card", "write a card that ends with, see you soon", "ambiguous"),
+    ("amb-es-mail", "escribe un correo a Ana, nos vemos mañana", "ambiguous"),
     ("amb-en-later", "later", "ambiguous"),
     ("amb-es-ya-termine", "ya terminé", "ambiguous"),
     ("amb-es-muchas-gracias", "¡muchas gracias!", "ambiguous"),
     ("amb-en-thats-all", "that's all", "ambiguous"),
 ]
+
+# More of what people really type. CLOSES: they are leaving. ASKS: it may be the
+# end, or the end of a request or of a text they want written, so nothing closes.
+# WORK: nothing happens at all.
+CLOSES = [
+    "I think that's all for today", "good night, thanks for everything", "thanks — good night",
+    "we'll talk tomorrow", "signing off for the night", "cool, see you tomorrow then",
+    "Text is perfect, good night", "Message sent, see you tomorrow", "great work today, bye",
+    "creo que eso es todo por hoy", "nos vemos más tarde", "ahí nos vemos", "nos vemos, cuídate",
+    "muy bien gracias hasta mañana", "hasta mañana, Dios te bendiga", "nos vemos el próximo lunes",
+    "no gracias, eso es todo por hoy", "eso es todo, gracias", "mañana seguimos, gracias",
+    "hasta manana", "termine por hoy", "hasta man\u0303ana", "¡CHAO!",
+    "envíale el correo a Ana y cierra la sesión", "escribe la nota y /cerrar",
+    "pode encerrar a sessão", "vamos encerrar por hoje", "nos vemos amanhã", "ate logo", "ate amanha",
+]
+ASKS = [
+    "Escríbele a Juan, nos hablamos mañana.", "escríbele a Juan, nos hablamos mañana!",
+    "Corrige este texto: Hola Ana, gracias por todo, nos vemos mañana", "Traduce: hasta mañana",
+    "Mejora este mensaje: Hola, nos vemos el lunes. Hasta mañana", "hasta el viernes, gracias",
+    "haz un mensaje para mi mamá, buenas noches", "no, eso es todo", "that's all for now", "wrap up",
+    "translate: see you tomorrow", "proofread this email. Hi Sam, see you tomorrow",
+    "I need to finish this fast, I have to go", "é isso", "traduz: até amanhã",
+]
+WORK = [
+    "Haz un resumen de esto, eso es todo", "Summarize this, that's all for now", "hasta el 15",
+    "puedes escribirle a Ana? hasta mañana", "agrega un botón de cerrar sesión a la app",
+    "quiero cerrar la sesión de Gmail en mi celular", "Chau Fan receta para 4", "no nos vemos mañana",
+    "bye the way can you check this", "finish the session plan for my yoga class",
+    "vamos encerrar o projeto", "não é isso", "mi tía dijo buenas noches y se fue",
+    "gracias " * 36 + "x", "no" + "!" * 290,
+]
+FIXTURES += [(f"{kind}-{i}", text, expected)
+             for kind, texts, expected in (("closes", CLOSES, "high_confidence"),
+                                           ("asks", ASKS, "ambiguous"), ("work", WORK, None))
+             for i, text in enumerate(texts)]
+FIXTURES = [(i, t, "explicit" if "/cerrar" in t else e) for i, t, e in FIXTURES]
 
 
 # === Config-dependent fixtures (MYC-1266): (id, prompt, expected, claude_md) ===
@@ -340,6 +376,9 @@ CONFIG_FIXTURES: list[tuple[str, str, str | None, str]] = [
     ("cn-wrap-up", "wrap up this session", "explicit", _CUSTOM_EN_MD),
     ("cn-dont-worry-close", "don't worry, close this session", "explicit", _CUSTOM_EN_MD),
     ("cn-es-es-todo-por-hoy", "es todo por hoy", "explicit", _CUSTOM_ES_MD),
+
+    ("cx-task-then-close", "manda el correo y cierre total", "explicit",
+     'closingSignals.custom: ["cierre total"]\n'),
 
     # suppress (customOnly off): named phrases never fire; others still do.
     ("sup-im-done-off", "i'm done", None, _SUPPRESS_MD),

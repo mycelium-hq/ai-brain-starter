@@ -6,81 +6,51 @@
     "(?:^|\\s)/(fechar|encerrar|bye|tchau)\\b"
   ],
   "high_confidence": [
-    "^(ok(ay)?[,.\\s]+)?tchau+\\b"
+    "\\b(encerr(a|e|ar|emos)|fech(a|e|ar|emos))\\s+(a|esta)\\s+sess[ãa]o\\b(?!\\s+(de|do|da|no|na)\\b)"
   ],
-  "_goodbyes_comment": "A goodbye is the whole message, or its own sentence or clause at the end of it. `goodbyes` are the phrases that close the session, `maybe` the ones that only might (they ask one short question first), and `courtesies` the words that can stand around either (\"ok, thanks, bye!\"). The hook joins them: see _whole() in detect-closing-signal.py. Say \"nos hablamos mañana\" inside a request and nothing closes.",
+  "_goodbyes_comment": "The hook splits a message into clauses at every punctuation mark, takes accents and capitals off, and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `goodbyes` close the session. `maybe` might: Claude asks one short question first. `courtesies` can stand around either. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. After work, a goodbye has to come last (\"quedó muy bien. Hasta mañana\"), and when some clause starts with one of `requests` it only might be one (\"escríbele a Juan, nos hablamos mañana\"). See clause_signal() in detect-closing-signal.py.",
   "goodbyes": [
-    "tchau+",
-    "até (?:logo|mais|amanhã|breve|a próxima)",
+    "tchau+|tchauzinho|bye+",
+    "ate (?:logo|mais|amanha|breve|a proxima|depois)",
     "boa noite",
     "falou",
-    "(?:é|foi|era) isso(?: por (?:hoje|agora))?",
-    "encerrar(?: (?:a |esta )?sessão| por (?:hoje|agora))?",
-    "encerrando",
-    "(?:termina|fecha|encerra) por (?:hoje|agora)",
-    "(?:a gente se fala|nos falamos)(?: amanhã| depois)?",
-    "(?:estou|tô) indo"
+    "nos vemos(?: (?:amanha|depois|logo))?",
+    "(?:e|foi|era) (?:isso|tudo) por hoje",
+    "(?:encerrar|encerrando|encerramos|encerra|termina|terminamos|fecha|fechamos|paramos)(?: por (?:hoje|aqui))",
+    "(?:a gente se fala|nos falamos)(?: (?:amanha|depois))?",
+    "(?:estou|to) indo|tenho que ir|vou dormir",
+    "(?:flw|vlw flw)",
+    "ate (?:segunda|terca|quarta|quinta|sexta|sabado|domingo)",
+    "(?:e |foi |era )?(?:so )?isso por hoje|por hoje e (?:so|isso|tudo)|isso (?:e|foi) tudo por hoje|e so por hoje",
+    "(?:acabou|chega) por hoje|(?:vamos )?parar por aqui|encerrar sessao",
+    "a gente se ve|preciso ir|vou nessa",
+    "continuamos amanha|amanha continuamos",
+    "(?:e|era) (?:isso|tudo) (?:muito )?obrigad[oa]"
   ],
   "maybe": [
     "pronto",
     "(?:muito )?obrigad[oa]",
-    "valeu"
+    "valeu",
+    "(?:e|foi|era) (?:isso|tudo)(?: por agora)?",
+    "encerrar|encerrando",
+    "ok(?:ay)?|beleza|legal|perfeito|otim[oa]|parece bom",
+    "e so isso|isso e tudo",
+    "bom descanso",
+    "🙏"
   ],
   "courtesies": [
-    "ok(?:ay)?",
-    "beleza",
-    "legal",
-    "perfeito",
-    "então",
-    "bom",
-    "e",
-    "não",
-    "(?:muito )?obrigad[oa](?: por tudo)?",
-    "valeu",
-    "tchau",
-    "por (?:hoje|agora)",
-    "amanhã",
-    "claude"
+    "ok(?:ay)?|beleza|legal|perfeito|otimo|entao|bom|muito bem|e|sim|por (?:hoje|agora)|claude",
+    "(?:muito )?obrigad[oa](?: por tudo)?|valeu",
+    "(?:eu )?acho que|vamos|pode",
+    "(?:um )?abracos?|se cuida|bom descanso"
   ],
-  "ambiguous": [
-    "^ok(ay)?[!.\\s]*$",
-    "^beleza[!.\\s]*$",
-    "^legal[!.\\s]*$",
-    "^perfeito[!.\\s]*$",
-    "^ótim[oa][!.\\s]*$",
-    "^parece bom[!.\\s]*$"
+  "requests": [
+    "(?:diz|diga|fala|fale|escrev[ae]|respond[ae]|mand[ae]|envi[ae]|avis[ae]|corrig[ae]|corrija|traduz[a]?|revis[ae]|melhor[ae]|adicion[ae]|cri[ae]|muda|mude|faz|faca|salva|salve)\\w*",
+    "quero|preciso|voce pode|falta|primeiro|antes"
   ],
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
-    "^[\\s]*🙏[\\s]*$",
     "^[\\s]*✌️?[\\s]*$"
   ],
-  "false_positive_guards": [
-    {
-      "_comment": "Don't match 'tchau' inside quotes",
-      "pattern": "[\"'`].*\\b(tchau|bye|valeu)\\b.*[\"'`]"
-    },
-    {
-      "_comment": "Don't match 'pronto para X' — user describing readiness",
-      "pattern": "\\bpronto\\s+para\\s+\\w+"
-    },
-    {
-      "_comment": "Don't match 'beleza, agora/então' transitions",
-      "pattern": "^(beleza|ok(ay)?)[,.\\s]+(agora|então|continua|vamos)\\b"
-    },
-    {
-      "_comment": "Don't match meta-questions about close signals",
-      "pattern": "\\b(o que|como|por que|quando|quem|define|explica|significa)\\b.{0,40}\\b(tchau|valeu|falou|obrigad[oa]|pronto)\\b"
-    },
-    {
-      "_comment": "Don't match question-form prompts ending in '?'",
-      "pattern": "\\b(tchau|valeu|falou|obrigad[oa]|pronto)\\b[^?]*\\?\\s*$"
-    }
-  ],
-  "strict_guards": [
-    {
-      "_comment": "A one-sentence request to write or tell somebody something ends in THEIR goodbye, not the user's: 'diga à Ana que até amanhã'.",
-      "pattern": "^\\W*(?:por favor\\W+)?(?:diz|diga|fala|fale|escrev[ae]|respond[ae]|manda|mande|avis[ae])\\s+(?:para|pra|pro|ao|à|a|que)\\b[^.!?\\n]*$"
-    }
-  ]
+  "strict_guards": []
 }
