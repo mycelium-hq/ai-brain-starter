@@ -18,9 +18,9 @@ description: What's new in AI Brain Starter — plain English, no jargon
 - **Goodbye means goodbye.** A closing starts when goodbye is what you said. "Thanks", "listo" or "ya quedó" gets one short question at most, and "ya terminé la tarea 1" gets nothing.
 - **Private things stay off until you say yes.** The journal reads messages, mail, calendar and health only if you turn each one on. **If yours read them before without a settings note, turn on the ones you want in `journal-config.md`** (in your Meta folder).
 - **Reports that run on their own only suggest.** They write the report and leave their ideas in `Suggested rules.md`; the next `/patterns` shows them to you.
-- **Commands and schedules work.** Every command the skills name runs on a fresh install, and the reminder and the reports run at your own hour. If you scheduled the reports on a Mac before, run `bash ~/.claude/skills/ai-brain-starter/scripts/run-insights.sh install 9` with the hour you want.
+- **Commands and schedules work.** Every command the skills name runs on a fresh install, and the reminder and the reports run at your own hour. If you scheduled the reports on a Mac before, ask Claude to schedule them again, or run `bash "<your notes folder>/⚙️ Meta/scripts/run-insights.sh" install 9` with the hour you want.
 - **Less noise.** Warnings about GitHub, branches and code folders no longer appear. If you write code and want them back: `python3 ~/.claude/skills/ai-brain-starter/scripts/install-hooks-user-level.py --developer`.
-- **Folders in your language.** `📓 Diarios` works everywhere `📓 Journals` does.
+- **Folders in your language.** A journal folder called `📓 Diarios` is found the same way as `📓 Journals`, by the journal, the reviews and the scripts.
 - **Contact cards.** When someone new matters in your journal, it offers to make them a card, and makes it only if you say yes.
 
 ---

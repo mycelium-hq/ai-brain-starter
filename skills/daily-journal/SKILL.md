@@ -562,7 +562,7 @@ Scan the full conversation for any **action items, follow-ups, or things they sa
 
 **CRM work is done, never filed as a to-do.** "Add X to CRM", "create a CRM note for X", "update X's CRM" or "fill in X's stub" are not tasks for the user: do it in the same pass, and add what the entry says about someone who already has a note (CRM template, dated, kindly worded, `[FILL IN]` for what the journal doesn't say); the receipt's **People** line (Step 9) tells them. Only a real follow-up with the person (send, call, ask) goes to the to-do list. The person's note lives in the CRM folder CLAUDE.md names, else the vault's existing CRM folder (installs create `👤 CRM/`), else `CRM/`; use the vault's CRM Entry template (e.g. `Template - CRM Entry.md`) if it has one<!-- vault-only -->; otherwise borrow only the structure (frontmatter keys and headings) of a card in `~/.claude/skills/ai-brain-starter/templates/CRM-examples/`, never its sample content, H1, callout or `example: true` line<!-- /vault-only -->. Do this first, even when it is the only item.
 
-**A new contact card waits for their yes.** Asking for one is that yes, and so is a rule in their CLAUDE.md that says to add people. Otherwise, when someone in their own life matters in this entry and has no card (look in the CRM folder, nicknames and accents included), offer it in the review list: at most three, by name, never a public figure or someone they only mentioned in passing. Create the ones they keep; for the rest, make nothing.
+**A new contact card waits for their yes.** Asking for one is that yes. The capture rule setup wrote in CLAUDE.md («creating the note if there isn't one») is not: it covers people who already have a note. Otherwise, when someone in their own life matters in this entry and has no card (look in the CRM folder, nicknames and accents included), offer it in the review list: at most three, by name, never a public figure or someone they only mentioned in passing. Create the ones they keep. When they say no to one, add `Contact card for [name]` under `Don't ask about:` in their accountability note and never offer it again.
 
 Something they said they finished was checked off when they said it (standing rule): never file it here as a to-do.
 
@@ -572,7 +572,7 @@ Something they said they finished was checked off when they said it (standing ru
 Before I close tonight, I'd add these to your to-dos:
 - Send Marta the new launch date
 - Call the doctor
-And I'd make a contact card for Marta.
+I'd also make a contact card for Marta.
 Add them? Change the words or leave any out.
 ```
 
@@ -587,13 +587,13 @@ Add them? Change the words or leave any out.
 - [ ] [task 2]
 ```
 
-- Leave out the to-dos or the card line when there are none.
+- Only to-dos: leave out the card line. Only a card: ask just «Want me to make a contact card for Marta?».
 - They leave it unanswered, or say they're done without answering: add nothing, make no card, and don't write the lines anywhere; what they said stays in the entry as they said it. Ask at most once.
 - Either way, their reply to the list goes into the verbatim appendix like every message (one in-place update).
 - On a Low floor night or under the crisis protocol, don't show the list: the receipt is only "Saved." and nothing from the list is added. On a Low floor night, if they ask what was saved, tell them and offer the list then; under the crisis protocol, just tell them what was saved.
 - This list decides a journal session's to-dos: a session close in the same conversation files none of them and lists none in a session note.
 
-If no clear action items and nobody new came up, skip the list silently — don't force it.
+If there are no clear action items and nobody to offer a card for, skip the list silently — don't force it.
 
 ### Step 9: After saving
 
