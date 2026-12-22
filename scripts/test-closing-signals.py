@@ -260,7 +260,7 @@ CLOSES = [
     "close the session and save everything", "encerra a sessão e salva tudo", "close session",
     "wrap this session up", "go ahead and close the session", "save and close the session",
     "cierra mi sesión", "termina la sesión", "finaliza a sessão", "good night, gracias",
-    "hasta mañana, thank you", "no te preocupes, cierra la sesión",
+    "hasta mañana, thank you", "no te preocupes, cierra la sesión", "sí, cierra la sesión",
     "pode encerrar a sessão", "vamos encerrar por hoje", "nos vemos amanhã", "ate logo", "ate amanha",
 ]
 ASKS = [
@@ -299,6 +299,8 @@ WORK = [
     "si cierro la sesión pierdo todo", "se me olvidó cerrar la sesión", "pon el botón cerrar la sesión abajo",
     "los usuarios deben cerrar la sesión cada noche", "before we close the session, add the total",
     "once we end the session, remind me", "I couldn't close the session", "I can't close the session",
+    "Terminé la sesión", "ya terminé mi sesión, gracias", "finalicé la sesión", "terminamos la sesión",
+    "terminamos a sessão", "si nos vemos mañana",
     "cierra la sesión de zoom", "quiero cerrar la sesión de zoom",
 ]
 FIXTURES += [(f"{kind}-{i}", text, expected)
