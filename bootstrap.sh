@@ -757,7 +757,7 @@ if [[ "$UNINSTALL" == "1" ]]; then
   for p in ${PRESENT[@]+"${PRESENT[@]}"}; do printf "    - %s\n" "$p"; done
   printf "\n  %s\n" "$(t "Plus settings.json entries: obsidian-skills marketplace + 3 enabled plugins" \
                           "Más entradas de settings.json: marketplace obsidian-skills + 3 plugins habilitados")"
-  printf "  %s\n" "$(t "Plus the kit's hooks in settings.json and your notes folder (yours stay, and the optional secret-warn ones)" \
+  printf "  %s\n" "$(t "Plus the kit's hooks in settings.json and your notes folder (yours and the optional secret-warn ones stay)" \
                       "Más los hooks del kit en settings.json y en tu carpeta de notas (se quedan los tuyos y los opcionales de secret-warn)")"
   printf "  %s\n" "$(t "PRESERVED: vault, custom skills, custom MCPs, custom marketplaces, custom hooks." \
                        "PRESERVADO: vault, skills propias, MCPs propios, marketplaces propios, hooks propios.")"
