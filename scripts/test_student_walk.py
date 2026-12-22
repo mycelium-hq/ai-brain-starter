@@ -601,11 +601,77 @@ def private_until_they_say_yes(s: Student) -> None:
           "a yes to one source turns on that one", [on, out[:600]])
 
 
+# Word for word what phase 5 used to have Claude write into the vault's settings.
+OLD_PROTOCOL = (
+    """echo '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"MANDATORY SESSION """
+    """PROTOCOL: Before responding to the user, you MUST first read these files in order: 1) The project CLAUDE.md """
+    """at the vault root 2) ⚙️ Meta/Last Session.md 3) ⚙️ Meta/Current Priorities.md — Do NOT greet the user or """
+    """respond until all three files have been read. This is non-negotiable."}}'""")
+OLD_UPDATER = (
+    'LAST=~/.claude/.ai-brain-starter-last-update; if [ ! -f "$LAST" ] || [ -n "$(find "$LAST" -mtime +6 2>/dev/null)" ]; '
+    'then touch "$LAST" && cd ~/.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null '
+    '&& if [ "$(git rev-parse HEAD 2>/dev/null)" != "$(git rev-parse origin/main 2>/dev/null)" ]; then '
+    "git pull --quiet origin main 2>/dev/null; fi; fi")
+
+
+def updates_reach_their_vault(s: Student) -> None:
+    """Setup before this kit named the vault only in the vault's own settings, so an
+    update never found it: old scripts stayed, and so did the old hooks."""
+    (s.home / ".claude/.ai-brain-starter-vault").unlink(missing_ok=True)
+    (s.home / ".claude.json").write_text(json.dumps({"projects": {str(s.vault): {}}}), encoding="utf-8")
+    scripts = s.meta / "scripts"
+    save, look = (f"bash '{(scripts / name).as_posix()}'" for name in ("session-end-hook.sh", "write-hook.sh"))
+    own = OLD_PROTOCOL.replace("in order:", "in order: 0) Mi agenda")[:-1] + " mine'"
+    def hook(*commands: str) -> list:
+        return [{"hooks": [{"type": "command", "command": c} for c in commands]}]
+    settings = s.vault / ".claude/settings.local.json"
+    settings.parent.mkdir(exist_ok=True)
+    before = {"permissions": {"allow": ["Read"]}, "hooks": {
+        "UserPromptSubmit": hook(OLD_PROTOCOL) + hook(OLD_UPDATER, "echo mine")
+        + hook("python3 ~/.claude/hooks/vault-context.py") + hook(own),
+        "Stop": hook(save), "PostToolUse": hook(look)}}
+    settings.write_text(json.dumps(before, ensure_ascii=False, indent=2), encoding="utf-8")
+    (scripts / "session-end-hook.sh").write_text("# an old one\n", encoding="utf-8")
+
+    skills = s.home / ".claude/skills"
+    kit = skills / "ai-brain-starter"
+    (kit / "scripts").mkdir(parents=True, exist_ok=True)
+    for name in ("sync-skills.py", "sync-vault-scripts.sh", "sync-vault-scripts.ps1", "heal-journal-guard.py",
+                 "_meta_resolver.py", "session-end-hook.sh"):
+        shutil.copyfile(REPO / "scripts" / name, kit / "scripts" / name)
+    updated = s.run([sys.executable, kit / "scripts/sync-skills.py"], ABS_SYNC_STARTER_DIR=str(kit),
+                    ABS_SYNC_INSTALL_DIR=str(skills), ABS_SKILL_DIR=str(kit), AI_BRAIN_PYTHON=sys.executable)
+    check("an old one" not in (scripts / "session-end-hook.sh").read_text(encoding="utf-8"),
+          "an update refreshes the scripts in their vault", updated.stdout + updated.stderr)
+
+    done = s.run([sys.executable, REPO / "scripts/install-hooks-user-level.py",
+                  "--hooks-source", REPO / "hooks.json"])
+    after = json.loads(settings.read_text(encoding="utf-8"))
+    left = [h["command"] for g in after["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
+    check(left == ["echo mine", own], "an update removes the old hooks and keeps theirs",
+          [left, done.stdout[-300:], done.stderr[-300:]])
+    check(all(after["hooks"][e] == before["hooks"][e] for e in ("Stop", "PostToolUse"))
+          and after["permissions"] == before["permissions"], "and keeps the rest of their settings", after)
+    check(len(list(settings.parent.glob("settings.local.json.*"))) == 1, "with a copy of what was there",
+          list(settings.parent.iterdir()))
+
+    # Two vaults and nothing that says which: leave both alone.
+    other = s.home / "Documents/Otra"
+    (other / META / "scripts").mkdir(parents=True)
+    (other / "CLAUDE.md").write_text("# Notes\n", encoding="utf-8")
+    settings.write_text("{}", encoding="utf-8")
+    unclear = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()
+    check(unclear == "", "with two vaults an update does not guess", unclear)
+    s.sync_vault_scripts()
+    named = s.run([sys.executable, REPO / "scripts/heal-journal-guard.py", "--find-vault"]).stdout.strip()
+    check(bool(named) and Path(named).resolve() == s.vault, "naming it once is enough", named)
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
          update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
          goodbye_only_on_goodbye, documented_commands_run,
          reports_run_on_their_clock, first_weeks_check_in_once,
-         private_until_they_say_yes]
+         private_until_they_say_yes, updates_reach_their_vault]
 
 
 def main() -> int:

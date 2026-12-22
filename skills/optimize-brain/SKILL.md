@@ -555,14 +555,14 @@ For any missing routing, add it. Route by skill NAME, not by install path — th
 When the user types `/[command]`, invoke the Skill tool with `skill: "[skill-name]"` before doing anything else.
 ```
 
-### Step 4: Verify session protocol hook
-Check if the UserPromptSubmit hook is installed in `.claude/settings.local.json`:
+### Step 4: Verify the hooks
+Check that what bootstrap installed is wired and on disk (this only reads):
 
 ```bash
-cat .claude/settings.local.json | grep -q "UserPromptSubmit" && echo "Hook installed" || echo "MISSING"
+python3 "{STARTER}/scripts/install-hooks-user-level.py" --verify-only
 ```
 
-If missing, install it (see Phase 5 of setup-brain for the hook JSON).
+If something is missing, run the same command without `--verify-only`.
 
 ### Step 5: Check insights skill references advisory panel
 Read the insights skill and verify it has the full advisory panel with voice descriptions. If it's using a generic "select relevant advisors" instruction without actual names, flag it.

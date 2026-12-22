@@ -26,7 +26,8 @@
 # silently-regressed.
 #
 # VAULT RESOLUTION (zero-arg friendly, for the update flow):
-#   1. -Vault PATH   2. $env:VAULT_ROOT   3. parse ~/.claude/settings.json hooks.
+#   1. -Vault PATH   2. $env:VAULT_ROOT   3. heal-journal-guard.py --find-vault
+#   (the same as the .sh: see there). A -Vault is remembered for later updates.
 #
 # USAGE:  pwsh scripts/sync-vault-scripts.ps1 [-Vault PATH] [-DryRun] [-Quiet]
 # EXIT:   0 = clean / nothing to do / vault not resolvable; 2 = a copy/backup error.
@@ -94,35 +95,15 @@ function Invoke-PyLine {
 }
 
 # --- resolve the vault root ---------------------------------------------------
+$Named = $Vault
 if (-not $Vault) { $Vault = $env:VAULT_ROOT }
-if (-not $Vault) {
-    $settings = Join-Path $HOME ".claude/settings.json"
-    if ((Test-Path $settings) -and $Py) {
-        # Reuse the exact regex the .sh uses: the installed hook commands embed
-        # "<vault>/⚙️ Meta/scripts/..." - grab that prefix. POSIX root, Windows
-        # drive letter or UNC share, either separator; byte-identical to
-        # heal-journal-guard.py's _VAULT_FROM_CMD_RE, whose self-test pins it.
-        # This is the WINDOWS leg, so a `/`-only pattern never resolved a vault
-        # here and the sync silently skipped as "no vault resolved" (#370/#394).
-        $pyCode = @'
-import json, re, sys
-try:
-    data = json.load(open(sys.argv[1], encoding="utf-8"))
-except Exception:
-    sys.exit(1)
-for _ev, groups in (data.get("hooks") or {}).items():
-    for g in groups:
-        for h in g.get("hooks", []):
-            m = re.search(r"((?:[A-Za-z]:)?[\\/][^'\"]+?)[\\/](?:⚙️ Meta|Meta)[\\/]scripts[\\/]", h.get("command",""))
-            if m:
-                print(m.group(1)); sys.exit(0)
-sys.exit(1)
-'@
-        try { $Vault = (Invoke-PyLine $Py @("-c", $pyCode, $settings)) } catch { $Vault = "" }
-    }
+if ((-not $Vault) -and $Py) {
+    # One finder for every script: the installed hooks, then what setup recorded,
+    # then the only vault on this computer.
+    try { $Vault = (Invoke-PyLine $Py @((Join-Path $ScriptDir "heal-journal-guard.py"), "--find-vault")) } catch { $Vault = "" }
 }
 if ((-not $Vault) -or (-not (Test-Path $Vault -PathType Container))) {
-    Note "sync-vault-scripts: no vault resolved (-Vault / `$env:VAULT_ROOT / settings.json all empty) - skipping (non-fatal)."
+    Note "sync-vault-scripts: no vault resolved (name it once with -Vault and it is remembered) - skipping (non-fatal)."
     exit 0
 }
 
@@ -139,6 +120,16 @@ if (-not $Meta) {
     exit 0
 }
 $DestDir = Join-Path $Meta "scripts"
+
+# Updates run with no -Vault, so remember the one they named.
+if ($Named -and (-not $DryRun)) {
+    try {
+        $claudeDir = Join-Path $HOME ".claude"
+        New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $claudeDir ".ai-brain-starter-vault"),
+            (Resolve-Path -LiteralPath $Named).ProviderPath, (New-Object System.Text.UTF8Encoding $false))
+    } catch { }
+}
 
 # --- parse the manifest out of the .sh (single source of truth) ---------------
 $ShFile = Join-Path $ScriptDir "sync-vault-scripts.sh"

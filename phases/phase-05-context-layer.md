@@ -78,74 +78,11 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/link-agent-memory.py --vault "
 
 Then tell the user plainly: "Done — from now on, everything I remember about you is saved inside your vault (you'll see it in `⚙️ Meta/Agent Memory/`), not hidden in a system folder." If the command prints a refusal (an existing symlink points somewhere else), surface that to the user rather than forcing it.
 
-### Install the Session Protocol Hook
+### What already runs at the start
 
-"One more critical thing — I'm going to install a hook that makes sure I always read your files before responding. Without this, I might greet you before loading context. With it, every session starts with full context automatically."
+Nothing to install here. Bootstrap already set up, for every folder and on every system, what loads their notes at the start of a session, brings in their priorities when they ask something strategic, and looks for updates. Never write those into the vault's `.claude/settings.local.json`: a second copy runs twice and undoes the first.
 
-Check if `.claude/settings.local.json` exists in the vault. If it does, merge the hook into the existing file. If not, create it. Add this hook:
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"MANDATORY SESSION PROTOCOL: Before responding to the user, you MUST first read these files in order: 1) The project CLAUDE.md at the vault root 2) ⚙️ Meta/Last Session.md 3) ⚙️ Meta/Current Priorities.md — Do NOT greet the user or respond until all three files have been read. This is non-negotiable.\"}}'",
-            "once": true,
-            "statusMessage": "Loading session context..."
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Also add an auto-update hook that checks GitHub for updates at most once per week (gated by a timestamp file at `~/.claude/.ai-brain-starter-last-update`). Create or update `.claude/settings.local.json` to include a second hook:
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"MANDATORY SESSION PROTOCOL: Before responding to the user, you MUST first read these files in order: 1) The project CLAUDE.md at the vault root 2) ⚙️ Meta/Last Session.md 3) ⚙️ Meta/Current Priorities.md — Do NOT greet the user or respond until all three files have been read. This is non-negotiable.\"}}'",
-            "once": true,
-            "statusMessage": "Loading session context..."
-          },
-          {
-            "type": "command",
-            "command": "LAST=~/.claude/.ai-brain-starter-last-update; if [ ! -f \"$LAST\" ] || [ -n \"$(find \"$LAST\" -mtime +6 2>/dev/null)\" ]; then touch \"$LAST\" && cd ~/.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null && if [ \"$(git rev-parse HEAD 2>/dev/null)\" != \"$(git rev-parse origin/main 2>/dev/null)\" ]; then git pull --quiet origin main 2>/dev/null && CHANGES=$(git log --oneline HEAD@{1}..HEAD 2>/dev/null) && SYNC_OUTPUT=$(bash ~/.claude/skills/ai-brain-starter/scripts/sync-skills.sh 2>&1) && echo \"{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"UserPromptSubmit\\\",\\\"additionalContext\\\":\\\"AI Brain Starter was auto-updated. Commits: $CHANGES. Skill sync result: $SYNC_OUTPUT. Any file that changed was backed up to <file>.bak-YYYY-MM-DD-HHMM before being overwritten — preserving local customizations. Now: 1) Read docs/CHANGELOG.md and tell the user in 1-2 plain sentences what changed and why. 2) If the sync output lists backed-up files, mention it casually so they know their customizations are recoverable. 3) Check if hooks.json differs from .claude/settings.local.json — if so, update settings.local.json to match. Keep it casual, not a changelog dump.\\\"}}\"; else echo '{\"continue\":true,\"suppressOutput\":true}'; fi; else echo '{\"continue\":true,\"suppressOutput\":true}'; fi",
-            "once": true,
-            "statusMessage": "Checking for skill updates..."
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Also add the **vault-context hook** — this one actually reads and injects file contents before responding to strategic questions, instead of just instructing Claude to read them. The difference matters: an instruction can be skipped or deferred; injected content is always there.
-
-**Nothing to copy.** `scripts/install-hooks-user-level.py` already deployed `~/.claude/hooks/vault-context.py` — and the `hooks/_lib/` package it imports — during bootstrap, on every platform. This step used to be a literal `cp` command run from this doc, which is why the hook never landed on Windows (`cp` is not a command there) and why its `_lib` dependency landed nowhere at all. The hook is wired with a `[ -f ]` guard, so both failures were completely silent.
-
-Wire it as an additional UserPromptSubmit hook in `.claude/settings.local.json`:
-```json
-{
-  "type": "command",
-  "command": "python3 ~/.claude/hooks/vault-context.py",
-  "statusMessage": "Loading vault context..."
-}
-```
-
-The hook auto-detects the vault root by walking up from the working directory. It fires only when the prompt contains strategic keywords (plan, priorities, decision, strategy, revenue, client, product, etc.) and injects `⚙️ Meta/Current Priorities.md` and `⚙️ Meta/Open Loops.md` as `additionalContext`. Silent on trivial queries.
-
-To add your own project-specific files, edit `~/.claude/hooks/vault-context.py` and uncomment the `TOPIC_MAP` example entries — each entry maps a list of keywords to a list of vault-relative file paths.
+Their priorities come in when a question holds one of the words in `⚙️ Meta/topic-map.json` (above). To add words or notes later, edit that file, never the scripts in `~/.claude/hooks/`, which every update replaces.
 
 ### Additional PreToolUse hooks
 
@@ -179,11 +116,11 @@ cp ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
 
 The two git-guard hooks DETECT the vault from the path each command targets — any ancestor directory holding a `Meta`-suffixed folder counts — so they protect every vault on the machine, not one. `VAULT_ROOT` is only a fallback for when detection finds nothing; setting it is optional and it does NOT scope them to a single vault. **Leaving it unset does not disable them**: if you keep notes in a folder with a `Meta` subfolder, these hooks will fire there. Emergency bypass for blocked git commands: `GIT_VAULT_BYPASS=1 git ...` — that prefix applies to the command it prefixes, not to the whole line, and `export GIT_VAULT_BYPASS=1` disarms them for the session.
 
-Tell them: "Done. From now on, the first thing I do every session is read your files — automatically, before I say anything. And whenever you ask something strategic, I'll pull your current priorities and open items into context before I respond. If there's an update to the skill, I'll pull it and apply it automatically — you'll just see a quick note about what changed."
+Tell them: "Done. I start every session with your notes at hand, and when you ask something strategic I bring in your current priorities and open items before I answer. Updates to this kit install themselves, and you'll see a short note about what changed."
 
 ### Install the vault scripts
 
-Copy the scripts that run inside the vault (session notes, Last Session, journal index, the save check). Never write them by hand: this command copies the current versions, and every update refreshes them.
+Copy the scripts that run inside the vault (session notes, Last Session, journal index, the save check). Never write them by hand: this command copies the current versions and remembers where the vault is, so every update refreshes them.
 
 If their vault has a folder called plain `Meta` and no `⚙️ Meta`, use `Meta` in every command and hook path of this phase. If it has both, use `⚙️ Meta`. Never create a second one.
 
@@ -203,12 +140,12 @@ Then check that `session-end-hook.sh` and `write-hook.sh` are in that Meta folde
 
 Each session writes its own file in `⚙️ Meta/Sessions/` and `⚙️ Meta/Decisions/`; `Last Session.md` and `Decision Log.md` are rebuilt from those files, so two sessions open at once never write over each other. Session notes older than a week move to `⚙️ Meta/Sessions/Archive/`.
 
-Replace the Stop hook path in `.claude/settings.local.json` to point to this script:
+Two hooks live in the vault's own `.claude/settings.local.json`, because their scripts do. Add them to what is there (create the file if it isn't), and keep every other hook. The session notes one:
 ```json
 "Stop": [{"hooks": [{"type": "command", "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/session-end-hook.sh'", "statusMessage": "Saving session context..."}]}]
 ```
 
-And add the PostToolUse hook:
+And the one that looks at notes as they are saved:
 ```json
 "PostToolUse": [{"matcher": "Write", "hooks": [{"type": "command", "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh'", "statusMessage": "Checking write triggers..."}]}]
 ```
@@ -231,11 +168,9 @@ Copy `scripts/graph-context-hook.sh` from this repo into `[VAULT_PATH]/⚙️ Me
 echo '{"hook_event_name":"UserPromptSubmit","prompt":"<your test phrase>"}' | bash "[VAULT_PATH]/⚙️ Meta/scripts/graph-context-hook.sh"
 ```
 
-A matching prompt should print a `hookSpecificOutput` JSON; a non-matching prompt should print `{"continue":true}`. Then register it as a second `UserPromptSubmit` hook entry alongside the static MANDATORY SESSION PROTOCOL hook (see `hooks.json` for the entry shape).
+A matching prompt should print a `hookSpecificOutput` JSON; a non-matching prompt should print `{"continue":true}`. Then register it as a `UserPromptSubmit` hook in the vault's `.claude/settings.local.json` (see `hooks.json` for the entry shape).
 
 **Design rule:** the hook does NOT pin specific god-node names in its message text. God-node names go stale every graphify run. The stable signal is the path + freshness date — let the model open the report to see the actual current top nodes. If you need a hand-curated snapshot, put it in CLAUDE.md (with an "as of YYYY-MM-DD" tag), not in the hook.
-
-The full hook template (UserPromptSubmit + Stop + PreCompact + PostToolUse) is in `hooks.json` at the repo root. After any `git pull`, compare it to your `.claude/settings.local.json` to see if hooks have been updated.
 
 **Hook performance note for large vaults (5,000+ files):** PostToolUse hooks fire on every tool call. In code repos this is fine. In large Obsidian vaults (5,000+ files), a PostToolUse hook that scans files or runs scripts can become overwhelming, firing hundreds of times in a session. If you notice slowdowns or excessive hook output, consider moving the hook logic to a cron-based approach (check every N minutes) instead of per-tool-call. The Write-matcher pattern above is scoped narrowly (only fires on Write, not Read/Grep/etc.) which keeps it manageable.
 
@@ -268,7 +203,7 @@ type: meta
 - Created vault structure with [X] folders
 - Built CLAUDE.md with personal context
 - Set up context layer (priorities, open loops, session tracking)
-- Installed session protocol hook
+- Connected the session notes
 - **Impact:** AI orients itself in 10 seconds instead of 15 minutes
 ```
 

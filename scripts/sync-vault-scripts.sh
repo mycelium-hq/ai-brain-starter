@@ -27,8 +27,9 @@
 # VAULT RESOLUTION (so it can run with zero args from the auto-update flow):
 #   1. --vault PATH
 #   2. $VAULT_ROOT
-#   3. parse ~/.claude/settings.json — the installed hooks embed the vault path
-#      (e.g. "<vault>/⚙️ Meta/scripts/session-end-hook.sh")
+#   3. heal-journal-guard.py --find-vault: the installed hooks, the vault named
+#      with --vault last time (~/.claude/.ai-brain-starter-vault), or the only
+#      vault on this computer
 #   If none resolve, this is a NON-FATAL no-op (logs the reason, exits 0): a box
 #   with no vault set up yet must not error during an auto-update.
 #
@@ -247,39 +248,20 @@ _pick_python() {
 _pick_python || true
 
 # --- Resolve the vault root ---------------------------------------------------
-resolve_vault_from_settings() {
-  local settings="$HOME/.claude/settings.json"
-  [ -f "$settings" ] || return 1
+# One finder for every script: the installed hooks, then what setup recorded, then the
+# only vault on this computer.
+find_vault() {
   [ -n "$PY_CMD" ] || return 1
   # shellcheck disable=SC2086  # PY_ARGS is "" or "-3" (py launcher); word-splitting intended
-  "$PY_CMD" $PY_ARGS - "$settings" <<'PY' 2>/dev/null
-import json, re, sys
-try:
-    data = json.load(open(sys.argv[1], encoding="utf-8"))
-except Exception:
-    sys.exit(1)
-for _ev, groups in (data.get("hooks") or {}).items():
-    for g in groups:
-        for h in g.get("hooks", []):
-            cmd = h.get("command", "")
-            # The installed hook commands embed the absolute vault path right
-            # before the meta-folder + /scripts/. Grab the longest such prefix.
-            # POSIX root, Windows drive letter or UNC share, either separator -
-            # byte-identical to heal-journal-guard.py's _VAULT_FROM_CMD_RE (its
-            # self-test pins the parity) and to the copy in the .ps1 sibling.
-            m = re.search(r"((?:[A-Za-z]:)?[\\/][^'\"]+?)[\\/](?:⚙️ Meta|Meta)[\\/]scripts[\\/]", cmd)
-            if m:
-                print(m.group(1))
-                sys.exit(0)
-sys.exit(1)
-PY
+  "$PY_CMD" $PY_ARGS "$SCRIPT_DIR/heal-journal-guard.py" --find-vault 2>/dev/null
 }
 
+NAMED="$VAULT"
 if [ -z "$VAULT" ]; then VAULT="${VAULT_ROOT:-}"; fi
-if [ -z "$VAULT" ]; then VAULT="$(resolve_vault_from_settings || true)"; fi
+if [ -z "$VAULT" ]; then VAULT="$(find_vault || true)"; fi
 
 if [ -z "$VAULT" ] || [ ! -d "$VAULT" ]; then
-  note "sync-vault-scripts: no vault resolved (--vault / \$VAULT_ROOT / settings.json all empty) — skipping (non-fatal)."
+  note "sync-vault-scripts: no vault resolved (name it once with --vault and it is remembered) — skipping (non-fatal)."
   exit 0
 fi
 
@@ -295,6 +277,11 @@ META="$([ -n "$PY_CMD" ] && "$PY_CMD" $PY_ARGS "$SCRIPT_DIR/_meta_resolver.py" "
 if [ -z "$META" ]; then
   note "sync-vault-scripts: no Meta folder in $VAULT — skipping (non-fatal)."
   exit 0
+fi
+
+# Updates run with no --vault, so remember the one they named.
+if [ -n "$NAMED" ] && [ "$DRY_RUN" -eq 0 ]; then
+  { mkdir -p "$HOME/.claude" && (cd "$NAMED" && { pwd -W 2>/dev/null || pwd; }) > "$HOME/.claude/.ai-brain-starter-vault"; } 2>/dev/null || true
 fi
 
 DEST_DIR="$META/scripts"

@@ -177,6 +177,31 @@ def healthy_matchers(settings: dict) -> "set":
     return ok
 
 
+def _vault_record() -> Path:
+    """One line: the vault this computer's kit was set up for. sync-vault-scripts writes
+    it when setup (or a person) names one with --vault."""
+    return Path.home() / ".claude" / ".ai-brain-starter-vault"
+
+
+def _opened_folders() -> "list[Path]":
+    """The folders this person has opened Claude Code in, from its own list. A vault can
+    be anywhere, and the vault they work in is always one of these."""
+    projects = _read_json(Path.home() / ".claude.json").get("projects")
+    return [Path(p) for p in (projects if isinstance(projects, dict) else {})
+            if "/.claude/worktrees/" not in p.replace("\\", "/")]
+
+
+def _wires_its_own_scripts(vault: str) -> bool:
+    """Setup connected this vault: its project settings name its own session-end-hook.sh."""
+    for name in ("settings.local.json", "settings.json"):
+        for groups in (_read_json(Path(vault) / ".claude" / name).get("hooks") or {}).values():
+            for h in (h for g in groups or [] for h in g.get("hooks", []) or []):
+                m = _VAULT_FROM_CMD_RE.search(h.get("command", "") or "")
+                if m and "session-end-hook.sh" in h["command"] and Path(m.group(1)) == Path(vault):
+                    return True
+    return False
+
+
 def _vault_candidates() -> "list[str]":
     """Every distinct vault-shaped directory in the shallow search space.
 
@@ -184,7 +209,8 @@ def _vault_candidates() -> "list[str]":
     not the "guessed ~/vault" this module has always refused to fall back to.
 
     SEARCH SPACE. Home's immediate children, plus one level under the handful of
-    parents that in practice hold a notes vault (Documents, OneDrive, ...).
+    parents that in practice hold a notes vault (Documents, OneDrive, ...), plus
+    the folders Claude Code was opened in.
     Bounded and shallow by construction -- never a corpus walk, because this runs
     on every SessionStart (MYC-571).
 
@@ -211,11 +237,13 @@ def _vault_candidates() -> "list[str]":
             roots.append(p / "Documents")
 
     seen: dict = {}
+    folders = [_opened_folders()]
     for root in roots:
         try:
-            children = sorted(root.iterdir())
+            folders.append(sorted(root.iterdir()))
         except (OSError, RuntimeError):
             continue  # missing, unreadable, or not a directory - just skip it
+    for children in folders:
         for child in children:
             # Per-CHILD isolation: one un-stat-able entry (a permission-denied
             # folder, a stale network mount, a cloud placeholder) must not abort
@@ -234,18 +262,28 @@ def _vault_candidates() -> "list[str]":
 
 
 def _discover_vault() -> "str":
-    """The ONE unambiguous vault in the shallow search space, else "".
+    """The vault setup recorded, else the ONE unambiguous vault in the shallow
+    search space, else "".
 
     Last resort, reached only when BOTH of resolve_vault's ordinary sources are
     unavailable -- which on Windows is the normal case, not an edge case.
 
     Refuses to choose when the evidence is ambiguous: exactly one candidate
-    returns, zero or many return "". Healing the wrong vault would write a
+    returns, or among many the only one whose settings run its own kit scripts.
+    Otherwise "". Healing the wrong vault would write a
     preflight into someone else's notes, which is strictly worse than staying
     inert. Callers that need to tell a user WHY nothing happened should call
     _vault_candidates() directly -- silence about an ambiguous machine is how
     this class of bug hides."""
+    try:
+        recorded = _vault_record().read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        recorded = ""
+    if recorded and Path(recorded).is_dir():
+        return recorded
     found = _vault_candidates()
+    if len(found) > 1:
+        found = [v for v in found if _wires_its_own_scripts(v)]
     return found[0] if len(found) == 1 else ""
 
 
@@ -487,10 +525,11 @@ def run_session_start() -> None:
         # the one unambiguous vault under home. Production-only: kept out of
         # resolve_vault() so the hermetic controls stay hermetic (MYC-3875).
         if report["preflight"] == "no-vault":
-            candidates = _vault_candidates()
-            if len(candidates) == 1:
-                report = diagnose(settings, clone, candidates[0])
-            elif len(candidates) > 1:
+            vault = _discover_vault()
+            candidates = [] if vault else _vault_candidates()
+            if vault:
+                report = diagnose(settings, clone, vault)
+            elif candidates:
                 # Refusing is correct - healing the wrong vault writes a
                 # preflight into someone else's notes. But refusing SILENTLY is
                 # the original bug wearing a different hat, so say it and name
@@ -501,8 +540,9 @@ def run_session_start() -> None:
                     "the /journal Step-0 preflight check could not run and "
                     "NOTHING was changed: "
                     + ", ".join(candidates)
-                    + ". Set VAULT_ROOT to the one you journal in (or pass "
-                    "--vault) so this check can verify it.")
+                    + ". Ask which one they journal in, then run "
+                    "sync-vault-scripts (in this skill's scripts folder) once with "
+                    "--vault and that folder (-Vault for the .ps1); it is remembered.")
                 return
     except Exception:
         _emit_silent()
@@ -769,15 +809,6 @@ def self_test() -> int:
             {"hooks": [{"type": "command", "command":
                         f'python3 "{e2e_vault}/⚙️ Meta/scripts/{PREFLIGHT_BASENAME}"'}]}]}})
               == str(e2e_vault))
-        # PARITY: the identical regex is inlined in sync-vault-scripts.sh and .ps1, which
-        # resolve the same vault for the repair this healer invokes. Pin the three together
-        # so a fix to one can never silently leave the others POSIX-only.
-        for _sib in ("sync-vault-scripts.sh", "sync-vault-scripts.ps1"):
-            _p = clone_root() / "scripts" / _sib
-            if _p.is_file():
-                check("vault-regex-parity-" + _sib,
-                      _VAULT_FROM_CMD_RE.pattern in _p.read_text(encoding="utf-8"))
-
         # PREFLIGHT diagnose: no vault -> 'no-vault'; vault with the file -> 'ok'; without
         # -> 'missing'. (The subprocess repair is exercised end-to-end in the .sh test.)
         check("preflight-no-vault", preflight_state({"hooks": {}}) == "no-vault")
@@ -803,6 +834,8 @@ def self_test() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true", help="run hermetic pos/neg controls")
+    ap.add_argument("--find-vault", action="store_true",
+                    help="print the vault this computer's kit serves (nothing when unclear)")
     ap.add_argument("--check-only", action="store_true",
                     help="read-only diagnosis; exit 1 on any gap")
     ap.add_argument("--heal-now", action="store_true",
@@ -814,6 +847,10 @@ def main() -> int:
 
     if args.self_test:
         return self_test()
+    if args.find_vault:
+        settings = _read_json(Path.home() / ".claude" / "settings.json")
+        print(resolve_vault(settings) or _discover_vault())
+        return 0
     if args.check_only:
         return cmd_check_only(args)
     if args.heal_now:

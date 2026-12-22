@@ -54,6 +54,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -1530,6 +1531,60 @@ def retire_stale_hooks(existing: dict) -> tuple[dict, int]:
     return cleaned, removed
 
 
+# What phase 5 told Claude to write into the vault's own settings until 2026-12: an
+# instruction on every message, an updater that ignored the stable channel, and a second
+# vault-context hook. All three have a better copy at user level. Matched whole, so a hook
+# somebody changed or wrote themselves stays.
+_OLD_PROJECT_HOOKS = [re.compile(p, re.DOTALL) for p in (
+    r"""echo '\{"hookSpecificOutput":\{"hookEventName":"UserPromptSubmit","additionalContext":"MANDATORY SESSION """
+    r"""PROTOCOL: Before responding to the user, you MUST first read these files in order: [^']*"""
+    r"""Do NOT greet the user or respond until all three files have been read\. This is non-negotiable\."\}\}'""",
+    r"""(?:if \[ -f ~/\.claude/\.ai-brain-starter-pinned \]; then [^;]*; exit 0; fi; )?"""
+    r"""(?:LAST=~/\.claude/\.ai-brain-starter-last-update; if \[.*?touch "\$LAST" && )?"""
+    r"""cd ~/\.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null && if .*; fi""",
+    r"python3 ~/\.claude/hooks/vault-context\.py",
+)]
+
+
+def clean_old_project_hooks(vault: str) -> int:
+    """Take phase 5's old hooks out of the vault's own settings. Returns how many."""
+    removed = 0
+    for name in ("settings.local.json", "settings.json"):
+        path = Path(vault) / ".claude" / name
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8-sig"))
+            events = settings["hooks"].items()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        here, kept = 0, {}
+        for event, groups in events:
+            kept[event] = []
+            for group in groups if isinstance(groups, list) else []:
+                hooks = group.get("hooks", []) if isinstance(group, dict) else []
+                stay = [h for h in hooks if not any(
+                    old.fullmatch(str(h.get("command", "") if isinstance(h, dict) else "").strip())
+                    for old in _OLD_PROJECT_HOOKS)]
+                here += len(hooks) - len(stay)
+                if stay or not hooks:
+                    kept[event].append({**group, "hooks": stay} if hooks else group)
+        if here:
+            settings["hooks"] = {event: groups for event, groups in kept.items() if groups}
+            if write_settings_with_verify(path, settings, backup_settings(path)):
+                removed += here
+    return removed
+
+
+def _find_vault() -> str:
+    """The vault this computer's kit serves, from heal-journal-guard.py. "" when unclear."""
+    try:
+        done = subprocess.run([sys.executable, str(Path(__file__).with_name("heal-journal-guard.py")),
+                               "--find-vault"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60, env={**os.environ, "PYTHONUTF8": "1"})
+        return done.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def _template_owned_events(template: dict) -> dict:
     """basename -> set(events) for every ABS-owned command in the template — the
     authority on WHERE an owned hook belongs."""
@@ -2253,6 +2308,12 @@ def main() -> int:
         return rc
 
     # === install / update path ===
+    # The vault's own settings, only when this run is for the real account.
+    if not args.dry_run and settings_path == Path.home() / ".claude" / "settings.json":
+        vault = args.vault_path or _find_vault()
+        cleaned_count = clean_old_project_hooks(vault) if vault else 0
+        if cleaned_count and not args.quiet:
+            print(f"Vault:        {cleaned_count} old hook(s) removed from its own settings")
     merged, summary = merge_hooks(existing, template)
     # Retire hooks deleted from the template but still wired in this user's
     # settings.json (merge never deletes). This un-wires removed hooks.
