@@ -59,7 +59,7 @@ After importing, scan the AI chats and categorize:
 - **Keep and organize:** Chats with real thinking, decisions, brainstorming, personal processing, strategy discussions. Move to an `AI Chats/` folder with descriptive names.
 - **Archive (never delete):** Trivial utility chats (tech support, quick lookups, "how do I do X" one-offs). Ask before bulk-archiving: "I found [X] chats that look like quick utility questions — things like 'how to resize an image' or 'what's the weather.' Want me to move those to `_archive/` and keep the meaningful ones?"
 - **Extract and merge:** Some chats have one great insight buried in a long conversation. Extract the insight into a proper note, then archive the chat.
-- **Moves, renames and archiving go through `python3 scripts/safe-move.py`** (`python` on Windows): `plan` lists what links to each file, then `move --apply` / `archive --apply` copies, verifies, updates the links and never overwrites a name that differs only by letter case. Never `mv` or `rm` a note: links break silently.
+- **Moves, renames and archiving go through `python3 ~/.claude/skills/ai-brain-starter/scripts/safe-move.py`** (`python` on Windows): `plan` lists what links to each file, then `move --apply` / `archive --apply` copies, verifies, updates the links and never overwrites a name that differs only by letter case. Never `mv` or `rm` a note: links break silently.
 
 Report: "Imported [X] AI chats. Kept [Y] meaningful ones, archived [Z] utility chats, extracted [W] insights into standalone notes."
 

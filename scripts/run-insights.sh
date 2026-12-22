@@ -24,8 +24,10 @@ if [ "$PERIOD" = "install" ]; then
     *) echo "The hour goes from 0 to 23, for example: run-insights.sh install 9" >&2; exit 2 ;;
   esac
   # cron reads the computer's own clock, and turns a bare % into a new line.
-  JOB="/bin/bash \"$(printf '%s' "$SCRIPT_DIR/run-insights.sh" | sed 's/%/\\%/g')\""
-  { crontab -l 2>/dev/null | grep -v 'run-insights\.sh'
+  ME="$SCRIPT_DIR/run-insights.sh"
+  JOB="/bin/bash '$(printf '%s' "$ME" | sed "s/'/'\\\\''/g; s/%/\\\\%/g")'"
+  # Another vault's reports, and every other job, stay.
+  { crontab -l 2>/dev/null | grep -vF -e "$JOB" -e "$ME" -e "${ME// /\\ }"
     echo "0 $HOUR * * 1 $JOB weekly"
     echo "0 $HOUR 2 * * $JOB monthly"; } | crontab - || {
     echo "Could not save the schedule (crontab)." >&2; exit 1; }
@@ -38,7 +40,9 @@ say() { echo "$(date): $*" >> "$LOG_FILE"; }
 # The app's own copy (its folder changes with each version), then the terminal one.
 CLAUDE_BIN=$(find "$HOME/Library/Application Support/Claude/claude-code" \
   -name "claude" -path "*/MacOS/claude" 2>/dev/null | sort -V | tail -1)
-[ -n "$CLAUDE_BIN" ] || CLAUDE_BIN=$(PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" command -v claude)
+# cron starts with a short PATH, and some installs of Claude need node from it.
+export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+[ -n "$CLAUDE_BIN" ] || CLAUDE_BIN=$(command -v claude)
 if [ -z "$CLAUDE_BIN" ]; then
   say "FAILED: Claude was not found on this computer"
   exit 1

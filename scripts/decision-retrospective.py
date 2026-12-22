@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _meta_resolver import find_meta_dir as _find_meta_dir_helper  # noqa: E402
+from _simple_yaml import load_yaml  # noqa: E402
 
 
 def find_meta_dir(vault: Path) -> Path:
@@ -45,12 +46,8 @@ def parse_frontmatter(text: str) -> dict | None:
     if not m:
         return None
     try:
-        import yaml  # type: ignore
-    except ImportError:
-        return None
-    try:
-        return yaml.safe_load(m.group(1)) or {}
-    except yaml.YAMLError:
+        return load_yaml(m.group(1)) or {}
+    except Exception:
         return None
 
 
@@ -81,13 +78,15 @@ def main() -> int:
         return 1
 
     cutoff_ts = datetime.now(timezone.utc).timestamp() - args.days * 86400
-    candidates = []
+    candidates, unread = [], []
     for path in sorted(decisions_dir.glob("*.md")):
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         fm = parse_frontmatter(text)
+        if fm is None and text.startswith("---"):
+            unread.append(path.name)
         if not fm:
             continue
         if not is_outcome_empty(fm):
@@ -112,6 +111,9 @@ def main() -> int:
         })
 
     candidates.sort(key=lambda c: c["age_days"], reverse=True)
+
+    if unread:
+        print(f"Could not read the details at the top of: {', '.join(unread)}", file=sys.stderr)
 
     if args.json:
         print(json.dumps({"days": args.days, "candidates": candidates}, ensure_ascii=False, indent=2))

@@ -140,7 +140,7 @@ The Python script checks each journal file for an existing `## Body track (healt
 
 ## Ongoing daily run
 
-After the initial backfill, the same script runs daily for yesterday's entry via a scheduled task (use the `/schedule` skill). Suggested cadence: 7am local, after Apple Watch has uploaded the previous night's sleep data.
+After the initial backfill, the same script runs daily for yesterday's entry via a scheduled task on this computer (`mcp__scheduled-tasks__create_scheduled_task`; it runs in their own time zone while the Claude app is open). Suggested cadence: 7am local, after Apple Watch has uploaded the previous night's sleep data.
 
 Scheduled-task body:
 ```

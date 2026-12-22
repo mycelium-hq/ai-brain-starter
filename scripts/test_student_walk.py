@@ -443,6 +443,11 @@ def documented_commands_run(s: Student) -> None:
     book.parent.mkdir(parents=True)
     book.write_text(f"---\ntype: {type_}\nauthor: \"Gabriel García Márquez\"\nrating: 5\n"
                     "tags:\n  - novela\n---\n\n# Cien años\n\nUna familia en Macondo.\n", encoding="utf-8")
+    hard = {}
+    for i, author in enumerate((">-\n  Flann O'Brien", "Flann\n  O'Brien", "[sin cerrar", '"Garc\\xEDa"')):
+        note_ = book.with_name(f"Otro {i}.md")
+        hard[note_] = f"---\ntype: {type_}\nauthor: {author}\n---\n\nUna nota.\n"
+        note_.write_text(hard[note_], encoding="utf-8")
     podcast = s.vault / "Podcast.md"
     podcast.write_text("---\ntype: podcast_episode\n---\n\nuno dos tres\n", encoding="utf-8")
     own = s.vault / "scripts/extractors/podcast_episode.py"
@@ -459,7 +464,7 @@ def documented_commands_run(s: Student) -> None:
 
     ran = []
     for doc in [kit / f"skills/{n}/SKILL.md" for n in
-                ("second-brain-mapping", "sunday-review", "evolve", "insights")] + [
+                ("second-brain-mapping", "sunday-review", "evolve", "insights", "daily-journal")] + [
                 kit / "phases/phase-18-insights.md", kit / "phases/phase-19-23-finish.md"]:
         text = re.sub(r"\\\n\s*", "", doc.read_text(encoding="utf-8"))
         for command in re.findall(r'^\s*((?:VAULT_ROOT="[^"]*" VAULT_ROOT_FORCE=1 )?python3 ["~].*\.py.*)$', text, re.M):
@@ -475,6 +480,8 @@ def documented_commands_run(s: Student) -> None:
                 check(False, f"{doc.parent.name}: {command}", done.stdout[-300:] + done.stderr[-600:])
     check(len(ran) >= 10, f"{len(ran)} documented commands run as written", ran)
     check("book_" in book.read_text(encoding="utf-8"), "a book note gets its details without PyYAML", book.read_text(encoding="utf-8"))
+    touched = [p.read_text(encoding="utf-8") for p, was in hard.items() if p.read_text(encoding="utf-8") != was]
+    check(not touched, "one it can't read is left as it was", touched)
     check("word_count" in podcast.read_text(encoding="utf-8"), "their own kind of note works from their vault")
     check((s.meta / "Second-Brain Insights.md").is_file(), "the insights note is written in the vault")
     index = json.loads((s.meta / "journal-index.json").read_text(encoding="utf-8"))
@@ -507,7 +514,8 @@ def reports_run_on_their_clock(s: Student) -> None:
     else:
         tool(bin_, "claude", f'echo "$@" > "{seen}"; echo report done')
         tool(bin_, "crontab", f'f="{s.home}/cron"; if [ "$1" = -l ]; then cat "$f"; else cat > "$f.new"; mv "$f.new" "$f"; fi')
-        (s.home / "cron").write_text("5 5 * * * /their/own/job\n0 14 * * 1 /bin/bash \"/old/run-insights.sh\" weekly\n",
+        (s.home / "cron").write_text("5 5 * * * /their/own/job\n0 9 * * 1 /bin/bash \"/other/run-insights.sh\" weekly\n"
+                                     f"0 14 * * 1 /bin/bash \"{s.meta}/scripts/run-insights.sh\" weekly\n",
                                      encoding="utf-8")
     path = os.pathsep.join([str(bin_), clean])
     done = report(*weekly, path=path)
@@ -526,8 +534,8 @@ def reports_run_on_their_clock(s: Student) -> None:
         report("install", "7", path=path)
         saved = report("install", "8", path=path)
         cron = (s.home / "cron").read_text(encoding="utf-8").splitlines()
-        check(len(cron) == 3 and cron[0] == "5 5 * * * /their/own/job"
-              and cron[1].startswith("0 8 * * 1 ") and cron[2].startswith("0 8 2 * * "),
+        check(len(cron) == 4 and cron[0] == "5 5 * * * /their/own/job" and "/other/" in cron[1]
+              and cron[2].startswith("0 8 * * 1 ") and cron[3].startswith("0 8 2 * * "),
               "both reports are scheduled at their hour, and their other jobs stay", [cron, saved.stderr])
 
 
@@ -536,7 +544,8 @@ def first_weeks_check_in_once(s: Student) -> None:
     state = s.home / ".claude/.ai-brain-checkin-state.json"
 
     def installed(days: int) -> list[bool]:
-        shutil.rmtree(kit, ignore_errors=True)
+        if kit.exists():  # Windows cannot delete git's read-only files
+            kit.rename(s.home / f"kit-before-{days}")
         state.unlink(missing_ok=True)
         when = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S+0000")
         s.run(["git", "clone", "-q", source, kit], GIT_COMMITTER_DATE=when,

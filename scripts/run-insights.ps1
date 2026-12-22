@@ -22,7 +22,7 @@ if ($Install) {
         Write-Output "The time looks like 09:00 or 18:30."
         exit 2
     }
-    $start = "2026-01-01T{0:HH:mm}:00" -f $time
+    $start = $time.ToString("'2026-01-01T'HH':'mm':00'")
     $months = -join (1..12 | ForEach-Object {
         "<{0} />" -f [Globalization.CultureInfo]::InvariantCulture.DateTimeFormat.GetMonthName($_) })
     $jobs = @(
@@ -40,10 +40,15 @@ if ($Install) {
             "<Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
             "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable></Settings>" +
             "<Actions><Exec><Command>powershell.exe</Command><Arguments>$arguments</Arguments></Exec></Actions></Task>"
-        try { Register-ScheduledTask -TaskName $job[0] -Xml $xml -Force -ErrorAction Stop | Out-Null }
+        try {
+            Register-ScheduledTask -TaskName $job[0] -Xml $xml -Force -ErrorAction Stop | Out-Null
+            $saved = (Get-ScheduledTask -TaskName $job[0] -ErrorAction Stop).Actions[0]
+            if (-not $saved.Arguments.Contains($PSCommandPath)) { throw "the task does not run $PSCommandPath" }
+            Get-Command $saved.Execute -ErrorAction Stop | Out-Null
+        }
         catch { Write-Output "Could not save the schedule: $_"; exit 1 }
     }
-    Write-Output ("Weekly report: Mondays at {0:HH:mm}. Monthly report: the 2nd at {0:HH:mm}." -f $time)
+    Write-Output ("Weekly report: Mondays at {0:t}. Monthly report: the 2nd at {0:t}." -f $time)
     exit 0
 }
 

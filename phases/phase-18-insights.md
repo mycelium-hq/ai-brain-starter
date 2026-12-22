@@ -18,7 +18,7 @@ python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "
 
 The `/weekly` and `/monthly` skill is already installed (`~/.claude/skills/insights/SKILL.md`). Never write or edit that file: an update replaces it.
 
-Then add routing to the user's CLAUDE.md so `/weekly` and `/monthly` work as slash commands:
+Phases 6-9 already added this to the user's CLAUDE.md, so `/weekly` and `/monthly` work as slash commands. Add it only if it is missing:
 
 ```markdown
 # insights (weekly / monthly)
@@ -45,6 +45,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "[VAULT_PATH]\⚙️ Meta\sc
 If either script is missing, run the starter's `scripts/sync-vault-scripts.sh` (`.ps1` on Windows) and try again. Running the command again with another hour changes the time.
 
 Tell the user which option was set up and confirm the schedule: "Your weekly insight will generate automatically every Monday at [time] and your monthly on the 2nd at [time]. You can also run /weekly or /monthly manually anytime. The computer has to be on. Check the log at `⚙️ Meta/scripts/.insights-cron.log` if you ever want to verify it ran: it says Finished or FAILED."
+
+Last, whatever they chose, write it in `[VAULT_PATH]/CLAUDE.md`. A resumed install reads this line to know that this phase is done:
+
+```markdown
+- Weekly and monthly reports: automatic, Mondays and the 2nd at 9:00   (or: only when asked)
+```
 
 ---
 
