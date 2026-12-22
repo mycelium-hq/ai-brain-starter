@@ -110,14 +110,17 @@ def read_config():
     toggles["live_refresh"] = True   # drain WhatsApp/iMessage exports before reading (live, not saved)
     relational = list(RELATIONAL_DEFAULTS)
     try:
-        txt = open(CONFIG, encoding="utf-8").read()
+        txt = open(CONFIG, encoding="utf-8-sig", errors="replace").read()
     except OSError:
         return toggles, relational
-    m = re.search(r"data_sources:\s*\n(.*?)(?:\n[A-Za-z_]+:|\n---)", txt, re.S)
+    # Only the settings at the top: the note goes on with examples that turn
+    # everything on.
+    top = re.match(r"\s*---[ \t]*\n(.*?)(?:\n---|\n```|\Z)", txt, re.S)
+    m = re.search(r"(?m)^data_sources[ \t]*:[^\n]*\n((?:[ \t#][^\n]*(?:\n|\Z)|\n)*)", top.group(1) if top else "")
     for line in (m.group(1).splitlines() if m else []):
-        mm = re.match(r"\s+([A-Za-z0-9_]+):\s*[\"']?(\w+)", line)
+        mm = re.fullmatch(r"\s+([A-Za-z0-9_]+)[ \t]*:\s*[\"']?(\w+)[\"']?\s*(?:#.*)?", line)
         if mm and mm.group(1) in toggles:
-            toggles[mm.group(1)] = mm.group(2).lower() in ("on", "true", "yes")
+            toggles[mm.group(1)] = mm.group(2).lower() in ("on", "true", "yes", "si", "sí")
     rm = re.search(r"relational_priority:\s*\[([^\]]*)\]", txt)
     if rm:
         relational += [x.strip().strip("'\"").lower() for x in rm.group(1).split(",") if x.strip()]
@@ -139,9 +142,9 @@ def last_entry_date(until_d):
     return best
 
 
-def _run(cmd, timeout=150):
+def _run(cmd, timeout=150, **env):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+        r = subprocess.run(cmd, env={**os.environ, **env}, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout)
         out = (r.stdout or "").strip()
         if r.returncode != 0 and r.stderr:
@@ -319,7 +322,9 @@ def main():
             # The interpreter already running this script, never a bare "python3": PATH can
             # put a shim first that refuses `python3 <script>` (exit 1), which leaves this
             # section as the shim's advice text instead of the messages.
-            body, ok = _run([sys.executable, fp, "--since", since, "--until", until_d.isoformat()])
+            only = [c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")]
+            body, ok = _run([sys.executable, fp, "--since", since, "--until", until_d.isoformat()],
+                            JOURNAL_MESSAGE_CHANNELS=",".join(only))
             body, rel_surfaced, probe = compress_surface_probe(body, relational)
             sections.append(("MESSAGES — family/partner + emotional threads in full; rest one-line (raw on disk)", body))
             (pulled if ok and body else failed).append("messages")

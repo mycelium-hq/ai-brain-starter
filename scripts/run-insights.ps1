@@ -73,7 +73,7 @@ Set-Location -LiteralPath (Split-Path (Split-Path $PSScriptRoot))
     --model sonnet `
     --allowedTools "Read,Write,Edit,Glob,Grep,Bash" `
     --permission-mode acceptEdits `
-    "Run the /insights skill for a $Period report. Read the skill at ~/.claude/skills/insights/SKILL.md first, then follow its instructions exactly. Read all journal entries for the $Period calendar period and generate the full report. Save it to the correct folder. Then follow the headless mode of ~/.claude/skills/patterns/SKILL.md: nobody is here to say yes, so write what you would add as suggestions in 'Suggested rules.md' in the Meta folder, and never edit CLAUDE.md, a rules file or any other note. If you left suggestions, end the report with one line that says so." `
+    "Nobody is here to say yes, so in this whole run write only two notes: the report, and 'Suggested rules.md' in the Meta folder. Never edit CLAUDE.md, a rules file, a journal entry or any other note, and move nothing, even where a skill says to. Read ~/.claude/skills/insights/SKILL.md and follow it in its headless mode for a $Period report: read all journal entries for the $Period calendar period, generate the full report and save it to the correct folder. Then follow the headless mode of ~/.claude/skills/patterns/SKILL.md. If you left suggestions, end the report with one line that says so." `
     2>&1 | ForEach-Object { "$_" } | Add-Content -LiteralPath $LogFile -Encoding UTF8
 $code = $LASTEXITCODE
 

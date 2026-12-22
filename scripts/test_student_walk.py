@@ -537,8 +537,9 @@ def reports_run_on_their_clock(s: Student) -> None:
     check(done.returncode == 0 and "Finished weekly report" in said and "report done" in said
           and "/insights" in seen.read_text(encoding="utf-8"), "the weekly report runs and says so",
           said + done.stdout + done.stderr)
-    check("never edit CLAUDE.md" in seen.read_text(encoding="utf-8"),
-          "nobody is there, so the report is told to suggest rules, not write them")
+    asked = seen.read_text(encoding="utf-8")
+    check(0 < asked.find("write only two notes") < asked.find("insights/SKILL.md"),
+          "nobody is there, so the report is told first to change no other note", asked)
     if windows and os.environ.get("CI"):  # it would change a real computer's schedule
         saved = report("-Install", "-At", "07:30", path=path)
         due = s.run(["powershell", "-NoProfile", "-Command",
@@ -599,6 +600,22 @@ def private_until_they_say_yes(s: Student) -> None:
     out, on = first_look()
     check(on & private == {"slack"} and "PRIVATE-CHAT" in out and "PRIVATE-MAIL" not in out,
           "a yes to one source turns on that one", [on, out[:600]])
+    # The rest of that note is examples, one of them with everything on.
+    chosen = config.read_text(encoding="utf-8")
+    for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
+        config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
+        out, on = first_look()
+        check(on & private == still, f"an example in the note is never taken for their choice ({line})", on)
+    config.write_text(chosen.replace("  slack: on", "  slack: on | off", 1), encoding="utf-8")
+    check(not first_look()[1] & private, "a half-written choice is not a yes")
+
+    look = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('c', sys.argv[1]); "
+            "c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c); print(c._health_in_journal(sys.argv[2]))")
+    for choice in ("off", "on"):
+        config.write_text(chosen.replace("  body_health: off", f"  body_health: {choice}", 1), encoding="utf-8")
+        said = s.run([sys.executable, "-c", look, REPO / "hooks/coach-auto-prescribe-on-journal.py", s.vault])
+        check(said.stdout.strip() == str(choice == "on"),
+              f"with health {choice}, the coach {'adds' if choice == 'on' else 'adds no'} health to their journal", said.stderr)
 
 
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
