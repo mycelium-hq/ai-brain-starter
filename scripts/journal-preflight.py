@@ -333,13 +333,15 @@ def main():
             # The reader prints both apps; a yes to one is not a yes to the other. The
             # last heading that names an app says whose lines these are.
             asked = {c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")}
-            if ok and len(asked) == 1:
-                kept, app = [], None
+            if len(asked) == 1:
+                kept, app, error = [], None, False
                 for line in body.splitlines(True):
                     if line.startswith("#"):
                         named = re.sub(r"[\s-]", "", line.lower())
                         app = next((c for c in ("whatsapp", "imessage") if c in named), app)
-                    if app in asked:
+                    # What went wrong when the reader failed, never the messages before it.
+                    error = error or (not ok and line.startswith(("[stderr rc=", "[preflight] could not run")))
+                    if error or app in asked:
                         kept.append(line)
                 body = "".join(kept)
             body, rel_surfaced, probe = compress_surface_probe(body, relational)

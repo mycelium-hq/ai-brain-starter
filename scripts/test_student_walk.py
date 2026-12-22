@@ -622,6 +622,13 @@ def private_until_they_say_yes(s: Student) -> None:
     out, on = first_look()
     check("FROM-IMESSAGE" in out and "FROM-WHATSAPP" not in out,
           "a yes to iMessage shows no WhatsApp", [on, out[:600]])
+    (s.meta / "scripts/journal-messages-fetch.py").write_text(
+        "print('# Messages\\n## WhatsApp\\n### Mom\\nFROM-WHATSAPP\\n## iMessage\\n### Dad\\nhi\\n## pasted\\nFROM-IMESSAGE')\n"
+        "raise SystemExit('READER-BROKE')\n", encoding="utf-8")
+    config.write_text(chosen.replace("  whatsapp_24h: off", "  whatsapp_24h: on\n  live_refresh: off", 1), encoding="utf-8")
+    out, on = first_look()
+    check("FROM-WHATSAPP" in out and "READER-BROKE" in out and "FROM-IMESSAGE" not in out,
+          "a reader that fails says why, without the other app's messages", [on, out[:900]])
     for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
         config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
         out, on = first_look()
