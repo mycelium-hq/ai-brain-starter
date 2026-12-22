@@ -8,13 +8,12 @@
 #
 #   1. pwsh, "<gear> Meta" vault, Restricted policy -> journal-preflight.py lands
 #   2. Windows PowerShell 5.1 only (pwsh off PATH), plain "Meta" vault -> lands
-#   3. MUTATION: drop -Vault (and the VAULT_ROOT export) -> does NOT land
-#      (with its control 3a: -Vault alone does land)
+#   3. MUTATION: drop the VAULT_ROOT export -> does NOT land
 #   4. MUTATION: no -ExecutionPolicy Bypass under Restricted -> does NOT land
 #   5. NEGATIVE: no PowerShell at all -> exit 0, nothing lands, and the hook says
 #      "auto-repair could not complete" instead of claiming a repair
 #
-# 3b and 4 run a copy of the healer with the fix undone, so this suite proves on
+# 3 and 4 run a copy of the healer with the fix undone, so this suite proves on
 # every run that it would go red if the launch shape regressed.
 #
 # Restricted is the default policy of Windows PowerShell 5.1 on a client PC (a
@@ -139,32 +138,16 @@ function Mutant([string]$Name, [object[]]$Pairs) {
     return $dest
 }
 
-# The healer ALSO exports VAULT_ROOT to the .ps1, so it reaches the vault two ways.
-# Both copies below drop that export, so -Vault is the only way the vault reaches
-# the script (the temp settings.json holds no vault hook either).
-$NoEnv = @(, @('env["VAULT_ROOT"] = vault', 'pass'))
-
-Write-Host "=== 3a. CONTROL: right flags, no VAULT_ROOT export -> -Vault alone repairs ==="
-$m3a = Mutant "noenv" $NoEnv
-if ($m3a) {
-    $c3a = New-Case "c3a" "Meta"
-    $r = HealNow $c3a $m3a $FullPath $false
-    if (Test-Path -LiteralPath $c3a.Dest) { Ok "-Vault alone lands the preflight" }
-    else { Bad "case 3a: -Vault alone did not repair; case 3b would be vacuous. Output: $($r.Out)" }
-}
-
-# Case 3b used to flip the flags to bash-style --quiet / --vault. On the real
-# runner pwsh still ran the repair with those (it binds --vault to -Vault), so that
-# shape is not a regression. The break that matters is the vault not reaching the
-# script at all, so 3b drops -Vault: with 3a, it proves -Vault is what delivers it.
-Write-Host "=== 3b. MUTATION: no -Vault and no VAULT_ROOT export must NOT repair ==="
-$m3b = Mutant "novault" ($NoEnv + @(, @('cmd += ["-Vault", vault]', 'pass')))
-if ($m3b) {
-    $c3b = New-Case "c3b" "Meta"
-    $r = HealNow $c3b $m3b $FullPath $false
-    if ($r.Code -eq 0) { Ok "mutant still exits 0 (fail-open)" } else { Bad "case 3b exit $($r.Code)" }
-    if (-not (Test-Path -LiteralPath $c3b.Dest)) { Ok "without -Vault nothing lands (this suite sees the vault go missing)" }
-    else { Bad "case 3b: repaired with no -Vault and no VAULT_ROOT; 3a does not prove -Vault is used" }
+# The healer hands the vault over in VAULT_ROOT and nowhere else: -Vault would make
+# the script remember it as one a person named. Cases 1 and 2 prove it arrives.
+Write-Host "=== 3. MUTATION: no VAULT_ROOT export must NOT repair ==="
+$m3 = Mutant "novault" @(, @('env["VAULT_ROOT"] = vault', 'pass'))
+if ($m3) {
+    $c3 = New-Case "c3" "Meta"
+    $r = HealNow $c3 $m3 $FullPath $false
+    if ($r.Code -eq 0) { Ok "mutant still exits 0 (fail-open)" } else { Bad "case 3 exit $($r.Code)" }
+    if (-not (Test-Path -LiteralPath $c3.Dest)) { Ok "without VAULT_ROOT nothing lands (this suite sees the vault go missing)" }
+    else { Bad "case 3: repaired with no vault handed over; cases 1 and 2 prove nothing" }
 }
 
 Write-Host "=== 4. MUTATION: no -ExecutionPolicy Bypass under Restricted must NOT repair ==="

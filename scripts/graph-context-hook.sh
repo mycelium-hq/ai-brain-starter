@@ -19,7 +19,7 @@ fi
 # graph-context-hook.sh — UserPromptSubmit hook that injects targeted graph
 # context when the user's prompt contains routing keywords.
 #
-# Companion to the static MANDATORY SESSION PROTOCOL hook in hooks.json.
+# Companion to the session-start context hook in hooks.json.
 # That hook always fires once per session. This one fires on EVERY prompt
 # but is silent unless the prompt mentions one of your routing keywords.
 #

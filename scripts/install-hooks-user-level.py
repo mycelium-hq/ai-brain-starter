@@ -49,11 +49,13 @@ mechanism; the source-of-truth content lives in hooks.json.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -1530,6 +1532,84 @@ def retire_stale_hooks(existing: dict) -> tuple[dict, int]:
     return cleaned, removed
 
 
+# The hooks this kit had Claude write into the vault's own settings until 2026-12: an
+# instruction on every message, an updater that ignored the stable channel, and a second
+# vault-context hook. All three have a better copy at user level. These are the sha256 of
+# every version ever shipped, so a hook somebody changed, even by one word, stays.
+_OLD_PROJECT_HOOKS = frozenset((
+    "57b355f6cb354c18d31ef5f6da9e57aa9565dc9adcf0deeba512e2a8a5b9a43b",
+    "f643f57b797db1899303cb627637316701b37d5bc687faa350cb1cc7f2fe2ecd",
+    "9f835c4559b4b3f5540db2b9ca366a7bb652b981aa74a131b6bcb441969f546a",
+    "e0fb11f9012752c20ee5f446928316ecf7eede5c80838d85947164ee4a3b07c1",
+    "020492015ba89d7f86201ccf28f391fd6f2746768edc4c9da1d588e4eb4395c9",
+    "b9b493dcbdbf71c5efaa79273014c960bafd0baa580ac6a6ffd0aa6deafa23d6",
+    "aa353ecc560d7d44a9224ce05255871e4d56b811e620a8618d56a11be12d7dba",
+    "0713e284b8595d244a1abb05e40ab4f8302578d8d024a3b74442094f5177dc0a",
+    "41fb9093ad4cfdf80e0114b2ac68422a9f513464fa59ab0aaa73de937cf41ab0",
+    "9aa749be2a92ae2761bfa88cc575a3dc02d9d58b4608cef0cc26b12fcf52874e",
+    "a2b592bd88a67deb61a1686f2a70c701cb7cfa5b9c6d7b6b0712449de95185bc",
+    "24838c915a147fe79be21ce49284a651ef9df8c70b28baf34cd5f9c86bf5f96d",
+    "c60d159010e7c62be59d8fcf25c7b36f462976c644de0350d1628a6290669f2e",
+    "edd5975c3954696f6fbfc7c40fe2811aece07a9db8b80b90ba7fd8f471c97a71",
+    "f2873936a054cc86ee0526f573c54c50d2c8fbfde37a0521b634bccf67158272",
+))
+
+
+def _is_old_project_hook(hook: object) -> bool:
+    command = hook.get("command") if isinstance(hook, dict) else None
+    return (isinstance(command, str)
+            and hashlib.sha256(command.strip().encode("utf-8", "replace")).hexdigest() in _OLD_PROJECT_HOOKS)
+
+
+def clean_old_project_hooks(vault: str) -> int:
+    """Take phase 5's old hooks out of the vault's own settings. Returns how many.
+
+    Anything with a shape this doesn't expect is left as it is."""
+    removed = 0
+    for name in ("settings.local.json", "settings.json"):
+        path = Path(vault) / ".claude" / name
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        events = settings.get("hooks") if isinstance(settings, dict) else None
+        if not isinstance(events, dict):
+            continue
+        here, kept = 0, {}
+        for event, groups in events.items():
+            if not isinstance(groups, list):
+                kept[event] = groups
+                continue
+            stay = []
+            for group in groups:
+                hooks = group.get("hooks") if isinstance(group, dict) else None
+                theirs = [h for h in hooks if not _is_old_project_hook(h)] if isinstance(hooks, list) else hooks
+                if theirs == hooks:
+                    stay.append(group)
+                    continue
+                here += len(hooks) - len(theirs)
+                if theirs:
+                    stay.append({**group, "hooks": theirs})
+            if stay or not groups:
+                kept[event] = stay
+        if here:
+            backup = backup_settings(path)
+            if backup and write_settings_with_verify(path, {**settings, "hooks": kept}, backup):
+                removed += here
+    return removed
+
+
+def _find_vault() -> str:
+    """The vault this computer's kit serves, from heal-journal-guard.py. "" when unclear."""
+    try:
+        done = subprocess.run([sys.executable, str(Path(__file__).with_name("heal-journal-guard.py")),
+                               "--find-vault"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60, env={**os.environ, "PYTHONUTF8": "1"})
+        return done.stdout.strip("\r\n")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def _template_owned_events(template: dict) -> dict:
     """basename -> set(events) for every ABS-owned command in the template — the
     authority on WHERE an owned hook belongs."""
@@ -2253,6 +2333,12 @@ def main() -> int:
         return rc
 
     # === install / update path ===
+    # The vault's own settings, only when this run is for the real account.
+    if not args.dry_run and settings_path == Path.home() / ".claude" / "settings.json":
+        vault = args.vault_path or _find_vault()
+        cleaned_count = clean_old_project_hooks(vault) if vault else 0
+        if cleaned_count and not args.quiet:
+            print(f"Vault:        {cleaned_count} old hook(s) removed from its own settings")
     merged, summary = merge_hooks(existing, template)
     # Retire hooks deleted from the template but still wired in this user's
     # settings.json (merge never deletes). This un-wires removed hooks.

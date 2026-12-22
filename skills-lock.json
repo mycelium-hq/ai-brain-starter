@@ -31,7 +31,7 @@
       ]
     },
     "optimize-brain": {
-      "computedHash": "ffd65b6922a7bf6ff7e45add0fb9b807fecc7248cb6d688fac02e3958612c63a",
+      "computedHash": "ce3cb8a93fe9a81153c6b649004161b438e528750e263f0799813e660fa15764",
       "upstreams": [
         {
           "source": "RinDig/icm-architect",

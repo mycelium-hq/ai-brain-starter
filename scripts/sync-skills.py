@@ -701,30 +701,24 @@ def main() -> int:
         pass
 
     # --- Also refresh the vault's own <meta>/scripts/ (the skill->vault half) ---
-    # sync-skills syncs skill -> ~/.claude/skills; sync-vault-scripts.sh is the
-    # other half that previously went stale because <meta>/scripts/ was only ever
-    # populated at setup. It self-resolves the vault (--vault / $VAULT_ROOT /
-    # settings.json) and is a non-fatal no-op when none is set up. Best-effort by
-    # design: a vault-side hiccup (or no bash, e.g. native Windows) must NEVER
-    # flip this script's exit code, so failures are swallowed.
-    vault_sync = starter / "scripts" / "sync-vault-scripts.sh"
-    if vault_sync.is_file():
+    # It finds the vault by itself and does nothing when there is none. Best effort:
+    # a hiccup in the vault must never change this script's exit code.
+    if os.name == "nt":
+        shell = next((x for x in ("pwsh", "powershell") if shutil.which(x)), "powershell")
+        vault_sync = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                      str(starter / "scripts" / "sync-vault-scripts.ps1"), "-Quiet"]
+    else:
+        vault_sync = ["bash", str(starter / "scripts" / "sync-vault-scripts.sh"), "--quiet"]
+    if Path(vault_sync[-2]).is_file():
         try:
-            proc = subprocess.run(
-                ["bash", str(vault_sync), "--quiet"],
-                capture_output=True,
-                # UTF-8 explicitly, never the console code page: this child
-                # prints the vault path, and every vault path contains "⚙️ Meta".
-                # Under `text=True` alone the decode uses cp1252 on a Spanish or
-                # French Windows (and ASCII in a C-locale pipe), where U+FE0F's
-                # 0x8F byte is unmapped -> UnicodeDecodeError, and the whole
-                # vault-script sync is lost to an exception this block swallows.
-                text=True, encoding="utf-8", errors="replace",
-            )
+            # UTF-8 explicitly, never the console code page: this child prints the
+            # vault path, and every vault path contains "⚙️ Meta".
+            proc = subprocess.run(vault_sync, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             for line in (proc.stdout or "").splitlines():
                 print(f"[vault-scripts] {line}")
-        except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
-            pass  # bash missing (Windows) or spawn failure — non-fatal by design
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     return 2 if r.errors else 0
 
