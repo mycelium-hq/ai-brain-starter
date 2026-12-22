@@ -19,6 +19,7 @@ This release moves `stable` to everything merged since 1.6.0, so copies that fol
 - **Your own hook is never replaced.** Installing or updating used to replace a hook of yours that had the same file name as one of the starter's. Now yours stays and the starter's runs next to it. A starter hook you edited by hand counts as yours too: it stays, and gets no more fixes until you delete it.
 - **Uninstalling removes the starter's hooks and keeps yours,** on Mac, Linux and Windows. Before, some stayed behind.
 - **The installer doesn't stop halfway.** On Windows it no longer asks about GitHub in the middle; at the end it tells you to ask Claude for `/connect-github` whenever you like. On a Mac it no longer stops at a password for an optional step.
+- **The Claude desktop app alone is enough to install.** On Windows, the installer didn't look where the app installs today, so it stopped with "Claude Code is not installed". It now finds both forms of the app, and on a Mac it also finds the app in your own Applications folder.
 - **The journal is honest about today's activity.** If it can't read it, it says so instead of counting it as read.
 - **Note templates no longer add newsletter links to your notes.** Links already in your notes stay.
 - **Skills the installer downloads from other projects are fixed to one reviewed version.** The installer checks out that exact version after downloading and checks it got it. If it did not, it deletes the download, says so in plain words and installs nothing from it.
