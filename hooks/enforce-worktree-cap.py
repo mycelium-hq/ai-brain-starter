@@ -307,7 +307,7 @@ def main() -> int:
         notes.append(
             f"[worktree-cap] {remaining} worktrees (cap {cap}) but all over-cap ones are active "
             f"or deliberate — none safe to reclaim now. They'll be cleaned at their SessionEnd, "
-            f"or run: python3 scripts/worktree-prune.sh"
+            f"or run: bash ~/.claude/skills/ai-brain-starter/scripts/worktree-prune.sh"
         )
     return _emit("\n".join(notes) if notes else None)
 

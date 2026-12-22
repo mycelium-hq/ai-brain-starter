@@ -27,7 +27,20 @@ it has. Never create a second one.
 from __future__ import annotations
 
 import sys
+import unicodedata
 from pathlib import Path
+
+
+# The resolved path usually contains the "⚙️ Meta" emoji. On a Windows
+# cp1252 console (or a C-locale pipe) print() raises UnicodeEncodeError, and
+# the caller then sees an empty result and misreads it as "no Meta folder".
+# Force UTF-8 on the CLI streams so the path always round-trips; PowerShell
+# and POSIX shell callers decode UTF-8 on their side.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")  # Python 3.7+
+    except (AttributeError, ValueError):
+        pass
 
 
 def find_meta_dir(
@@ -53,6 +66,28 @@ def find_meta_dir(
     return candidates[0] if candidates else None
 
 
+# Setup names the folders in the person's own language (phase 1), with or without an emoji.
+JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario", "Diários", "Diário",
+                     "Journaux", "Tagebücher", "Tagebuch")
+
+
+def find_journal_dir(vault_root: Path | str) -> Path | None:
+    """The vault's journal folder, or None. The one lookup every script uses.
+
+    Exact names win over emoji ones, so a vault with both always gives the same answer.
+    """
+    try:
+        dirs = sorted(c for c in Path(vault_root).iterdir() if c.is_dir())
+    except OSError:
+        return None
+    for name in JOURNAL_DIR_NAMES:
+        for matches in (lambda n: n == name, lambda n: n.endswith(" " + name)):
+            for c in dirs:
+                if matches(unicodedata.normalize("NFC", c.name)):
+                    return c
+    return None
+
+
 def _cli(argv: list[str]) -> int:
     """CLI shim so shell scripts share this ONE resolver instead of
     re-implementing the glob (which sorts plain "Meta" before "⚙️ Meta").
@@ -63,16 +98,6 @@ def _cli(argv: list[str]) -> int:
     vault has no Meta-suffixed folder at all (caller applies its own fallback);
     exits 2 on a usage error.
     """
-    # The resolved path usually contains the "⚙️ Meta" emoji. On a Windows
-    # cp1252 console (or a C-locale pipe) print() raises UnicodeEncodeError, and
-    # the caller then sees an empty result and misreads it as "no Meta folder".
-    # Force UTF-8 on the CLI streams so the path always round-trips; PowerShell
-    # and POSIX shell callers decode UTF-8 on their side.
-    for _stream in (sys.stdout, sys.stderr):
-        try:
-            _stream.reconfigure(encoding="utf-8")  # Python 3.7+
-        except (AttributeError, ValueError):
-            pass
     if not argv:
         print("usage: _meta_resolver.py VAULT_ROOT [SUBFOLDER ...]", file=sys.stderr)
         return 2

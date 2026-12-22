@@ -71,6 +71,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _meta_resolver import find_journal_dir  # noqa: E402
+
 VAULT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Folders never scanned for TERMS (concept notes live elsewhere; AI chats are not canonical)
@@ -112,15 +115,6 @@ def _detect_team_vault(vault_path: str) -> str:
     return ""
 
 
-def _find_journal_dir(vault_path: str) -> str:
-    """Locate the journals folder. Tries common names; falls back to emoji form."""
-    for name in ("📓 Journals", "Journals", "📔 Journal", "Journal"):
-        p = os.path.join(vault_path, name)
-        if os.path.isdir(p):
-            return p
-    return os.path.join(vault_path, "📓 Journals")
-
-
 def _discover_subdirs(parent: str) -> list:
     """List immediate subdirectories of `parent`, skipping hidden and excluded."""
     if not parent or not os.path.isdir(parent):
@@ -135,7 +129,7 @@ def _discover_subdirs(parent: str) -> list:
 
 
 TEAM_VAULT_PREFIX = _detect_team_vault(VAULT)
-JOURNAL_DIR = _find_journal_dir(VAULT)
+JOURNAL_DIR = str(find_journal_dir(VAULT) or os.path.join(VAULT, "📓 Journals"))
 
 # Concept directories scanned for the personal-scope term list.
 # Hardcoded defaults cover the ai-brain-starter standard folder layout;
@@ -154,6 +148,7 @@ else:
         os.path.join(VAULT, "🧠 Psychology"),
         os.path.join(VAULT, "Psychology"),
         os.path.join(VAULT, "📝 Notes"),
+        os.path.join(VAULT, "📝 Notas"),
         os.path.join(VAULT, "Notes"),
         os.path.join(VAULT, "🌱 Curiosities"),
         os.path.join(VAULT, "👤 CRM"),

@@ -48,7 +48,11 @@ except Exception:
 if os.environ.get("JOURNAL_CONTEXT_BYPASS") == "1":
     sys.exit(0)
 
-JOURNAL_PATH_RE = re.compile(r"Journals/[A-Z][a-zA-Z]+\s+\d{4}/[^/\"']+\.md")
+# The folder in the person's language, as JOURNAL_DIR_NAMES in scripts/_meta_resolver.py,
+# then the month's: "Journals/May 2026", "Diarios/mayo de 2026".
+_FOLDER = "(?:Journals?|Diarios?|Diários?|Journaux|Tagebücher|Tagebuch)"
+_MONTH = r"[^\W\d_]+(?:\s+de)?\s+\d{4}"
+JOURNAL_PATH_RE = re.compile(_FOLDER + "/" + _MONTH + r"/[^/\"']+\.md")
 CREATION_DATE_RE = re.compile(r"creationDate:\s*(\d{4}-\d{2}-\d{2})")
 DAY_BOUNDARY = (3, 45)  # 3:45am — entries before this belong to the prior day
 
@@ -132,7 +136,7 @@ def _vault_root(text):
     `cd` target or the session cwd."""
     m = re.search(
         r"((?:(?<![A-Za-z])[A-Za-z]:)?/[^\n\"']*?)/(?:[^/\n\"'&|;<>]*\s)?"
-        r"Journals/[A-Z][a-zA-Z]+\s+\d{4}/",
+        + _FOLDER + "/" + _MONTH + "/",
         text)
     return m.group(1) if m else None
 
@@ -145,7 +149,7 @@ _CD_RE = re.compile(
 # The journal folder as it is spelled in this command -- `Journals` or, in the
 # default vault layout, `<emoji> Journals`. The class cannot cross '/', so an
 # absolute path yields the last segment only.
-_JOURNAL_DIR_RE = re.compile(r"([^/\n\"']*Journals)/[A-Z][a-zA-Z]+\s+\d{4}/")
+_JOURNAL_DIR_RE = re.compile(r"([^/\n\"']*" + _FOLDER + ")/" + _MONTH + "/")
 
 
 def _is_vault(root, journal_dirname=None):
@@ -164,10 +168,8 @@ def _is_vault(root, journal_dirname=None):
             return False
         if journal_dirname and os.path.isdir(os.path.join(root, journal_dirname)):
             return True
-        if os.path.isdir(os.path.join(root, "Journals")):
-            return True
         for entry in os.listdir(root):
-            if entry.endswith(" Journals") and os.path.isdir(os.path.join(root, entry)):
+            if re.fullmatch(r"(?:.* )?" + _FOLDER, entry) and os.path.isdir(os.path.join(root, entry)):
                 return True
     except OSError:
         return False

@@ -593,9 +593,54 @@ def find_repo_root() -> Path:
     raise FileNotFoundError("Could not find hooks.json source")
 
 
-def load_hooks_template(path: Path) -> dict:
+# Checks for people who write code or maintain this kit: their GitHub alerts, branches,
+# code folders and test runs, and how Claude briefs its helpers. Nobody else needs to hear
+# about those, so they are wired only after `--developer`, which leaves DEVELOPER_MARKER
+# next to settings.json. A plain literal: sessionstart-hook-snapshot-guard.py reads it.
+DEVELOPER_HOOKS = {
+    "surface-dependabot-backlog.py",
+    "surface-orphan-claude-branches.py",
+    "dev-hub-refresh-on-session-start.py",
+    "warn-stale-dev-checkout.py",
+    "warn-workflow-call-permission-elevation.py",
+    "nudge-checkpoint-after-pytest-pass.py",
+    "agent-briefing-check.py",
+    "validate-subagent-return.py",
+}
+DEVELOPER_MARKER = ".ai-brain-starter-developer"
+
+
+def left_out_hooks(claude_dir: Path) -> set[str]:
+    """The developer hooks this account did not ask for."""
+    return set() if (claude_dir / DEVELOPER_MARKER).exists() else DEVELOPER_HOOKS
+
+
+def load_hooks_template(path: Path, leave_out: "set[str] | None" = None) -> dict:
+    """hooks.json as a new student gets it, or without exactly `leave_out`."""
     with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        template = json.load(f)
+    return _without_hooks(template, DEVELOPER_HOOKS if leave_out is None else leave_out)[0]
+
+
+def _without_hooks(settings: dict, basenames: set[str]) -> tuple[dict, int]:
+    """`settings` minus every hook that runs one of these scripts, and how many went."""
+    def runs_one(hook: dict) -> bool:
+        return any(os.path.basename(m) in basenames
+                   for m in _SCRIPT_RE.findall(hook.get("command", "") or ""))
+    out, removed = json.loads(json.dumps(settings)), 0
+    for event, groups in list(out.get("hooks", {}).items()):
+        kept = []
+        for group in groups:
+            hooks = group.get("hooks", [])
+            stay = [h for h in hooks if not runs_one(h)]
+            removed += len(hooks) - len(stay)
+            if stay or not hooks:
+                kept.append({**group, "hooks": stay} if hooks else group)
+        if kept or not groups:
+            out["hooks"][event] = kept
+        else:
+            del out["hooks"][event]
+    return out, removed
 
 
 def is_abs_owned(command: str) -> bool:
@@ -2156,6 +2201,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--uninstall", action="store_true")
+    ap.add_argument("--developer", action="store_true", default=None,
+                    help="also wire the checks for people who write code (remembered)")
+    ap.add_argument("--no-developer", dest="developer", action="store_false",
+                    help="leave those checks out again")
     ap.add_argument("--hooks-source", help="path to hooks.json (default: auto-detect)")
     # vault-root-ok: the installer runs BEFORE the vault it targets is resolvable
     # from anything else -- it does not live in a vault (no script-location signal)
@@ -2199,7 +2248,8 @@ def main() -> int:
             print(f"NOTE: {settings_path} does not exist — nothing is wired yet.")
         return run_verification(
             current, fail_on_missing=args.fail_on_missing,
-            template=_load_shipped_template(Path(args.hooks_source) if args.hooks_source else None))
+            template=_load_shipped_template(Path(args.hooks_source) if args.hooks_source else None,
+                                            left_out_hooks(settings_path.parent)))
 
     # === make the vault the home of Claude Code's memory ===
     # Independent of the hooks install and idempotent, so do it first whenever a
@@ -2228,7 +2278,15 @@ def main() -> int:
         print(f"ERROR: hooks template not found: {hooks_template_path}", file=sys.stderr)
         return 2
 
-    template = load_hooks_template(hooks_template_path)
+    if not args.dry_run and args.developer is not None:
+        marker = settings_path.parent / DEVELOPER_MARKER
+        if args.developer:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+    left_out = left_out_hooks(settings_path.parent)
+    template = load_hooks_template(hooks_template_path, left_out)
 
     # === deploy the hooks that hooks.json invokes from ~/.claude/hooks/ ===
     # BEFORE platformizing and merging: the commands about to be written name
@@ -2318,6 +2376,8 @@ def main() -> int:
     # Retire hooks deleted from the template but still wired in this user's
     # settings.json (merge never deletes). This un-wires removed hooks.
     merged, retired_count = retire_stale_hooks(merged)
+    merged, not_asked_for = _without_hooks(merged, left_out)
+    retired_count += not_asked_for
     # Relocate hooks that MOVED events in the template (merge added the new-event
     # copy but never removed the stale old-event one). Without this a moved hook
     # fires on BOTH events on every existing install (MYC-2359).
@@ -2412,11 +2472,11 @@ def _is_gated_command(cmd: str, script_path: str) -> bool:
     return bool(pattern.search(cmd))
 
 
-def _load_shipped_template(source: Path | None = None) -> dict | None:
+def _load_shipped_template(source: Path | None = None, leave_out: set[str] | None = None) -> dict | None:
     """hooks.json of the checkout this installer runs from (or `source`), or None when
     it cannot be read."""
     try:
-        return load_hooks_template(source if source is not None else find_repo_root() / "hooks.json")
+        return load_hooks_template(source if source is not None else find_repo_root() / "hooks.json", leave_out)
     except (OSError, ValueError):  # FileNotFoundError is an OSError, a JSONDecodeError a ValueError
         return None
 

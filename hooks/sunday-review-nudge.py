@@ -25,6 +25,12 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent.parent / "scripts"))
+try:
+    from _meta_resolver import find_journal_dir  # noqa: E402
+except ImportError:
+    def find_journal_dir(_vault):
+        return None
 
 WEEKDAY_SUNDAY = 6
 LOOKBACK_DAYS = 6
@@ -40,7 +46,8 @@ def resolve_reviews_dir() -> Path | None:
         "CLAUDE_PROJECT_DIR"
     )
     if vault_env:
-        return Path(vault_env) / "📓 Journals" / "Reviews"
+        journals = find_journal_dir(vault_env)
+        return journals / "Reviews" if journals else None
 
     return None
 
@@ -67,7 +74,7 @@ def main() -> int:
         return 0
 
     reviews = resolve_reviews_dir()
-    # No `📓 Journals` folder: not a vault (CLAUDE_PROJECT_DIR is set in every
+    # No journal folder: not a vault (CLAUDE_PROJECT_DIR is set in every
     # project), stay silent. A vault with no Reviews folder yet has never had a
     # review, so it gets the nudge.
     if reviews is None or not reviews.parent.is_dir():

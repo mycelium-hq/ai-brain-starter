@@ -90,7 +90,14 @@ def _first_dir(*cands):
     return os.path.join(VAULT, cands[-1])
 
 
-JOURNALS = _first_dir("📓 Journals", "Journals")
+sys.path.insert(0, SCRIPT_DIR)
+try:
+    from _meta_resolver import find_journal_dir
+except ImportError:  # this file was copied into the vault alone
+    def find_journal_dir(_vault):
+        return None
+
+JOURNALS = str(find_journal_dir(VAULT) or _first_dir("📓 Journals", "Journals"))
 AICHATS = _first_dir("🤖 AI Chats", "AI Chats")
 
 

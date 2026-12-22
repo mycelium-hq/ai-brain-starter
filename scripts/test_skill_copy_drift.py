@@ -186,14 +186,12 @@ class ClassifyDriftTests(unittest.TestCase):
         self.assertIn("daily-journal", msg)
         self.assertIn("Crisis protocol", msg)
         self.assertIn("Behind canonical", msg)
-        # leads: named under an "ahead" section, framed as upstream-not-sync-down.
+        # leads: named under an "ahead" section, framed as leave-it-alone.
         self.assertIn("insights", msg)
         self.assertIn("Ahead of canonical", msg)
         low = msg.lower()
-        self.assertIn("upstream", low)
-        self.assertTrue("do not run sync" in low or "don't sync" in low
-                        or "would overwrite" in low,
-                        "leads message must warn against syncing an ahead copy down")
+        self.assertIn("do not run sync-skills.py", low)
+        self.assertNotIn("pull request", low)
 
     def test_message_leads_only_still_fires(self):
         # Even with NOTHING behind, a copy ahead of canonical must be surfaced —

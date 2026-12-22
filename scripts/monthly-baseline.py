@@ -44,6 +44,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _meta_resolver import JOURNAL_DIR_NAMES, find_journal_dir  # noqa: E402
 from _floors import (  # noqa: E402
     Floors, landed_floor,
     parse_frontmatter, parse_inline_list, strip_accents,
@@ -57,40 +58,6 @@ from _lib.safe_read import safe_read_text  # noqa: E402
 NON_JOURNAL_TYPES = {"insight", "insights", "monthly-insights", "weekly-insights",
                      "summary", "report"}
 EXCLUDE_DIRS = {"Resúmenes", "Resumenes", "Summaries", "Reports"}
-
-# Journal folder names this script recognises when --journal-dir is omitted.
-# build-journal-index.py already solved this for itself (JOURNAL_DIR_CANDIDATES,
-# added in #341); monthly-baseline.py never did, and kept the hardcoded English
-# "📓 Journals", so /monthly and /weekly died on every localized vault the same
-# way /weekly did before #341. This is a superset of that list, matched by
-# SUFFIX so any emoji prefix works and the plural forms resolve too — a vault
-# created as "📓 Diarios" matches "Diarios" here but matches nothing in
-# build-journal-index.py's exact-name list. Kept as a local copy rather than a
-# cross-import because the hyphenated filename isn't a valid Python module name
-# and both scripts are meant to run standalone.
-JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario",
-                     "Diários", "Diário", "Journaux", "Tagebücher", "Tagebuch")
-
-
-def find_journal_dir(vault_root):
-    """Absolute path to the vault's journal folder, or None if there isn't one.
-
-    Exact names win over emoji-prefixed ones so a vault carrying both resolves
-    deterministically instead of depending on directory order.
-    """
-    try:
-        children = sorted(os.listdir(vault_root))
-    except OSError:
-        return None
-    dirs = [c for c in children if os.path.isdir(os.path.join(vault_root, c))]
-    for name in JOURNAL_DIR_NAMES:
-        for child in dirs:
-            if child == name:
-                return os.path.join(vault_root, child)
-        for child in dirs:
-            if child.endswith(" " + name):
-                return os.path.join(vault_root, child)
-    return None
 
 # The voice section: "## Journal — voz de [name]", "## Diario — voz de [name]",
 # "## Journal — la voz de [name]", "## Journal — [name]'s voice".

@@ -704,11 +704,56 @@ def updates_reach_their_vault(s: Student) -> None:
     check(bool(named) and Path(named).resolve() == s.vault, "naming it once is enough", named)
 
 
+def their_folder_names_work(s: Student) -> None:
+    """Setup names the folders in their language, and everything finds them there."""
+    folder, month = {"en": ("\U0001f4d3 Journals", "December 2026"),
+                     "es": ("\U0001f4d3 Diarios", "diciembre de 2026")}[s.lang]
+    for made_before in s.vault.glob("*Journals"):
+        shutil.rmtree(made_before)
+    day = (dt.date.today() - dt.timedelta(days=5)).isoformat()
+    entry = s.vault / folder / month / "One day.md"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(f"---\ntype: journal\ncreationDate: {day}T21:00\nfloor: Peace\nfloor_level: High\n---\nHi\n",
+                     encoding="utf-8")
+    built = s.run([sys.executable, s.meta / "scripts/build-journal-index.py", "--vault-root", s.vault])
+    index = s.meta / "journal-index.json"
+    check(index.is_file() and "One day" in index.read_text(encoding="utf-8"),
+          f"the weekly review finds their entries in {folder[2:]}", built.stdout + built.stderr)
+    out = s.run([sys.executable, s.meta / "scripts/journal-preflight.py"]).stdout
+    check(f"context {day}" in out, "the journal knows when they last wrote", out[:500])
+    shutil.rmtree(s.meta / ".journal-context", ignore_errors=True)
+    saved = s.hook("warn-journal-saved-without-context.py", {
+        "tool_name": "Write", "tool_input": {"file_path": entry.as_posix(), "content": entry.read_text(encoding="utf-8")}})
+    check("preflight" in (saved.stdout + saved.stderr).lower(),
+          "an entry saved without its context is noticed there too", saved.stdout + saved.stderr)
+
+
+def developer_checks_are_asked_for(s: Student) -> None:
+    settings = s.home / ".claude/settings.json"
+
+    def install(*args: str) -> str:
+        s.run([sys.executable, REPO / "scripts/install-hooks-user-level.py", "--hooks-source",
+               REPO / "hooks.json", "--quiet", *args])
+        return settings.read_text(encoding="utf-8")
+
+    dev = ("surface-dependabot-backlog", "warn-stale-dev-checkout", "agent-briefing-check")
+    plain = install()
+    check(not any(d in plain for d in dev) and "detect-closing-signal" in plain,
+          "a student gets no checks meant for people who write code")
+    check(all(d in install("--developer") and d in install() for d in dev),
+          "whoever asks for them gets them, and keeps them after an update")
+    check(install("--no-developer") == plain, "and can turn them off again")
+    behind = s.run([sys.executable, REPO / "hooks/surface-deployed-hooks-behind.py"],
+                   {"hook_event_name": "SessionStart"}, ABS_SKILL_DIR=str(REPO)).stdout
+    check(not any(d in behind for d in dev), "and nobody nags them about what they left out", behind[:400])
+
+
 STEPS = [their_own_logs_survive, session_notes_are_kept, odd_notes_are_safe,
          update_repairs_labels, one_meta_folder, their_choices_survive_an_update,
          goodbye_only_on_goodbye, documented_commands_run,
          reports_run_on_their_clock, first_weeks_check_in_once,
-         private_until_they_say_yes, updates_reach_their_vault]
+         private_until_they_say_yes, updates_reach_their_vault,
+         their_folder_names_work, developer_checks_are_asked_for]
 
 
 def main() -> int:

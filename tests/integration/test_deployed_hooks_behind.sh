@@ -88,9 +88,9 @@ if ! fired; then ok "silent on a real, correct deploy (no cry-wolf)"; else bad "
 
 echo "=== 2. MISSING: a committed ABS hook removed from settings.json -> FIRES ==="
 cp "$H1/.claude/settings.json" "$TMP/stale.json"
-strip_hook "$TMP/stale.json" "dev-hub-refresh-on-session-start.py"
+strip_hook "$TMP/stale.json" "first-week-checkin.py"
 run_hook "$REPO_ROOT" "$TMP/stale.json"
-if fired && mentions 'dev-hub-refresh-on-session-start.py'; then ok "fired + named the missing hook"; else bad "missing hook not surfaced" "$(printf '%s' "$OUT" | head -c 300)"; fi
+if fired && mentions 'first-week-checkin.py'; then ok "fired + named the missing hook"; else bad "missing hook not surfaced" "$(printf '%s' "$OUT" | head -c 300)"; fi
 if mentions 'ai-brain-starter update check'; then ok "carries the drift headline tag"; else bad "missing headline tag"; fi
 if mentions 'install-hooks-user-level.py'; then ok "carries the one-command fix"; else bad "missing fix command"; fi
 
@@ -163,14 +163,14 @@ cp "$SKILLCLONE/skills/daily-journal/SKILL.md" "$INST/daily-journal/SKILL.md"
 run_hook "$SKILLCLONE" "/nonexistent/settings.json" "$INST"
 if ! fired; then ok "a synced bare copy stays silent (skill-drift neg-control)"; else bad "cried wolf on a synced copy" "$(printf '%s' "$OUT" | head -c 300)"; fi
 # AHEAD: a bare copy AHEAD of canonical is a trapped improvement -> FIRES as
-# "upstream this so clients get it", and must NOT tell the user to sync it down.
+# text of their own to leave alone, and must NOT tell the user to sync it down.
 printf '## Setup\nx\n## Local Only Section\nmine\n### Step 7\ny\n' > "$INST/daily-journal/SKILL.md"
 printf '## Setup\nx\n### Step 7\ny\n' > "$SKILLCLONE/skills/daily-journal/SKILL.md"
 run_hook "$SKILLCLONE" "/nonexistent/settings.json" "$INST"
 if fired && mentions 'Ahead of canonical' && mentions 'daily-journal'; then
-  ok "a copy AHEAD of canonical fires as upstream-this (not silent)"
+  ok "a copy AHEAD of canonical fires (not silent)"
 else bad "an ahead copy went silent or unnamed" "$(printf '%s' "$OUT" | head -c 300)"; fi
-if printf '%s' "$OUT" | grep -qi 'upstream'; then ok "ahead message frames it as upstream, so the improvement reaches clients"; else bad "ahead message did not say upstream"; fi
+if printf '%s' "$OUT" | grep -qi 'leave it alone'; then ok "ahead message says to leave their text alone"; else bad "ahead message did not say to leave it alone"; fi
 
 echo "=== 8. SECURITY HOOKS (tickets#97): each secret-stack hook unwired -> FIRES and names it ==="
 # Aug 2026: these were in hooks.json but unwired on a machine for months and the
