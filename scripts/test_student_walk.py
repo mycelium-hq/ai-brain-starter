@@ -473,7 +473,8 @@ def documented_commands_run(s: Student) -> None:
             if doc.parent.name == "sunday-review" and "[VAULT_PATH]/⚙️ Meta/scripts/" in command:
                 continue  # "if the script exists in this vault"
             command = (command.replace("{STARTER}", kit.as_posix()).replace("{SKILL_DIR}", (skills / doc.parent.name).as_posix())
-                       .replace("[VAULT_PATH]", s.vault.as_posix()).replace("$FLAGS", ""))
+                       .replace("[VAULT_PATH]", s.vault.as_posix()).replace("$FLAGS", "")
+                       .replace("[JOURNAL_FOLDER]", "\U0001f4d3 Journals"))
             done = s.run([BASH, "-c", command], PATH=path, PYTHONPATH=str(bare))
             ran.append(command)
             if done.returncode not in (0, 1) or "Traceback" in done.stderr or "No such file" in done.stderr:

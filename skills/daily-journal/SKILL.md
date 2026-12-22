@@ -599,7 +599,7 @@ runs. Nothing else rebuilds it — there is no hook and no scheduled task, and t
 *read* the index.
 
 ```bash
-python3 "[VAULT_PATH]/Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]" --journal-dir "[JOURNAL_FOLDER]"
+python3 "[VAULT_PATH]/⚙️ Meta/scripts/build-journal-index.py" --vault-root "[VAULT_PATH]" --journal-dir "[JOURNAL_FOLDER]"
 ```
 
 Pass `--vault-root` and `--journal-dir` explicitly whenever the vault uses localized or

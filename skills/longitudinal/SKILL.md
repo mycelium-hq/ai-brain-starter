@@ -56,7 +56,7 @@ Call `health_symptom_correlate(symptom_type=None, vault_root=..., lookback_days=
 
 ## Step 6: Named loops (optional, if the user has /patterns output recently)
 
-If `[VAULT_PATH]/Meta/Patterns/loops-detected.json` exists (created by /patterns), read it. For each named loop with date list, call `health_loop_signature(loop_dates_iso=[...], vault_root=...)`. Surface the loop body fingerprint.
+If `[VAULT_PATH]/⚙️ Meta/Patterns/loops-detected.json` exists (created by /patterns), read it. For each named loop with date list, call `health_loop_signature(loop_dates_iso=[...], vault_root=...)`. Surface the loop body fingerprint.
 
 If the file doesn't exist, skip this step silently — no error.
 

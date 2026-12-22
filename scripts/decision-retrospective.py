@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _meta_resolver import find_meta_dir as _find_meta_dir_helper  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parent / "extractors"))
 from _simple_yaml import load_yaml  # noqa: E402
 
 

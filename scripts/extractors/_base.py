@@ -12,8 +12,7 @@ import re
 import sys
 from datetime import date
 
-# Last, because scripts/ has a different _floors.py.
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from _simple_yaml import load_yaml  # noqa: E402,F401 -- the extractors import it from here
 
 # Windows cp1252-console safety (#313). MODULE scope, and this is the ONLY
