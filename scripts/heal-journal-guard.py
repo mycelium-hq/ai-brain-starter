@@ -83,9 +83,7 @@ _GUARD_PATH_RE = re.compile(
 # preflight_state() answered 'no-vault' on every Windows box -- which has_gap() does not
 # count, so the preflight check AND its repair were structurally dead there. That is the
 # quiet half of issues #370/#394: not a false nag, a SILENT no-op (a Windows account with
-# journal-preflight.py missing reads as healthy). Kept byte-identical to the regex inlined
-# in sync-vault-scripts.sh + .ps1 so all three resolve the identical root; the self-test
-# pins that parity. Over-matching stays harmless: the caller still is_dir()s the result.
+# journal-preflight.py missing reads as healthy). Over-matching stays harmless: the caller still is_dir()s the result.
 _VAULT_FROM_CMD_RE = re.compile(
     r"((?:[A-Za-z]:)?[\\/][^'\"]+?)[\\/](?:⚙️ Meta|Meta)[\\/]scripts[\\/]"
 )
@@ -102,9 +100,10 @@ def _read_json(path: Path) -> dict:
     (diagnose) are happy with {}; a caller that WRITES the result back must first call
     _settings_unreadable() - see the refusal in repair_registration."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _settings_unreadable(path: Path) -> bool:
@@ -183,22 +182,50 @@ def _vault_record() -> Path:
     return Path.home() / ".claude" / ".ai-brain-starter-vault"
 
 
+def _recorded_vault() -> str:
+    """The vault named in that record, while it is still a vault. "" otherwise."""
+    try:
+        vault = Path(_vault_record().read_text(encoding="utf-8-sig").strip("\r\n"))
+        if vault.is_absolute() and any((vault / m / "scripts").is_dir() for m in ("⚙️ Meta", "Meta")):
+            return str(vault)
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
 def _opened_folders() -> "list[Path]":
-    """The folders this person has opened Claude Code in, from its own list. A vault can
-    be anywhere, and the vault they work in is always one of these."""
+    """The folders this person has opened Claude Code in, from its own list, that hold one
+    of the kit's own scripts (a code project can have a Meta/scripts folder too). A vault
+    can be anywhere, and the vault they work in is always one of these."""
     projects = _read_json(Path.home() / ".claude.json").get("projects")
-    return [Path(p) for p in (projects if isinstance(projects, dict) else {})
-            if "/.claude/worktrees/" not in p.replace("\\", "/")]
+    found = []
+    for p in projects if isinstance(projects, dict) else {}:
+        try:
+            if "/.claude/worktrees/" not in p.replace("\\", "/") and any(
+                    (Path(p) / meta / "scripts" / name).is_file() for meta in ("⚙️ Meta", "Meta")
+                    for name in ("session-end-hook.sh", "write-hook.sh", PREFLIGHT_BASENAME)):
+                found.append(Path(p))
+        except (OSError, ValueError):
+            continue
+    return found
 
 
 def _wires_its_own_scripts(vault: str) -> bool:
     """Setup connected this vault: its project settings name its own session-end-hook.sh."""
     for name in ("settings.local.json", "settings.json"):
-        for groups in (_read_json(Path(vault) / ".claude" / name).get("hooks") or {}).values():
-            for h in (h for g in groups or [] for h in g.get("hooks", []) or []):
-                m = _VAULT_FROM_CMD_RE.search(h.get("command", "") or "")
-                if m and "session-end-hook.sh" in h["command"] and Path(m.group(1)) == Path(vault):
-                    return True
+        events = _read_json(Path(vault) / ".claude" / name).get("hooks")
+        for groups in events.values() if isinstance(events, dict) else ():
+            for group in groups if isinstance(groups, list) else ():
+                hooks = group.get("hooks") if isinstance(group, dict) else None
+                for h in hooks if isinstance(hooks, list) else ():
+                    command = str(h.get("command", "")) if isinstance(h, dict) else ""
+                    m = _VAULT_FROM_CMD_RE.search(command)
+                    try:
+                        # samefile: the same accents can be stored in two ways.
+                        if m and "session-end-hook.sh" in command and os.path.samefile(m.group(1), vault):
+                            return True
+                    except (OSError, ValueError):
+                        continue
     return False
 
 
@@ -275,11 +302,8 @@ def _discover_vault() -> "str":
     inert. Callers that need to tell a user WHY nothing happened should call
     _vault_candidates() directly -- silence about an ambiguous machine is how
     this class of bug hides."""
-    try:
-        recorded = _vault_record().read_text(encoding="utf-8-sig").strip()
-    except OSError:
-        recorded = ""
-    if recorded and Path(recorded).is_dir():
+    recorded = _recorded_vault()
+    if recorded:
         return recorded
     found = _vault_candidates()
     if len(found) > 1:
@@ -849,7 +873,9 @@ def main() -> int:
         return self_test()
     if args.find_vault:
         settings = _read_json(Path.home() / ".claude" / "settings.json")
-        print(resolve_vault(settings) or _discover_vault())
+        # The record first: it is what a person named last, and the installed hooks can
+        # still point at the vault they moved out of.
+        print(_recorded_vault() or resolve_vault(settings) or _discover_vault())
         return 0
     if args.check_only:
         return cmd_check_only(args)

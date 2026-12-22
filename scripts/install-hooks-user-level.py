@@ -49,6 +49,7 @@ mechanism; the source-of-truth content lives in hooks.json.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -1531,45 +1532,67 @@ def retire_stale_hooks(existing: dict) -> tuple[dict, int]:
     return cleaned, removed
 
 
-# What phase 5 told Claude to write into the vault's own settings until 2026-12: an
+# The hooks this kit had Claude write into the vault's own settings until 2026-12: an
 # instruction on every message, an updater that ignored the stable channel, and a second
-# vault-context hook. All three have a better copy at user level. Matched whole, so a hook
-# somebody changed or wrote themselves stays.
-_OLD_PROJECT_HOOKS = [re.compile(p, re.DOTALL) for p in (
-    r"""echo '\{"hookSpecificOutput":\{"hookEventName":"UserPromptSubmit","additionalContext":"MANDATORY SESSION """
-    r"""PROTOCOL: Before responding to the user, you MUST first read these files in order: [^']*"""
-    r"""Do NOT greet the user or respond until all three files have been read\. This is non-negotiable\."\}\}'""",
-    r"""(?:if \[ -f ~/\.claude/\.ai-brain-starter-pinned \]; then [^;]*; exit 0; fi; )?"""
-    r"""(?:LAST=~/\.claude/\.ai-brain-starter-last-update; if \[.*?touch "\$LAST" && )?"""
-    r"""cd ~/\.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null && if .*; fi""",
-    r"python3 ~/\.claude/hooks/vault-context\.py",
-)]
+# vault-context hook. All three have a better copy at user level. These are the sha256 of
+# every version ever shipped, so a hook somebody changed, even by one word, stays.
+_OLD_PROJECT_HOOKS = frozenset((
+    "9f835c4559b4b3f5540db2b9ca366a7bb652b981aa74a131b6bcb441969f546a",
+    "e0fb11f9012752c20ee5f446928316ecf7eede5c80838d85947164ee4a3b07c1",
+    "020492015ba89d7f86201ccf28f391fd6f2746768edc4c9da1d588e4eb4395c9",
+    "b9b493dcbdbf71c5efaa79273014c960bafd0baa580ac6a6ffd0aa6deafa23d6",
+    "aa353ecc560d7d44a9224ce05255871e4d56b811e620a8618d56a11be12d7dba",
+    "0713e284b8595d244a1abb05e40ab4f8302578d8d024a3b74442094f5177dc0a",
+    "41fb9093ad4cfdf80e0114b2ac68422a9f513464fa59ab0aaa73de937cf41ab0",
+    "9aa749be2a92ae2761bfa88cc575a3dc02d9d58b4608cef0cc26b12fcf52874e",
+    "a2b592bd88a67deb61a1686f2a70c701cb7cfa5b9c6d7b6b0712449de95185bc",
+    "24838c915a147fe79be21ce49284a651ef9df8c70b28baf34cd5f9c86bf5f96d",
+    "c60d159010e7c62be59d8fcf25c7b36f462976c644de0350d1628a6290669f2e",
+    "edd5975c3954696f6fbfc7c40fe2811aece07a9db8b80b90ba7fd8f471c97a71",
+    "f2873936a054cc86ee0526f573c54c50d2c8fbfde37a0521b634bccf67158272",
+))
+
+
+def _is_old_project_hook(hook: object) -> bool:
+    command = hook.get("command") if isinstance(hook, dict) else None
+    return (isinstance(command, str)
+            and hashlib.sha256(command.strip().encode("utf-8", "replace")).hexdigest() in _OLD_PROJECT_HOOKS)
 
 
 def clean_old_project_hooks(vault: str) -> int:
-    """Take phase 5's old hooks out of the vault's own settings. Returns how many."""
+    """Take phase 5's old hooks out of the vault's own settings. Returns how many.
+
+    Anything with a shape this doesn't expect is left as it is."""
     removed = 0
     for name in ("settings.local.json", "settings.json"):
         path = Path(vault) / ".claude" / name
         try:
             settings = json.loads(path.read_text(encoding="utf-8-sig"))
-            events = settings["hooks"].items()
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, ValueError):
+            continue
+        events = settings.get("hooks") if isinstance(settings, dict) else None
+        if not isinstance(events, dict):
             continue
         here, kept = 0, {}
-        for event, groups in events:
-            kept[event] = []
-            for group in groups if isinstance(groups, list) else []:
-                hooks = group.get("hooks", []) if isinstance(group, dict) else []
-                stay = [h for h in hooks if not any(
-                    old.fullmatch(str(h.get("command", "") if isinstance(h, dict) else "").strip())
-                    for old in _OLD_PROJECT_HOOKS)]
-                here += len(hooks) - len(stay)
-                if stay or not hooks:
-                    kept[event].append({**group, "hooks": stay} if hooks else group)
+        for event, groups in events.items():
+            if not isinstance(groups, list):
+                kept[event] = groups
+                continue
+            stay = []
+            for group in groups:
+                hooks = group.get("hooks") if isinstance(group, dict) else None
+                theirs = [h for h in hooks if not _is_old_project_hook(h)] if isinstance(hooks, list) else hooks
+                if theirs == hooks:
+                    stay.append(group)
+                    continue
+                here += len(hooks) - len(theirs)
+                if theirs:
+                    stay.append({**group, "hooks": theirs})
+            if stay or not groups:
+                kept[event] = stay
         if here:
-            settings["hooks"] = {event: groups for event, groups in kept.items() if groups}
-            if write_settings_with_verify(path, settings, backup_settings(path)):
+            backup = backup_settings(path)
+            if backup and write_settings_with_verify(path, {**settings, "hooks": kept}, backup):
                 removed += here
     return removed
 
