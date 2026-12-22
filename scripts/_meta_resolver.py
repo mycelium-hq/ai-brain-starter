@@ -62,19 +62,23 @@ JOURNAL_DIR_NAMES = ("Journals", "Journal", "Diarios", "Diario", "Diários", "Di
 def find_journal_dir(vault_root: Path | str) -> Path | None:
     """The vault's journal folder, or None. The one lookup every script uses.
 
-    An emoji before the name wins over the bare name ("Journals" can be a leftover next
-    to "📓 Journals"). A word before it is another folder: "Travel Journals" never matches.
+    The name as setup writes it ("📓 Journals") wins, then the bare name, and only then
+    one with another symbol: "🗄️ Journals" can be an archive. A word before the name is
+    another folder: "Travel Journals" never matches.
     """
     try:
-        dirs = sorted(c for c in Path(vault_root).iterdir() if c.is_dir() and not c.name.startswith("."))
+        found = {unicodedata.normalize("NFC", c.name): c for c in sorted(Path(vault_root).iterdir())
+                 if c.is_dir() and not c.name.startswith(".")}
     except OSError:
         return None
     for name in JOURNAL_DIR_NAMES:
-        found = [(c, unicodedata.normalize("NFC", c.name)[:-len(name)]) for c in dirs
-                 if unicodedata.normalize("NFC", c.name).endswith(name)]
-        for c, before in sorted(found, key=lambda f: not f[1]):
-            if not any(ch.isalnum() for ch in before):
-                return c
+        for spelled in ("📓 " + name, name, "📔 " + name):
+            if spelled in found:
+                return found[spelled]
+    for name in JOURNAL_DIR_NAMES:
+        for spelled, folder in found.items():
+            if spelled.endswith(name) and not any(ch.isalnum() for ch in spelled[:-len(name)]):
+                return folder
     return None
 
 

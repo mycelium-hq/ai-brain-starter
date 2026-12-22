@@ -771,12 +771,19 @@ def their_folder_names_work(s: Student) -> None:
     check("preflight" not in (note.stdout + note.stderr).lower(), "a school note is not taken for a journal entry", note.stdout)
 
     # Other folders with a journal in their name, and a bare leftover, never win.
-    others = [s.vault / n for n in ("Travel Journals", "Bullet Journal", folder[2:])]
+    others = [s.vault / n for n in ("Travel Journals", "Bullet Journal", folder[2:], "\u2708\ufe0f" + folder[1:])]
     for other in others:
         other.mkdir()
     built = s.run([sys.executable, s.meta / "scripts/build-journal-index.py", "--vault-root", s.vault])
     check("One day" in index.read_text(encoding="utf-8"), "and next to other folders it is still theirs",
           built.stdout + built.stderr)
+    loose = entry.parent.parent / "Loose.md"
+    loose.write_text(entry.read_text(encoding="utf-8"), encoding="utf-8")
+    tidied = s.run([sys.executable, REPO / "scripts/organize-journals.py", "--vault-root", s.vault])
+    made = [d.name for d in entry.parent.parent.iterdir() if d.is_dir() and (d / loose.name).is_file()]
+    months = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+    check(len(made) == 1 and (made[0].split()[0] in months) == (s.lang == "es"),
+          "loose entries go into months in their language", [made, tidied.stdout, tidied.stderr])
     # A script that was copied without its neighbours, or next to an older one.
     for older in (None, "def find_meta_dir(*_):\n    return None\n"):
         alone = s.home / "alone/scripts"

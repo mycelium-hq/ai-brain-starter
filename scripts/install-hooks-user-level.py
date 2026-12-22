@@ -622,12 +622,14 @@ def load_hooks_template(path: Path, leave_out: "set[str] | None" = None) -> dict
     return _without_hooks(template, DEVELOPER_HOOKS if leave_out is None else leave_out)[0]
 
 
-def _without_hooks(settings: dict, basenames: set[str]) -> tuple[dict, int]:
-    """`settings` minus every hook that runs one of these scripts, and how many went."""
+def _without_hooks(settings: dict, basenames: set[str], commands: frozenset = frozenset()) -> tuple[dict, int]:
+    """`settings` minus every hook that runs one of these scripts, or is exactly one of
+    `commands`, and how many went."""
     def runs_one(hook: dict) -> bool:
         command = hook.get("command", "") or ""
         # Only copies this kit put in ~/.claude: somebody's own script can share the name.
-        return ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command))
+        return command in commands or (
+            ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command)))
     out, removed = json.loads(json.dumps(settings)), 0
     for event, groups in list(out.get("hooks", {}).items()):
         kept = []
@@ -2341,8 +2343,14 @@ def main() -> int:
     # every shell Claude Code might use for hooks. Rewrite to the portable
     # hook_runner form BEFORE merging, so what lands in settings.json runs.
     win_skipped: list[str] = []
+    left_out_commands: frozenset = frozenset()
     if _is_windows():
         template, win_skipped = platformize_template_for_windows(template)
+        # Windows shortens the paths of an account called "José" ("AGENT-~4.PY"), so the
+        # script's name is gone. Build the same commands and compare them whole.
+        everything, _ = platformize_template_for_windows(substitute_python_interpreter(
+            normalize_path_substitutions(load_hooks_template(hooks_template_path, set()), args.vault_path)))
+        left_out_commands = frozenset(_template_commands(everything)) - frozenset(_template_commands(template))
 
     # === load existing ===
     existing = {}
@@ -2357,7 +2365,7 @@ def main() -> int:
     # === uninstall path ===
     if args.uninstall:
         cleaned, removed = remove_abs_hooks(existing)
-        cleaned, for_developers = _without_hooks(cleaned, DEVELOPER_HOOKS)
+        cleaned, for_developers = _without_hooks(cleaned, DEVELOPER_HOOKS, left_out_commands)
         removed += for_developers
         if not args.dry_run:
             (settings_path.parent / DEVELOPER_MARKER).unlink(missing_ok=True)
@@ -2406,7 +2414,7 @@ def main() -> int:
     # Retire hooks deleted from the template but still wired in this user's
     # settings.json (merge never deletes). This un-wires removed hooks.
     merged, retired_count = retire_stale_hooks(merged)
-    merged, not_asked_for = _without_hooks(merged, left_out)
+    merged, not_asked_for = _without_hooks(merged, left_out, left_out_commands)
     retired_count += not_asked_for
     # Relocate hooks that MOVED events in the template (merge added the new-event
     # copy but never removed the stale old-event one). Without this a moved hook
