@@ -9,6 +9,15 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-23: A new Mac install no longer says "Something is broken"
+
+**Who this affects:** anyone installing on a Mac or Linux, and anyone who runs `/diagnose`.
+
+- **The health check looks at your notes folder.** It used to look at whatever folder the terminal was in. So a new install ended with "Something is broken" right before "Install complete", and `/diagnose` could say the same from another folder. Now it finds your notes, on Windows too. If you haven't set them up yet, it says there is nothing to check.
+- **It still tells you about real problems,** such as a notes folder that is gone or notes with no backup, and the installer now shows the whole check instead of its last lines.
+
+---
+
 ## 2026-12-22: v1.7.0: everything since 1.6.0
 
 **Who this affects:** anyone who installed from release 1.6.0 (their copy follows the `stable` branch), and anyone installing from now on. Copies that follow `main` already have these changes.

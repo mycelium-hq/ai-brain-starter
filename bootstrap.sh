@@ -2624,10 +2624,11 @@ if [[ -f "$DIAGNOSE_SCRIPT" ]] && [[ "$DRY_RUN" -eq 0 ]]; then
   log "$(t "Running scripts/diagnose.sh for the final go/no-go." \
           "Corriendo scripts/diagnose.sh para el go/no-go final.")"
   set +e
-  bash "$DIAGNOSE_SCRIPT" 2>&1 | tail -40
+  LANG_CODE="$LANG_CODE" bash "$DIAGNOSE_SCRIPT" 2>&1
   DIAG_RC=$?
   set -e
-  if [[ $DIAG_RC -ne 0 ]]; then
+  # 3 = no notes folder yet, which is how a new computer looks before the setup interview.
+  if [[ $DIAG_RC -ne 0 && $DIAG_RC -ne 3 ]]; then
     warn "$(t "Diagnose reported issues — see output above. Re-running bootstrap is safe." \
             "Diagnose reportó problemas — mirá arriba. Volver a correr el bootstrap es seguro.")"
   fi

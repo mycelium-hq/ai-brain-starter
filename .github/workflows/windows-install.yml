@@ -369,6 +369,13 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_preflight_ps1_claude_app.ps1"
           exit $LASTEXITCODE
 
+      # tickets#8975: /diagnose looks at the notes folder, wherever the terminal is.
+      - name: diagnose.ps1 checks the notes folder (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\integration\test_diagnose_ps1_notes_folder.ps1"
+          exit $LASTEXITCODE
+
       # tickets#8918: setup, notes, goodbye and update, through the real scripts.
       - name: two made-up students, one in English and one in Spanish
         shell: powershell

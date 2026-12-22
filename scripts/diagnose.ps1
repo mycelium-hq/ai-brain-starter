@@ -2,10 +2,12 @@
 # Windows port of diagnose.sh. Runs ~10 checks, prints green/yellow/red.
 #
 # Usage:
-#   pwsh diagnose.ps1                      # use $env:VAULT_PATH or current dir
+#   pwsh diagnose.ps1                      # $env:VAULT_PATH, else this folder if the kit was set up
+#                                          # here, else the vault setup recorded, else the finder
 #   pwsh diagnose.ps1 -Vault C:\path\vault
 #
-# Exit codes: 0 = all green, 1 = at least one FAIL, 2 = only WARNs.
+# Exit codes: 0 = all green, 1 = at least one FAIL, 2 = only WARNs,
+#   3 = nothing to check: no notes folder set up yet, or no telling which one (tickets#8975).
 #
 # This file MUST start with a UTF-8 BOM (EF BB BF). Windows PowerShell 5.1
 # reads BOM-less .ps1 as Windows-1252 and crashes on non-ASCII bytes.
@@ -34,10 +36,51 @@ function Bad($msg, $hint = $null) {
 }
 
 # ----- locate vault -----
-if (-not $Vault) { $Vault = (Get-Location).Path }
+# The folder the terminal is in counts only when this kit was set up there. A home
+# folder, someone's own Obsidian notes or a code project is not a broken install
+# (tickets#8975). Same order as diagnose.sh.
+# A vault set up in Spanish names its map "## Mapa del vault" (the setup phases say
+# to translate where idiomatic). Same content, different heading.
+$mapHeading = "## (Vault Map|Mapa del [Vv]ault|Mapa de la [Bb](o|ó)veda)"
+$gearMeta = "$([char]0x2699)$([char]0xFE0F) Meta"
+if (-not $Vault) {
+  $here = (Get-Location).Path
+  $hereMd = Join-Path $here "CLAUDE.md"
+  if ((Test-Path -LiteralPath (Join-Path $here $gearMeta) -PathType Container) -or
+      (Test-Path -LiteralPath (Join-Path $here "Meta\scripts") -PathType Container) -or
+      ((Test-Path -LiteralPath $hereMd) -and (Select-String -LiteralPath $hereMd -Pattern $mapHeading -Quiet))) { $Vault = $here }
+}
+# The folder setup recorded, even when it lost what was in it: that is a real problem.
+$recorded = ""
+$record = Join-Path $env:USERPROFILE ".claude\.ai-brain-starter-vault"
+if (Test-Path -LiteralPath $record) { $recorded = "$(Get-Content -LiteralPath $record -Encoding UTF8 -TotalCount 1)".Trim() }
+if ((-not $Vault) -and $recorded -and (Test-Path -LiteralPath $recorded -PathType Container)) { $Vault = $recorded }
+if (-not $Vault) {
+  $finder = Join-Path $PSScriptRoot "heal-journal-guard.py"
+  if (-not (Test-Path -LiteralPath $finder)) { $finder = Join-Path $env:USERPROFILE ".claude\skills\ai-brain-starter\scripts\heal-journal-guard.py" }
+  # The path comes back as UTF-8; Windows PowerShell would read accents wrong otherwise.
+  $prevEnc = [Console]::OutputEncoding
+  try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+  foreach ($c in @("py", "python", "python3")) {
+    $cmd = Get-Command $c -ErrorAction SilentlyContinue
+    if (-not $cmd) { continue }
+    try { $found = "$(& $cmd.Source -X utf8 $finder --find-vault 2>$null | Select-Object -First 1)" } catch { $found = "" }
+    if ($found -and (Test-Path -LiteralPath $found -PathType Container)) { $Vault = $found; break }
+  }
+  try { [Console]::OutputEncoding = $prevEnc } catch { }
+  if ($Vault -and $recorded) {
+    Write-Host "The notes folder you set up is not there: $recorded" -ForegroundColor Yellow
+    Write-Host "Checking the one found instead. If you moved your notes, that is probably it."
+  }
+  if (-not $Vault) { $Vault = $recorded }
+}
+if (-not $Vault) {
+  Write-Host "Nothing to check yet: this checks your notes folder, and I can't tell which one that is. If you're new, the setup interview makes it. After that, type /diagnose in Claude."
+  exit 3
+}
 if (-not (Test-Path -LiteralPath $Vault -PathType Container)) {
-  Write-Host "Vault path not a directory: $Vault" -ForegroundColor Red
-  Write-Host "Pass the vault path: pwsh diagnose.ps1 -Vault C:\path\to\vault"
+  Write-Host "Your notes folder is not there: $Vault" -ForegroundColor Red
+  Write-Host "If you moved it, pass where it is now: diagnose.ps1 -Vault C:\path\to\your\notes"
   exit 1
 }
 $Vault = (Resolve-Path -LiteralPath $Vault).Path
@@ -55,10 +98,7 @@ if (Test-Path -LiteralPath $claudeMd) {
   } else {
     Ok "CLAUDE.md present ($size bytes)"
   }
-  # A vault set up in Spanish names this section "## Mapa del vault" (the
-  # setup phases say to translate where idiomatic). Same content, different
-  # heading: an English-only pattern reports a real Vault Map as missing.
-  if (Select-String -LiteralPath $claudeMd -Pattern "## (Vault Map|Mapa del [Vv]ault|Mapa de la [Bb](o|ó)veda)" -Quiet) {
+  if (Select-String -LiteralPath $claudeMd -Pattern $mapHeading -Quiet) {
     Ok "Vault Map section present"
   } else {
     Warn "No '## Vault Map' section in CLAUDE.md" "Claude will create duplicate folders without it."
@@ -69,7 +109,8 @@ if (Test-Path -LiteralPath $claudeMd) {
 
 # ----- 2. Meta folder -----
 Section "2. Meta folder"
-$meta = Join-Path $Vault "$([char]0x2699)$([char]0xFE0F) Meta"
+$meta = Join-Path $Vault $gearMeta
+if (-not (Test-Path -LiteralPath $meta -PathType Container)) { $meta = Join-Path $Vault "Meta" }
 if (Test-Path -LiteralPath $meta -PathType Container) {
   Ok "Meta/ folder present"
   foreach ($sub in @("scripts", "rules")) {
