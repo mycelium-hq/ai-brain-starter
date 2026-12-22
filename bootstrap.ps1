@@ -1121,61 +1121,9 @@ if (-not (Have gh) -and $DryRun) {
 }
 if (Have gh) { Ok "gh installed" } else { Warn "gh not installed, install manually if needed" }
 
-# gh authentication, required for the session-end capture cascade to file
-# improvement ideas as GitHub issues automatically. Walk the user through it
-# the first time only.
-if (Have gh) {
-    # Detect gh auth WITHOUT crashing. Under $ErrorActionPreference='Stop',
-    # PowerShell 5.1 turns a native command's stderr into a terminating
-    # NativeCommandError -- even with 2>$null -- so an unauthenticated
-    # `gh auth status` (it writes "not logged in" to stderr and exits non-zero)
-    # would kill the whole bootstrap on any fresh machine, interactive or not.
-    # Guard every gh call with SilentlyContinue and read $LASTEXITCODE instead.
-    $eapSaved = $ErrorActionPreference
-    $ErrorActionPreference = "SilentlyContinue"
-    gh auth status 1>$null 2>$null
-    $ghAuthed = ($LASTEXITCODE -eq 0)
-    $ErrorActionPreference = $eapSaved
-
-    if (-not $ghAuthed) {
-        # The browser login below needs a real terminal. Read-Host throws or
-        # blocks when stdin isn't interactive (piped install, CI, or when Claude
-        # Code runs this bootstrap as a subprocess), so only prompt when we can.
-        if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-            Hdr "GitHub login (OPTIONAL, skip with Ctrl+C)"
-            Write-Host "  This step is OPTIONAL. You only need it if you want your AI brain to"
-            Write-Host "  automatically file improvement ideas as GitHub issues for the maintainer."
-            Write-Host ""
-            Write-Host "  Do you have a GitHub account?"
-            Write-Host "     YES      -> press Enter, a browser window opens, log in, done."
-            Write-Host "     NO       -> press Ctrl+C right now to skip. Everything else still works."
-            Write-Host "     NOT SURE -> press Ctrl+C to skip. Later, ask Claude: /connect-github"
-            Write-Host ""
-            Write-Host "  (If you press Enter, a GitHub page opens with a code already copied:"
-            Write-Host "   paste it, click Continue, then the green Authorize button.)"
-            Write-Host ""
-            [void](Read-Host "  Press Enter to log in, or Ctrl+C to skip")
-            $eapSaved = $ErrorActionPreference
-            $ErrorActionPreference = "SilentlyContinue"
-            # --web with host and protocol set: no menus to answer (tickets#8444).
-            gh auth login --web --hostname github.com --git-protocol https
-            $ErrorActionPreference = $eapSaved
-            if ($LASTEXITCODE -ne 0) { Warn "gh auth skipped or failed, ask Claude for /connect-github later if you want issue filing" }
-        } else {
-            Warn "Non-interactive shell: skipping optional GitHub login (ask Claude for /connect-github later to enable issue filing)"
-        }
-
-        # Re-check after a possible login attempt (still crash-guarded).
-        $eapSaved = $ErrorActionPreference
-        $ErrorActionPreference = "SilentlyContinue"
-        gh auth status 1>$null 2>$null
-        $ghAuthed = ($LASTEXITCODE -eq 0)
-        $ErrorActionPreference = $eapSaved
-    }
-
-    if ($ghAuthed) { Ok "gh authenticated" }
-    else { Warn "gh not authenticated (issue filing disabled until you ask Claude for /connect-github)" }
-}
+# No GitHub login here, as in bootstrap.sh: connecting GitHub is never required,
+# and a question in the middle of the install stopped it (tickets#8939).
+# The last lines of the install say how to connect later.
 
 # ─── Obsidian, REQUIRED, the entire setup writes notes into an Obsidian vault.
 # Auto-install via winget. Never ask the user to "go download" anything, that
@@ -2012,6 +1960,9 @@ if ($env:CLAUDE_CODE_ENTRYPOINT) {
                             "alrededor de tus respuestas. No necesitás tipear ningún otro comando."))
     Write-Host ""
 }
+Write-Host ("  " + (T "Optional, whenever you like: to connect GitHub, ask Claude: /connect-github" `
+                      "Opcional, cuando quieras: para conectar GitHub, pedile a Claude: /connect-github"))
+Write-Host ""
 
 # ─── Corporate / hardened profile: version-pin sentinels + reviewable manifest ──
 # Emitted LAST so it is the final thing a security reviewer sees. Prints under

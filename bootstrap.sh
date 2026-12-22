@@ -83,7 +83,7 @@
 #      are added to your vault CLAUDE.md only when you explicitly run
 #      /setup-brain (new vault) or /setup-brain upgrade (existing vault).
 #
-#   9. gh authentication — only prompts if `gh auth status` reports unauthed.
+#   9. gh authentication — never asked for. /connect-github does it later.
 #      Existing gh logins are preserved.
 #
 #   10. Homebrew, Python, Node, pipx, gh, graphifyy — all installed only
@@ -2716,6 +2716,8 @@ EOF
 EOF
   fi
 fi
+printf '  %s\n\n' "$(t "Optional, whenever you like: to connect GitHub, ask Claude: /connect-github" \
+                     "Opcional, cuando quieras: para conectar GitHub, pedile a Claude: /connect-github")"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # Corporate / hardened profile: version-pin sentinels + reviewable manifest
