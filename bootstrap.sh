@@ -2130,11 +2130,21 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
                   "Es esperado con herramientas de terceros. El README detalla todo lo que se agrega - la decisión es tuya.")"
   log ""
 
+  # Without the claude command nothing here can be added: say so once, and never
+  # report a plugin as ready (tickets#8940).
+  PLUGINS_OK=1
+  if [[ $DRY_RUN -eq 0 ]] && ! have claude; then
+    PLUGINS_OK=0
+    warn "$(t "Extra plugin packs skipped: the claude command is not installed here. Install Claude Code, then run the installer again." \
+             "Se omitieron los paquetes de plugins extra: el comando claude no está instalado aquí. Instalá Claude Code y volvé a correr el instalador.")"
+  fi
+
   # Register a marketplace + install a plugin (idempotent + DRY_RUN-safe).
   # Args: $1=owner/repo (marketplace source) $2=plugin@marketplace-id (install target)
   install_plugin() {
     local repo="$1"
     local target="$2"
+    [[ "${PLUGINS_OK:-1}" == "1" ]] || return 0
     if claude plugin list 2>/dev/null | grep -q "❯ $target$"; then
       ok "plugin ready: $target (already installed)"
       return 0
@@ -2165,11 +2175,13 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
   # is ALSO hardened against any such refuse-shim ([PYTHON] token + PATH-strip),
   # so a user who wants the uv/ruff toolchain can safely re-add it manually:
   #   claude plugin install modern-python@trailofbits
-  claude_marketplace_safe "trailofbits/skills"
-  for plugin in insecure-defaults sharp-edges property-based-testing static-analysis testing-handbook-skills differential-review ask-questions-if-underspecified; do
-    claude_install_safe "$plugin@trailofbits"
-  done
-  if [[ $DRY_RUN -eq 0 ]]; then ok "trailofbits plugins ready"; fi
+  if [[ "$PLUGINS_OK" == "1" ]]; then
+    claude_marketplace_safe "trailofbits/skills"
+    for plugin in insecure-defaults sharp-edges property-based-testing static-analysis testing-handbook-skills differential-review ask-questions-if-underspecified; do
+      claude_install_safe "$plugin@trailofbits"
+    done
+    if [[ $DRY_RUN -eq 0 ]]; then ok "trailofbits plugins ready"; fi
+  fi
 
   # Stripe agent-toolkit (MIT, vendor-published).
   # Single plugin in a marketplace bundle. Includes stripe-best-practices

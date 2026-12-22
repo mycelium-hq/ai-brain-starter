@@ -25,5 +25,23 @@ mkdir -p "$TMP/home/Applications/Claude.app"
 run; check '! grep -q "^REFUSED" "$TMP/out"' "the app in ~/Applications is enough"
 rm -rf "$TMP/home/Applications"; mkdir -p "$TMP/system/Claude.app"
 run; check '! grep -q "^REFUSED" "$TMP/out"' "the app in /Applications is enough"
+
+# Later, if installing the claude command failed: no plugin may be reported as ready.
+BOOT="${BOOTSTRAP_UNDER_TEST:-$HERE/../../bootstrap.sh}"
+{
+  awk '/^# claude_(marketplace|install)_safe /{f=1} f{print} f&&/^}$/{f=0}' "$BOOT"
+  awk '/^  PLUGINS_OK=1$/{f=1} f{print} f&&/^  fi$/{exit}' "$BOOT"
+  awk '/^  install_plugin\(\) \{$/{f=1} f{print} f&&/^  }$/{exit}' "$BOOT"
+  echo '  install_plugin "owner/repo" "pack@market"'
+} > "$TMP/plugins.sh"
+grep -q 'claude plugin install' "$TMP/plugins.sh" || { echo "FAIL: could not take the plugin steps out of $BOOT"; exit 1; }
+PATH="/usr/bin:/bin" bash -c '
+  set -euo pipefail
+  DRY_RUN=0; SOFT_FAIL=1
+  have() { command -v "$1" >/dev/null 2>&1; }; t() { printf "%s" "$1"; }
+  hdr() { echo "$*"; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }; soft_err() { echo "warn: $*"; }; dry() { echo "$*"; }
+  source "$1"; echo THE-INSTALL-CONTINUED' _ "$TMP/plugins.sh" > "$TMP/out" 2>&1
+check '! grep -q "plugin ready" "$TMP/out"' "with no claude command, no plugin is reported ready"
+check 'grep -q "claude command is not installed" "$TMP/out" && grep -q THE-INSTALL-CONTINUED "$TMP/out"' "it says why and goes on"
 [ "$fails" -eq 0 ] && { echo "PASS: test_preflight_claude_app"; exit 0; }
 echo "$fails check(s) failed"; exit 1
