@@ -89,12 +89,16 @@ class Student:
         return self.run([BASH, (self.meta / "scripts/session-end-hook.sh").as_posix()],
                         {"session_id": session}, VAULT_ROOT=self.vault.as_posix())
 
-    def say(self, text: str, session: str = "s1", so_far: list | None = None) -> str:
+    def say(self, text: str, session: str = "s1", so_far: list | None = None,
+            new: bool = False) -> str:
         """What the goodbye hook adds to this message ("" for nothing).
-        `so_far` is the conversation, as (role, content) pairs."""
+        `so_far` is the conversation, as (role, content) pairs; in a `new` one
+        Claude Code names a transcript it has not written yet."""
         payload = {"prompt": text, "session_id": session}
+        transcript = self.home / f"{session}.jsonl"
+        if new:
+            payload["transcript_path"] = str(transcript)
         if so_far is not None:
-            transcript = self.home / f"{session}.jsonl"
             transcript.write_text("".join(
                 json.dumps({"type": role, "message": {"role": role, "content": content}}) + "\n"
                 for role, content in so_far), encoding="utf-8")
@@ -371,8 +375,10 @@ WORK = {  # messages in the middle of a task: nothing closes, nothing is asked
 }
 UNCLEAR = {"en": ["thanks", "I'm done", "ok"], "es": ["listo", "gracias", "ya quedó"]}
 ASKED = {"en": "Shall I close the session and save everything?",
-         "es": "¿Cierro la sesión y guardo todo?"}
-YES = {"en": "yes please", "es": "sí, dale"}
+         "es": "¿Quieres que cierre la sesión y guarde todo?"}
+YES = {"en": ["yes please", "yes, thanks for everything"], "es": ["sí, dale", "bueno, sí"]}
+NO = {"en": ["not yet, thanks", "yes but first add the total"],
+      "es": ["todavía no, gracias", "sí, pero antes agrega el total"]}
 
 
 def goodbye_only_on_goodbye(s: Student) -> None:
@@ -387,12 +393,19 @@ def goodbye_only_on_goodbye(s: Student) -> None:
           "and prepares nothing until they answer")
 
     chat = [("user" if i % 2 else "assistant", f"message {i}") for i in range(12)]
-    check(s.say({"en": "good night", "es": "buenas noches"}[s.lang], "w6", []) == "",
+    hello = {"en": "good night", "es": "buenas noches"}[s.lang]
+    check(s.say(hello, "w6", []) == "" and s.say(hello, "w7", None, new=True) == "",
           "good night as the first message says hello")
     asked = [*chat, ("assistant", [{"type": "text", "text": f"Done. {ASKED[s.lang]}"}])]
-    check(s.say(YES[s.lang], "w2", asked).startswith("SESSION CLOSE"), "a yes to that question closes")
-    check(s.say(YES[s.lang], "w3", [*chat, ("assistant", "Shall I add the totals?")]) == "",
+    check(all(s.say(yes, "w2", asked).startswith("SESSION CLOSE") for yes in YES[s.lang]),
+          "a yes to that question closes")
+    check(not any("SESSION CLOSE detected" in s.say(no, "w8", asked) for no in NO[s.lang]),
+          "a no, or a yes with something to do first, does not")
+    check(s.say(YES[s.lang][0], "w3", [*chat, ("assistant", "Shall I add the totals?")]) == "",
           "a yes to anything else does not")
+    gate = s.run([sys.executable, "-c", "import sys; from _lib.closing_claim import is_closing_claim; "
+                  "sys.exit(is_closing_claim(sys.argv[1]))", ASKED[s.lang]], PYTHONPATH=str(REPO / "hooks"))
+    check(gate.returncode == 0, "and asking it is not mistaken for a goodbye", gate.stderr)
     tools = [("user", [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}])] * 10
     short = s.say(s.goodbye, "w4", [("user", "hi"), *tools, ("assistant", "Done.")])
     check("short chat" in short, "what tools answered does not count as their messages", short[:300])
@@ -443,6 +456,11 @@ def documented_commands_run(s: Student) -> None:
     book.parent.mkdir(parents=True)
     book.write_text(f"---\ntype: {type_}\nauthor: \"Gabriel García Márquez\"\nrating: 5\n"
                     "tags:\n  - novela\n---\n\n# Cien años\n\nUna familia en Macondo.\n", encoding="utf-8")
+    hard = {}
+    for i, author in enumerate((">-\n  Flann O'Brien", "Flann\n  O'Brien", "[sin cerrar", '"Garc\\xEDa"')):
+        note_ = book.with_name(f"Otro {i}.md")
+        hard[note_] = f"---\ntype: {type_}\nauthor: {author}\n---\n\nUna nota.\n"
+        note_.write_text(hard[note_], encoding="utf-8")
     podcast = s.vault / "Podcast.md"
     podcast.write_text("---\ntype: podcast_episode\n---\n\nuno dos tres\n", encoding="utf-8")
     own = s.vault / "scripts/extractors/podcast_episode.py"
@@ -459,7 +477,7 @@ def documented_commands_run(s: Student) -> None:
 
     ran = []
     for doc in [kit / f"skills/{n}/SKILL.md" for n in
-                ("second-brain-mapping", "sunday-review", "evolve", "insights")] + [
+                ("second-brain-mapping", "sunday-review", "evolve", "insights", "daily-journal")] + [
                 kit / "phases/phase-18-insights.md", kit / "phases/phase-19-23-finish.md"]:
         text = re.sub(r"\\\n\s*", "", doc.read_text(encoding="utf-8"))
         for command in re.findall(r'^\s*((?:VAULT_ROOT="[^"]*" VAULT_ROOT_FORCE=1 )?python3 ["~].*\.py.*)$', text, re.M):
@@ -468,13 +486,16 @@ def documented_commands_run(s: Student) -> None:
             if doc.parent.name == "sunday-review" and "[VAULT_PATH]/⚙️ Meta/scripts/" in command:
                 continue  # "if the script exists in this vault"
             command = (command.replace("{STARTER}", kit.as_posix()).replace("{SKILL_DIR}", (skills / doc.parent.name).as_posix())
-                       .replace("[VAULT_PATH]", s.vault.as_posix()).replace("$FLAGS", ""))
+                       .replace("[VAULT_PATH]", s.vault.as_posix()).replace("$FLAGS", "")
+                       .replace("[JOURNAL_FOLDER]", "\U0001f4d3 Journals"))
             done = s.run([BASH, "-c", command], PATH=path, PYTHONPATH=str(bare))
             ran.append(command)
             if done.returncode not in (0, 1) or "Traceback" in done.stderr or "No such file" in done.stderr:
                 check(False, f"{doc.parent.name}: {command}", done.stdout[-300:] + done.stderr[-600:])
     check(len(ran) >= 10, f"{len(ran)} documented commands run as written", ran)
     check("book_" in book.read_text(encoding="utf-8"), "a book note gets its details without PyYAML", book.read_text(encoding="utf-8"))
+    touched = [p.read_text(encoding="utf-8") for p, was in hard.items() if p.read_text(encoding="utf-8") != was]
+    check(not touched, "one it can't read is left as it was", touched)
     check("word_count" in podcast.read_text(encoding="utf-8"), "their own kind of note works from their vault")
     check((s.meta / "Second-Brain Insights.md").is_file(), "the insights note is written in the vault")
     index = json.loads((s.meta / "journal-index.json").read_text(encoding="utf-8"))
@@ -507,7 +528,8 @@ def reports_run_on_their_clock(s: Student) -> None:
     else:
         tool(bin_, "claude", f'echo "$@" > "{seen}"; echo report done')
         tool(bin_, "crontab", f'f="{s.home}/cron"; if [ "$1" = -l ]; then cat "$f"; else cat > "$f.new"; mv "$f.new" "$f"; fi')
-        (s.home / "cron").write_text("5 5 * * * /their/own/job\n0 14 * * 1 /bin/bash \"/old/run-insights.sh\" weekly\n",
+        (s.home / "cron").write_text("5 5 * * * /their/own/job\n0 9 * * 1 /bin/bash \"/other/run-insights.sh\" weekly\n"
+                                     f"0 14 * * 1 /bin/bash \"{s.meta}/scripts/run-insights.sh\" weekly\n",
                                      encoding="utf-8")
     path = os.pathsep.join([str(bin_), clean])
     done = report(*weekly, path=path)
@@ -528,8 +550,8 @@ def reports_run_on_their_clock(s: Student) -> None:
         report("install", "7", path=path)
         saved = report("install", "8", path=path)
         cron = (s.home / "cron").read_text(encoding="utf-8").splitlines()
-        check(len(cron) == 3 and cron[0] == "5 5 * * * /their/own/job"
-              and cron[1].startswith("0 8 * * 1 ") and cron[2].startswith("0 8 2 * * "),
+        check(len(cron) == 4 and cron[0] == "5 5 * * * /their/own/job" and "/other/" in cron[1]
+              and cron[2].startswith("0 8 * * 1 ") and cron[3].startswith("0 8 2 * * "),
               "both reports are scheduled at their hour, and their other jobs stay", [cron, saved.stderr])
 
 
@@ -538,7 +560,8 @@ def first_weeks_check_in_once(s: Student) -> None:
     state = s.home / ".claude/.ai-brain-checkin-state.json"
 
     def installed(days: int) -> list[bool]:
-        shutil.rmtree(kit, ignore_errors=True)
+        if kit.exists():  # Windows cannot delete git's read-only files
+            kit.rename(s.home / f"kit-before-{days}")
         state.unlink(missing_ok=True)
         when = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S+0000")
         s.run(["git", "clone", "-q", source, kit], GIT_COMMITTER_DATE=when,

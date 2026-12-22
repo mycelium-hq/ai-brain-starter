@@ -36,9 +36,9 @@ The git/resource detail in the final step of this protocol runs automatically an
 
 **Phase numbers match the injected cascade.** The phase names and numbers below are the same ones `detect-closing-signal.py` puts in your context at close, so the two can be read together. Numbering that drifts between the two is a bug in whichever one moved: they describe one process, and a number that means different things in each is worse than no number.
 
-**Skip condition.** Fewer than 5 user messages AND no captures = trivial. Say a warm goodbye, skip the protocol. The hook still logs a timestamp.
+**Skip condition.** Fewer than 5 user messages = a short chat. Save what they decided or told you that isn't written down yet, say a warm goodbye, skip the protocol. The hook still logs a timestamp.
 
-**Closing signals + custom signals.** EN/ES/PT packs at `templates/closing-signals/*.json`; explicit slash forms (`/close`, `/bye`, `/cerrar`, `/tchau`); false-positive guards (quoted "bye", "done with X" transitions, meta-questions). Extend via `closingSignals.custom: [...]` in CLAUDE.md.
+**Closing signals + custom signals.** EN/ES/PT packs at `templates/closing-signals/*.json`; explicit slash forms (`/close`, `/bye`, `/cerrar`, `/tchau`); a goodbye counts only as a sentence of its own, never inside a request, and an unclear one ("thanks", "listo") asks first. Extend via `closingSignals.custom: [...]` in CLAUDE.md.
 
 ## Phase 0b — Unfinished business (you, FIRST)
 
@@ -115,7 +115,7 @@ Runs after your turn with zero involvement from you, and silently from the user'
 
 ## Recovery, manual run, config, opt-out
 
-- **Recover a bailed close:** `python3 scripts/recover-last-close.py` (`--list` to see flags). **Undo:** `python3 scripts/undo-last-close.py` (interactive).
+- **Recover a bailed close:** `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py` (`--list` to see flags). **Undo:** `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` (interactive).
 - **Trigger manually:** type `/close`, `/bye`, `/done`, `/cerrar`, `/tchau`, etc. — detector keywords, not registered commands.
 - **Config (CLAUDE.md frontmatter):** `closingSignals.custom: [...]`, `closeDetection: regex|hybrid`, `sessionCloseFeedback: silent|minimal|verbose` (default silent).
 - **Skip / off:** trivial sessions auto-skip; `export CLOSING_SIGNAL_DETECTION=off` for one shell; remove the hook entries from `hooks.json` to uninstall.

@@ -206,7 +206,7 @@ If no Google Calendar tool is connected: surface the workout in chat only, plus 
 
 ## Daily auto-run
 
-Once the user runs `/coach` successfully, suggest setting up a scheduled task via `/schedule`:
+Once the user runs `/coach` successfully, suggest setting up a scheduled task on this computer (`mcp__scheduled-tasks__create_scheduled_task`; it runs in their own time zone while the Claude app is open):
 
 - Cadence: every morning at `preferred_workout_clock - 30 min`
 - Body: invoke `/coach today` with the user's profile so the workout is in their calendar before they wake up

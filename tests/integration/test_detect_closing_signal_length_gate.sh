@@ -43,25 +43,6 @@ if ! grep -qE '^SHORT_PROMPT_MAX_CHARS *= *300' "$HOOK"; then
   exit 1
 fi
 
-# es.json must carry the 'estoy listo' strict guard exactly once. Python's
-# json.loads keeps the LAST duplicate key, so a second "strict_guards" block
-# would silently discard whichever came first — the guard would exist in the
-# file and be dead at runtime.
-PACK="$REPO_ROOT/templates/closing-signals/es.json"
-python3 - "$PACK" <<'PY' || exit 1
-import json, re, sys
-raw = open(sys.argv[1], encoding="utf-8").read()
-n_keys = len(re.findall(r'"strict_guards"\s*:', raw))
-if n_keys != 1:
-    print(f"ERROR: es.json has {n_keys} 'strict_guards' keys (must be exactly 1; duplicates are silently dropped by json.loads)", file=sys.stderr)
-    sys.exit(1)
-guards = json.loads(raw).get("strict_guards", [])
-pats = [g["pattern"] if isinstance(g, dict) else g for g in guards]
-if not any("estoy" in p for p in pats):
-    print("ERROR: es.json strict_guards is missing the 'estoy listo' guard", file=sys.stderr)
-    sys.exit(1)
-PY
-
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/fake-home"
@@ -172,18 +153,19 @@ assert_no_fire "en: >300 chars ending in a wave emoji (weak tier)" \
 
 # …the same endings on a SHORT prompt still close (the gate is about length,
 # not about the words).
-assert_fires "es: <300 chars ending in 'listo, gracias'" \
-  "$SHORT listo, gracias" \
+assert_fires "es: <300 chars ending in 'hasta mañana'" \
+  "$SHORT Hasta mañana" \
   || failed=$((failed+1))
 assert_fires "es: <300 chars ending in 'chao' on its own line" \
   "$(printf '%s\nchao' "$SHORT")" \
   || failed=$((failed+1))
-assert_fires "en: <300 chars ending in \"i'm done\"" \
-  "$SHORT i'm done" \
+# A polite word after work is manners, not a goodbye (tickets#8918).
+assert_no_fire "es: <300 chars of work ending in 'listo, gracias'" \
+  "$SHORT listo, gracias" \
   || failed=$((failed+1))
-assert_fires "en: <300 chars ending in a wave emoji" \
-  "$(printf '%s\n👋' "$SHORT")" \
+assert_no_fire "es: a wave that says hello" "Hola 👋" \
   || failed=$((failed+1))
+assert_fires "a wave alone" "👋" || failed=$((failed+1))
 assert_fires "es: bare 'chao'" "chao" || failed=$((failed+1))
 assert_fires "en: bare 'bye'" "bye" || failed=$((failed+1))
 assert_fires "es: bare 'listo'" "listo" || failed=$((failed+1))
@@ -197,7 +179,7 @@ assert_fires "en: /close after >300 chars" \
   || failed=$((failed+1))
 assert_fires "en: /wrap-up as the whole prompt" "/wrap-up" || failed=$((failed+1))
 
-# ── 4. 'estoy listo/a' is readiness, never a goodbye (strict guard) ──
+# ── 4. 'estoy listo/a' is readiness, never a goodbye ──
 assert_no_fire "es: 'estoy listo'" "estoy listo" || failed=$((failed+1))
 assert_no_fire "es: 'estoy listo para el día'" "estoy listo para el día" || failed=$((failed+1))
 assert_no_fire "es: 'estoy lista, arranquemos'" "estoy lista, arranquemos" || failed=$((failed+1))
