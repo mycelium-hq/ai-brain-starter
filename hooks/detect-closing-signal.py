@@ -21,14 +21,12 @@ irreducibly creative work (conversation scan + verbatim capture).
 Behavior contract:
   - Reads user prompt from stdin (Claude Code hook contract)
   - Detects close signal via language-pack regex + optional Haiku fallback
-  - The shared packs' natural-language tiers only look at SHORT prompts
-    (SHORT_PROMPT_MAX_CHARS) and anchor ^/$ to the whole message or to its
-    last line, so a line ending in "listo" inside a pasted handoff is not a
-    sign-off; the explicit slash-command tier and the user's custom phrases
-    fire at any length
-  - A close phrase with a negation just before it in the same clause ("don't
-    close this session", "no cerremos esta sesión") is not a close, in the
-    custom, explicit and high_confidence tiers alike (see is_negated)
+  - The shared packs' goodbyes only count in SHORT prompts
+    (SHORT_PROMPT_MAX_CHARS) and only as a clause of their own (see
+    clause_signal); the explicit slash-command tier and the user's custom
+    phrases fire at any length
+  - A command or custom phrase with a negation just before it in the same
+    clause is not a close (see is_negated)
   - Runs FAST prep (timestamp, paths, marker file, decisions-with-empty-outcome
     list, recently-touched-files list, session-file shell pre-build)
   - Returns additionalContext that injects all of the above plus the cascade
@@ -197,27 +195,28 @@ def _plain(text: str) -> str:
 
 
 def _clauses(text: str) -> list[str]:
-    """The message cut at every punctuation mark, emoji and new line."""
-    return [" ".join(part.split()) for part in re.split(r"[^\w\s']+|\n", _plain(text))
+    """The message cut at every punctuation mark, emoji, new line and "but"."""
+    return [" ".join(part.split())
+            for part in re.split(r"[^\w\s']+|\n|\b(?:but|pero)\b", _plain(text))
             if part.strip(" '")]
 
 
 class Phrases:
-    """One language's `goodbyes`, `maybe`, `courtesies` and `requests`."""
+    """One language's `close`, `goodbyes`, `maybe` and `courtesies`."""
 
     LONGEST = 9  # words in the longest phrase of a pack
+    KINDS = ("courtesy", "maybe", "goodbye", "close")
 
     def __init__(self, pack: dict):
         def any_of(phrases: list[str]) -> re.Pattern:
             return re.compile("(?:" + "|".join(map(_strip_marks, phrases or ["(?!)"])) + ")")
 
-        self._goodbye, self._maybe, self._courtesy, self._request = (
-            any_of(pack.get(k, [])) for k in ("goodbyes", "maybe", "courtesies", "requests"))
+        self._ranks = [any_of(pack.get(k, [])) for k in ("courtesies", "maybe", "goodbyes", "close")]
         self.emoji = {p for p in pack.get("maybe", []) if not re.search(r"\w", p)}
 
     def _read(self, words: list[str], yes: re.Pattern | None = None) -> list[int | None]:
         """For each i, the strongest thing the first i words say when they are
-        phrases from end to end (0 courtesy, 1 maybe, 2 goodbye), else None.
+        phrases from end to end (an index of KINDS), else None.
 
         Word by word on purpose: the same thing as one regex repeats a choice
         between overlapping phrases, which took minutes on "gracias gracias...".
@@ -228,31 +227,24 @@ class Phrases:
                 continue
             for end in range(start + 1, min(len(words), start + self.LONGEST) + 1):
                 said = " ".join(words[start:end])
-                if self._goodbye.fullmatch(said):
-                    rank = 2
-                elif self._maybe.fullmatch(said):
-                    rank = 1
-                elif self._courtesy.fullmatch(said) or (yes and yes.fullmatch(said)):
-                    rank = 0
-                else:
+                rank = next((r for r in (3, 2, 1, 0) if self._ranks[r].fullmatch(said)),
+                            0 if yes and yes.fullmatch(said) else None)
+                if rank is None:
                     continue
                 best[end] = max(sofar, rank, best[end] or 0)
         return best
 
     def kind(self, clause: str) -> str:
-        """"goodbye", "maybe", "courtesy", "request" or "work"."""
+        """One of KINDS, "and close" ("send it and close the session") or "work"."""
         if clause in ("no", "nao"):  # "no, eso es todo"; in "no es todo" it negates
             return "courtesy"
         words = clause.split()
-        best = self._read(words)
-        if best[-1] is not None:
-            return ("courtesy", "maybe", "goodbye")[best[-1]]
-        for i, rank in enumerate(best):
-            if rank is None:
-                continue
-            asked = self._request.match(re.sub(r"^(?:por favor|porfa|please) ", "", " ".join(words[i:])))
-            if asked and not asked.string[asked.end():asked.end() + 1].strip():
-                return "request"
+        rank = self._read(words)[-1]
+        if rank is not None:
+            return self.KINDS[rank]
+        for i, word in enumerate(words):
+            if word in ("and", "then", "y", "e") and self._read(words[i + 1:])[-1] == 3:
+                return "and close"
         return "work"
 
     def agrees(self, clause: str) -> bool:
@@ -267,14 +259,14 @@ def _strip_marks(pattern: str) -> str:
 def clause_signal(text: str, languages: list[Phrases]) -> tuple[str | None, str | None]:
     """The goodbye a short message ends in, and the words that say it.
 
-    Only courtesies around it: they are leaving. After work ("quedó muy bien.
-    Hasta mañana") a goodbye still counts when it comes last, but when a clause
-    asks for something it may be part of a text they want written, so it only
-    might be one. A "maybe" counts alone, never after work: "Son tres: Ana,
-    Juan y Pedro. Eso es todo" goes on.
+    Only courtesies around it: they are leaving. After anything else a goodbye
+    only might be one, because the rest may be a request or a text they want
+    written ("improve this: Hi Tom, thanks. See you tomorrow"), so Claude asks.
+    "Close the session" as its own last clause is an order and closes, except
+    after a colon. A "maybe" counts alone, never after work: "Son tres: Ana,
+    Juan y Pedro. Eso es todo" goes on. In a question only "can you close the
+    session?" counts, alone.
     """
-    if "?" in text:
-        return (None, None)
     clauses = _clauses(text)
     best: tuple[str | None, str | None] = (None, None)
     for phrases in languages:
@@ -284,18 +276,19 @@ def clause_signal(text: str, languages: list[Phrases]) -> tuple[str | None, str 
             continue
         kinds = [phrases.kind(c) for c in clauses]
         last = next((i for i in reversed(range(len(kinds))) if kinds[i] != "courtesy"), None)
-        if last is None or kinds[last] not in ("goodbye", "maybe"):
+        if last is None or kinds[last] == "work":
             continue
-        busy = {"work", "request"} & set(kinds)
-        if not busy and phrases.kind(" ".join(clauses)) == "goodbye":
+        said, busy = clauses[last], {"work", "and close"} & set(kinds)
+        if "?" in text and (busy or kinds[last] != "close"):
+            continue
+        if kinds[last] == "close" and not (busy and ":" in text):
+            return ("high_confidence", said)
+        if not busy and phrases.kind(" ".join(clauses)) in ("goodbye", "close"):
             return ("high_confidence", " ".join(clauses))  # "thanks, that's all"
-        if "goodbye" in kinds and (kinds[last] == "goodbye" or not busy):
-            said = clauses[max(i for i, k in enumerate(kinds) if k == "goodbye")]
-            if "request" not in busy:
-                return ("high_confidence", said)
+        if not busy and "goodbye" in kinds:
+            return ("high_confidence", clauses[kinds.index("goodbye")])
+        if kinds[last] != "maybe" or not busy:
             best = ("ambiguous", said)
-        elif not busy and best[0] is None:
-            best = ("ambiguous", clauses[last])
     return best
 
 
@@ -303,7 +296,7 @@ def load_language_packs(langs: list[str]) -> dict:
     """Load JSON language packs and merge into a single rule set.
 
     strict_guards (codified 2026-05-25): override ALL tiers including
-    explicit + high_confidence. Used for unambiguous non-close contexts
+    explicit. Used for unambiguous non-close contexts
     (meta-discussion of close cascade, debugging, technical references)
     where false positives are very costly.
 
@@ -318,7 +311,6 @@ def load_language_packs(langs: list[str]) -> dict:
     pack_dir = repo / "templates" / "closing-signals"
     merged = {
         "explicit": [],
-        "high_confidence": [],
         "emoji_only": [],
         "strict_guards": [],
     }
@@ -343,9 +335,8 @@ def load_language_packs(langs: list[str]) -> dict:
             merged[key].extend(data.get(key, []))
         cues = data.get("negations", [])
         all_cues.extend(cues)
-        for tier in ("explicit", "high_confidence"):
-            for pattern in data.get(tier, []):
-                cues_by_pattern.setdefault(pattern, []).extend(cues)
+        for pattern in data.get("explicit", []):
+            cues_by_pattern.setdefault(pattern, []).extend(cues)
     merged["negations"] = cues_by_pattern
     merged["all_negations"] = all_cues
     merged["phrases"] = phrases
@@ -564,7 +555,7 @@ def classify_signal(
     text = prompt.strip()
 
     # STRICT guards (codified 2026-05-25): override EVERYTHING, including
-    # explicit/high_confidence/custom. Use only for unambiguous non-close
+    # explicit/custom. Use only for unambiguous non-close
     # contexts where false positives are very costly. Checked FIRST so
     # meta-discussion of close cascade never fires a stub.
     if is_false_positive(text, packs.get("strict_guards", [])):
@@ -606,15 +597,12 @@ def classify_signal(
         log_debug("customOnly set and no custom match — skipping shared pack tiers")
         return (None, None)
 
-    # "close this session" and commands such as /close: the words themselves ask
-    # for it, wherever they stand. A command counts at any length, because typing
-    # one is deliberate. The rest looks only at short messages: a pasted brief or
-    # handoff is work, not a wave. A negation cancels a match ("don't close this
-    # session"), read with its own language's words only: English "no thanks" is
-    # not Spanish "no".
+    # A command such as /close counts anywhere and at any length, because typing
+    # one is deliberate, unless a word of its own language negates it. The rest
+    # looks only at short messages: a pasted brief or handoff is work, not a wave.
     is_short = len(text) <= SHORT_PROMPT_MAX_CHARS
     cues_by_pattern = packs.get("negations", {})
-    for level in ("explicit", "high_confidence", "emoji_only"):
+    for level in ("explicit", "emoji_only"):
         if level != "explicit" and not is_short:
             log_debug("prompt too long for a goodbye, skipping")
             return (None, None)
@@ -768,7 +756,7 @@ def _records(transcript_path: str):
 
 
 # "user" records nobody typed: a command such as /model, a background task.
-_NOT_TYPED = ("<command-name>", "<local-command-", "<task-notification>")
+_NOT_TYPED = ("<command-", "<local-command-", "<bash-", "<task-notification>")
 
 
 def count_user_messages(transcript_path: str | None) -> int:
@@ -828,8 +816,11 @@ CLOSE_QUESTIONS = {
     "es": "¿Quieres que cierre la sesión y guarde todo?",
     "pt": "Quer que eu encerre a sessão e salve tudo?",
 }
-_YES = (r"(?:yes|yep|yeah|yup|sure|please(?: do)?|go ahead|do it|close it|s[iy]p?|claro(?: que si)?|dale|por favor|porfa"
-        r"|hazlo|cierrala|cierra|sim|pode(?: sim)?|ok|okay|listo|perfecto|perfect|great)")
+_YES = (r"(?:yes|yep|yeah|yup|sure|of course|sounds good|please(?: do)?|go ahead|do it|close it"
+        r"|s[iy]+p?|claro(?: que si)?|dale|vale|va|bueno|de una|orale|correcto|exacto|asi es|por supuesto"
+        r"|si quiero|por favor|porfa|hazlo|cierrala|cierra|guarda(?:lo)?(?: todo)?|save(?: it| everything)?"
+        r"|sim|isso(?: mesmo)?|com certeza|pode(?: sim| ser)?|claro que sim|beleza|encerra|salva(?: tudo)?"
+        r"|ok|okay|okey|listo|perfecto|perfect|great)")
 _NO_RE = re.compile(r"\b(?:no|nope|not|don't|nao|todavia|aun|but|pero|mas|antes|before|first|primero"
                     r"|after|wait|espera\w*|later|yet)\b")
 
@@ -865,8 +856,9 @@ def says_yes(prompt: str, languages: list[Phrases]) -> bool:
 
 
 def asked_to_close(reply: str | None) -> bool:
-    """Claude's last message ended in the question."""
-    return bool(reply) and any(q in reply[-250:] for q in CLOSE_QUESTIONS.values())
+    """Claude's last message ended in the question, with no other one after it."""
+    end = (reply or "")[-250:]
+    return any(q in end and "?" not in end.split(q)[-1] for q in CLOSE_QUESTIONS.values())
 
 
 def active_session_goal(transcript_path: str | None) -> str | None:
@@ -902,7 +894,7 @@ def active_session_goal(transcript_path: str | None) -> str | None:
                     rec = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                text = _record_text(rec)
+                text = _record_text(rec) if isinstance(rec, dict) else ""
                 if _GOAL_CMD not in text:
                     continue  # matched inside some other field, not a command
                 m = _GOAL_ARGS_RE.search(text)

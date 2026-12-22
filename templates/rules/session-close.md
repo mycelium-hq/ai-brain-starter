@@ -38,7 +38,7 @@ The git/resource detail in the final step of this protocol runs automatically an
 
 **Skip condition.** Fewer than 5 user messages = a short chat. Save what they decided or told you that isn't written down yet, say a warm goodbye, skip the protocol. The hook still logs a timestamp.
 
-**Closing signals + custom signals.** EN/ES/PT packs at `templates/closing-signals/*.json`; explicit slash forms (`/close`, `/bye`, `/cerrar`, `/tchau`); a goodbye counts only as a sentence of its own, never inside a request, and an unclear one ("thanks", "listo") asks first. Extend via `closingSignals.custom: [...]` in CLAUDE.md.
+**Closing signals + custom signals.** EN/ES/PT packs at `templates/closing-signals/*.json`; explicit slash forms (`/close`, `/bye`, `/cerrar`, `/tchau`); a goodbye closes when it is the whole message, and an unclear one ("thanks", "listo", a goodbye after a request) asks first. Extend via `closingSignals.custom: [...]` in CLAUDE.md.
 
 ## Phase 0b — Unfinished business (you, FIRST)
 

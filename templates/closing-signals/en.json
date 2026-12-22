@@ -5,12 +5,10 @@
     "^/(close|wrap-?up|bye|done|finish)\\b",
     "(?:^|\\s)/(close|wrap-?up|bye|done|finish)\\b"
   ],
-  "high_confidence": [
-    "\\bclose\\s+(this|the|out|up)\\s+session\\b(?!\\s+(?!now\\b|please\\b|thanks?\\b|and\\b|for\\b|here\\b|today\\b|claude\\b|then\\b|bye\\b|yet\\b)\\w)",
-    "\\bclose\\s+(out|up|down)\\s+(this|the)\\s+session\\b(?!\\s+(?!now\\b|please\\b|thanks?\\b|and\\b|for\\b|here\\b|today\\b|claude\\b|then\\b|bye\\b|yet\\b)\\w)",
-    "\\b(end|finish|wrap\\s+up)\\s+(this|the)\\s+session\\b(?!\\s+(?!now\\b|please\\b|thanks?\\b|and\\b|for\\b|here\\b|today\\b|claude\\b|then\\b|bye\\b|yet\\b)\\w)"
+  "_goodbyes_comment": "The hook takes accents and capitals off a message, cuts it into clauses at every punctuation mark and \"but\", and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `close` orders the close and works as the last clause of any message. `goodbyes` close the session when nothing but `courtesies` stands around them; after anything else Claude asks one short question first. `maybe` always asks. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. See clause_signal() in detect-closing-signal.py.",
+  "close": [
+    "(?:(?:can|could|will|would) you |let'?s |you can |we can |i want to |i'?d like to )?(?:please )?(?:close|end|finish|wrap up)(?: out| up| down)? (?:this|the|our) session(?: (?:out|up|down))?"
   ],
-  "_goodbyes_comment": "The hook splits a message into clauses at every punctuation mark, takes accents and capitals off, and reads a clause only when ALL of it is made of these phrases (regexes, matched whole). `goodbyes` close the session. `maybe` might: Claude asks one short question first. `courtesies` can stand around either. A clause with any other word is work: \"nos hablamos mañana con Ana\" is never a goodbye. After work, a goodbye has to come last (\"quedó muy bien. Hasta mañana\"), and when some clause starts with one of `requests` it only might be one (\"escríbele a Juan, nos hablamos mañana\"). See clause_signal() in detect-closing-signal.py.",
   "goodbyes": [
     "bye+|good ?bye|good ?night|g'?night|gn|ttyl|cya",
     "(?:i'?ll |we'?ll )?(?:see (?:ya|you)|catch you|talk(?: to you)?|speak)(?: (?:all|again))? (?:later|tomorrow|soon|tonight|next (?:week|time)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)",
@@ -32,9 +30,12 @@
     "(?:i'?m |we'?re )?done for the night|(?:that'?s )?enough for (?:today|tonight)|that'?s everything for today",
     "let'?s (?:stop|end) here(?: for (?:today|now))?|let'?s wrap up(?: for (?:today|now))?|let'?s call it",
     "i'?m (?:off|leaving|heading out)(?: (?:to bed|now))?|(?:i'?m )?going to (?:bed|sleep)|i need to go",
-    "(?:close|end) (?:this |the )?(?:chat|session)|save(?: everything)? and close|close and save",
+    "(?:close|end) (?:this |the )?chat|save(?: everything)? and close|close and save",
     "that'?s? (?:all|it) (?:many )?thank(?:s| you)(?: so much| a lot)?",
-    "thank(?:s| you)(?: so much)? for everything"
+    "thank(?:s| you)(?: so much)? for everything",
+    "gtg|g2g|time for bed|heading to bed|that'?s a wrap",
+    "see (?:you|ya) (?:tmrw|in the morning)",
+    "save everything and close(?: (?:the|this) session)?"
   ],
   "maybe": [
     "(?:many )?thank(?:s| you)(?: so much| a lot)?|thx|ty",
@@ -56,13 +57,10 @@
     "everyone|claude|friend|buddy",
     "take care|sleep well|(?:have|enjoy) (?:a|your) (?:good|great|nice) (?:one|day)|it was great",
     "(?:have|enjoy) (?:a|your) (?:good|great|nice) (?:day|one)|x+|3",
-    "got it|understood|makes sense"
-  ],
-  "requests": [
-    "(?:tell|remind|write|draft|send|reply|say|add|fix|translate|proofread|correct|change|make|create|ask|put|rewrite|edit|summarize|finish|save|move|schedule|just|please|can you|could you)",
-    "(?:text|message|email|answer) (?:him|her|them|my|our)",
-    "(?:i |we )?(?:need|want|still)",
-    "before|first"
+    "got it|understood|makes sense",
+    "please|for me|here",
+    "sleep tight|cheers|you helped (?:me )?a lot",
+    "(?:great|good|nice|excellent|amazing) (?:work|job|session)(?: today)?"
   ],
   "emoji_only": [
     "^[\\s]*👋[\\s]*$",
@@ -70,7 +68,7 @@
     "^[\\s]*🫡[\\s]*$",
     "^[\\s]*💤[\\s]*$"
   ],
-  "_strict_guards_comment": "STRICT guards override ALL tiers (including explicit + high_confidence). Use only for unambiguous non-close contexts where false positives are very costly. Codified 2026-05-25 after 139 empty session stubs accumulated from meta-discussion of close cascade matching high_confidence patterns.",
+  "_strict_guards_comment": "STRICT guards override ALL tiers (including explicit). Use only for unambiguous non-close contexts where false positives are very costly. Codified 2026-05-25 after 139 empty session stubs accumulated from meta-discussion of close cascade matching high_confidence patterns.",
   "strict_guards": [
     {
       "_comment": "Meta-discussion / debugging of the close cascade itself ('why does the session keep firing', 'fix close session', 'diagnose why sessions auto archive').",
@@ -82,7 +80,7 @@
     },
     {
       "_comment": "Backtick/quote-wrapped technical references to close phrases (regex/code/script content).",
-      "pattern": "[`].*\\b(close\\s+(this|the|out|up)\\s+session|bye|ttyl|cya)\\b.*[`]"
+      "pattern": "[`][^`\\n]{0,80}\\b(close\\s+(this|the|out|up)\\s+session|bye|ttyl|cya)\\b[^`\\n]{0,80}[`]"
     },
     {
       "_comment": "'close out X session' where X is a noun other than this/the (database session, customer session, narrative session, etc.).",
@@ -113,7 +111,7 @@
       "pattern": "\\b(did|do|does|have|has|had|is|are|was|were)\\s+(you|we|i|it|the|this|that|everything|already)\\b[^?\\n]{0,45}\\bclos(?:e|ed|ing)\\b[^?\\n]{0,45}\\?"
     }
   ],
-  "_negations_comment": "Negation words, one regex each, matched as whole words (case-insensitive). A match of a strong-tier pattern (explicit, high_confidence) or of the user's own closingSignals.custom phrases is cancelled when one of these stands within a few words before it in the same clause: \"don't close this session\", \"we're not wrapping up yet\", \"no need to close this session\". A clause ends at . ! ? ; : , a newline or \"but\", so \"don't worry, close this session\" still closes. \"do not\" and \"will not\" are covered by \"not\". Bare \"no\" is NOT listed on purpose: in English it is usually a reply (\"no thanks, that's all\"). Each pack's words apply only to that pack's own patterns; the user's custom phrases get every loaded pack's words.",
+  "_negations_comment": "Negation words, one regex each, matched as whole words (case-insensitive). A match of a strong-tier pattern (explicit) or of the user's own closingSignals.custom phrases is cancelled when one of these stands within a few words before it in the same clause: \"don't close this session\", \"we're not wrapping up yet\", \"no need to close this session\". A clause ends at . ! ? ; : , a newline or \"but\", so \"don't worry, close this session\" still closes. \"do not\" and \"will not\" are covered by \"not\". Bare \"no\" is NOT listed on purpose: in English it is usually a reply (\"no thanks, that's all\"). Each pack's words apply only to that pack's own patterns; the user's custom phrases get every loaded pack's words.",
   "negations": [
     "(?:don|won|shouldn|wouldn)'?t",
     "never(?!\\s*mind)",
