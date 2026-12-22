@@ -325,13 +325,11 @@ def drift_message(drifts: list[dict]) -> str | None:
                           (sync-skills.py, backup-first).
       stale            -> the copy is exactly an earlier canonical version, so it
                           is OLDER too, however its headings compare: same apply.
-      leads            -> the copy is AHEAD of canonical: an improvement is
-                          trapped locally where clients can't get it. Upstream
-                          it (PR to ai-brain-starter) — or, if it is a personal
-                          customization, move it into a config file. Do NOT sync
-                          canonical down over it; that would delete the newer work.
-      diverged         -> both moved: reconcile by hand (upstream the local part,
-                          THEN apply canonical), never a blind overwrite.
+      leads            -> the copy has text canonical doesn't: something the person
+                          or another tool added. Leave it alone; syncing canonical
+                          down over it would delete it.
+      diverged         -> both moved: keep their part in a note, THEN apply
+                          canonical, never a blind overwrite.
     """
     behind = sorted([d for d in drifts if d["status"] in ("behind", "content", "stale")],
                     key=lambda d: d["name"])

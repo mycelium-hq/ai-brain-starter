@@ -606,7 +606,6 @@ DEVELOPER_HOOKS = {
     "warn-workflow-call-permission-elevation.py",
     "nudge-checkpoint-after-pytest-pass.py",
     "agent-briefing-check.py",
-    "validate-subagent-return.py",
 }
 DEVELOPER_MARKER = ".ai-brain-starter-developer"
 
@@ -626,8 +625,9 @@ def load_hooks_template(path: Path, leave_out: "set[str] | None" = None) -> dict
 def _without_hooks(settings: dict, basenames: set[str]) -> tuple[dict, int]:
     """`settings` minus every hook that runs one of these scripts, and how many went."""
     def runs_one(hook: dict) -> bool:
-        return any(os.path.basename(m) in basenames
-                   for m in _SCRIPT_RE.findall(hook.get("command", "") or ""))
+        command = hook.get("command", "") or ""
+        # Only copies this kit put in ~/.claude: somebody's own script can share the name.
+        return ".claude" in command and any(os.path.basename(m) in basenames for m in _SCRIPT_RE.findall(command))
     out, removed = json.loads(json.dumps(settings)), 0
     for event, groups in list(out.get("hooks", {}).items()):
         kept = []
@@ -2305,12 +2305,13 @@ def main() -> int:
 
     if not args.dry_run and args.developer is not None:
         marker = settings_path.parent / DEVELOPER_MARKER
-        if args.developer:
+        if args.developer and not args.uninstall:
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.touch()
         else:
             marker.unlink(missing_ok=True)
-    left_out = left_out_hooks(settings_path.parent)
+    left_out = (left_out_hooks(settings_path.parent) if args.developer is None
+                else set() if args.developer else DEVELOPER_HOOKS)
     template = load_hooks_template(hooks_template_path, left_out)
 
     # === deploy the hooks that hooks.json invokes from ~/.claude/hooks/ ===
@@ -2356,6 +2357,10 @@ def main() -> int:
     # === uninstall path ===
     if args.uninstall:
         cleaned, removed = remove_abs_hooks(existing)
+        cleaned, for_developers = _without_hooks(cleaned, DEVELOPER_HOOKS)
+        removed += for_developers
+        if not args.dry_run:
+            (settings_path.parent / DEVELOPER_MARKER).unlink(missing_ok=True)
         if removed == 0:
             if not args.quiet:
                 print(f"No ai-brain-starter hooks found in {settings_path}. Nothing to remove.")

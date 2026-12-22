@@ -70,9 +70,15 @@ Maintenance runbook:
 import os
 import re
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _meta_resolver import find_journal_dir  # noqa: E402
+try:
+    from _meta_resolver import find_journal_dir
+except ImportError:  # copied without its neighbour, or next to an older one
+    def find_journal_dir(vault):
+        names = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios", "📓 Diario", "Diario")
+        return next((p for p in (Path(vault) / n for n in names) if p.is_dir()), None)
 
 VAULT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

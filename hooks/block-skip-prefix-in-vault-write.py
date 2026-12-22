@@ -50,6 +50,7 @@ import os
 import re
 import shlex
 import sys
+import unicodedata
 
 # --- inline-bypass handling (self-contained ON PURPOSE) ----------------------
 # A PreToolUse(Bash) gate runs in the hook process, whose env is the SESSION
@@ -165,7 +166,8 @@ def _single_write_bypass(cmd: str, var: str) -> bool:
 # folder prefixes or not, and whether it is main-vault or worktree-prefixed.
 # These mirror the paths this repo's own skills write to.
 _DEFAULT_PATH_RES = (
-    re.compile(r"Journals/[A-Z][a-zA-Z]+\s+\d{4}/"),  # Journals/May 2026/
+    # Journals/May 2026/, Diarios/mayo de 2026/: the names in scripts/_meta_resolver.py
+    re.compile(r"(?:Journals?|Diarios?|Diários?|Journaux|Tagebücher|Tagebuch)/[^\W\d_]+(?:\s+de)?\s+\d{4}/"),
     re.compile(r"Coaching Sessions/"),                # Home/ + Strategy/ variants
     re.compile(r"Co-founder Syncs/"),
     re.compile(r"Decision Reviews/"),
@@ -227,7 +229,7 @@ def _norm(text: str) -> str:
     misses every pattern and the guard fails OPEN -- silently, with no error, on
     a privacy control. Matching only; nothing here is executed as a path.
     """
-    return text.replace("\\", "/")
+    return unicodedata.normalize("NFC", text).replace("\\", "/")
 
 
 def _matches_life_record(text: str) -> bool:
@@ -313,4 +315,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")  # Python 3.7+
+        except (AttributeError, ValueError):
+            pass
     main()
