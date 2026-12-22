@@ -109,6 +109,14 @@ class OwnHooks(unittest.TestCase):
             if matcher:
                 group["matcher"] = matcher
             data["hooks"].setdefault(event, []).append(group)
+        # A quoted path with a space, outside .claude, in a group of its own.
+        spaced = self.mine("my scripts/detect-closing-signal.py")
+        python = "python" if os.name == "nt" else "python3"
+        command = f'{python} "{spaced.as_posix()}"'
+        theirs[command] = "UserPromptSubmit"
+        files.append(spaced)
+        data["hooks"].setdefault("UserPromptSubmit", []).append(
+            {"hooks": [{"type": "command", "command": command}]})
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         self.settings.write_text(json.dumps(data), encoding="utf-8")
         old_copy = self.home / ".claude" / "hooks" / "retry-budget.py"
