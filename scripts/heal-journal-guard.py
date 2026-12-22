@@ -194,20 +194,26 @@ def _recorded_vault() -> str:
 
 
 def _opened_folders() -> "list[Path]":
-    """The folders this person has opened Claude Code in, from its own list, that hold one
-    of the kit's own scripts (a code project can have a Meta/scripts folder too). A vault
-    can be anywhere, and the vault they work in is always one of these."""
+    """The folders this person has opened Claude Code in, from its own list. A vault can
+    be anywhere, and the vault they work in is always one of these."""
     projects = _read_json(Path.home() / ".claude.json").get("projects")
-    found = []
-    for p in projects if isinstance(projects, dict) else {}:
+    return [Path(p) for p in (projects if isinstance(projects, dict) else {})
+            if "/.claude/worktrees/" not in p.replace("\\", "/")]
+
+
+def _is_ours(vault: str) -> bool:
+    """This kit was here: the vault runs its own scripts, or holds one of ours. A code
+    project can have a Meta/scripts folder too."""
+    if _wires_its_own_scripts(vault):
+        return True
+    ours = Path(__file__).resolve().parent
+    for meta in ("⚙️ Meta", "Meta"):
         try:
-            if "/.claude/worktrees/" not in p.replace("\\", "/") and any(
-                    (Path(p) / meta / "scripts" / name).is_file() for meta in ("⚙️ Meta", "Meta")
-                    for name in ("session-end-hook.sh", "write-hook.sh", PREFLIGHT_BASENAME)):
-                found.append(Path(p))
-        except (OSError, ValueError):
+            if any(f.is_file() and (ours / f.name).is_file() for f in (Path(vault) / meta / "scripts").iterdir()):
+                return True
+        except OSError:
             continue
-    return found
+    return False
 
 
 def _wires_its_own_scripts(vault: str) -> bool:
@@ -227,6 +233,14 @@ def _wires_its_own_scripts(vault: str) -> bool:
                     except (OSError, ValueError):
                         continue
     return False
+
+
+def _usual_places() -> "list[Path]":
+    """Home, and the handful of folders that in practice hold a notes vault."""
+    home = Path.home()
+    # One OneDrive level deeper: redirected Documents commonly lives there.
+    return [home, home / "Documents", home / "OneDrive", home / "OneDrive" / "Documents",
+            home / "Notes", home / "Obsidian"]
 
 
 def _vault_candidates() -> "list[str]":
@@ -255,13 +269,7 @@ def _vault_candidates() -> "list[str]":
     normal Windows layouts) previously read as TWO candidates and disabled
     discovery entirely.
     """
-    roots = [Path.home()]
-    for sub in ("Documents", "OneDrive", "Notes", "Obsidian"):
-        p = Path.home() / sub
-        roots.append(p)
-        # One OneDrive level deeper: redirected Documents commonly lives there.
-        if sub == "OneDrive":
-            roots.append(p / "Documents")
+    roots = _usual_places()
 
     seen: dict = {}
     folders = [_opened_folders()]
@@ -308,6 +316,8 @@ def _discover_vault() -> "str":
     found = _vault_candidates()
     if len(found) > 1:
         found = [v for v in found if _wires_its_own_scripts(v)]
+    elif found and Path(found[0]).parent not in _usual_places() and not _is_ours(found[0]):
+        return ""
     return found[0] if len(found) == 1 else ""
 
 
@@ -455,7 +465,9 @@ def repair_preflight(clone: Path, vault: str) -> bool:
     Fail-open on any error (bash/pwsh absent, spawn failure)."""
     env = dict(os.environ)
     if vault:
-        env["VAULT_ROOT"] = vault  # the sync self-resolves the vault from this too
+        # Not --vault: the sync remembers a vault named that way, and only a person or
+        # setup names one.
+        env["VAULT_ROOT"] = vault
     try:
         if os.name == "nt":
             # PowerShell param style (-Quiet / -Vault), NOT the bash --flags. Prefer PS7
@@ -473,15 +485,11 @@ def repair_preflight(clone: Path, vault: str) -> bool:
             # tests/integration/test_heal_journal_guard_windows.ps1 runs this on Windows.
             cmd = [launcher, "-NoProfile", "-ExecutionPolicy", "Bypass",
                    "-File", str(script), "-Quiet"]
-            if vault:
-                cmd += ["-Vault", vault]
         else:
             script = clone / "scripts" / "sync-vault-scripts.sh"
             if not script.is_file():
                 return _preflight_present(vault)
             cmd = ["bash", str(script), "--quiet"]
-            if vault:
-                cmd += ["--vault", vault]
         subprocess.run(cmd, capture_output=True, timeout=90, env=env)
     except Exception:
         return _preflight_present(vault)
@@ -542,7 +550,10 @@ def run_session_start() -> None:
         clone = clone_root()
         settings_path = Path.home() / ".claude" / "settings.json"
         settings = _read_json(settings_path)
-        report = diagnose(settings, clone)
+        # The vault a person named, as --find-vault answers it.
+        # vault-root-ok: only asks whether it is set; resolve_vault() reads it.
+        named = "" if os.environ.get("VAULT_ROOT") else _recorded_vault()
+        report = diagnose(settings, clone, named or None)
         # On Windows BOTH of resolve_vault's ordinary sources are normally absent
         # (the bash vault hooks are dropped at install, and VAULT_ROOT is unset),
         # so the preflight half would silently never run. Fall back to discovering
