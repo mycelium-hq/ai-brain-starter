@@ -323,11 +323,18 @@ def main():
             # put a shim first that refuses `python3 <script>` (exit 1), which leaves this
             # section as the shim's advice text instead of the messages.
             body, ok = _run([sys.executable, fp, "--since", since, "--until", until_d.isoformat()])
-            # The reader prints both channels; a yes to one is not a yes to the other.
-            for c in ("whatsapp", "imessage"):
-                if not toggles.get(f"{c}_24h"):
-                    body = "".join(part for part in re.split(r"(?m)^(?=## )", body)
-                                   if c not in re.sub(r"[\s-]", "", part.split("\n", 1)[0].lower()))
+            # The reader prints both apps; a yes to one is not a yes to the other. The
+            # last heading that names an app says whose lines these are.
+            asked = {c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")}
+            if len(asked) == 1:
+                kept, app = [], None
+                for line in body.splitlines(True):
+                    if line.startswith("#"):
+                        named = re.sub(r"[\s-]", "", line.lower())
+                        app = next((c for c in ("whatsapp", "imessage") if c in named), app)
+                    if app in asked:
+                        kept.append(line)
+                body = "".join(kept)
             body, rel_surfaced, probe = compress_surface_probe(body, relational)
             sections.append(("MESSAGES — family/partner + emotional threads in full; rest one-line (raw on disk)", body))
             (pulled if ok and body else failed).append("messages")

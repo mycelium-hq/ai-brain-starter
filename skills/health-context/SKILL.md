@@ -15,7 +15,7 @@ This skill is invoked WITH another skill, never standalone. It's the "look up wh
 - User invokes `/coaching`: pull `health_coaching_context(start, end, vault_root)` for the coaching window
 - User invokes `/panel` or strategy/decision question fires the advisory panel: pull `health_panel_context(today, vault_root)` for delta-vs-7d
 - User invokes `/patterns`: pull `health_floor_correlation(metric, days, vault_root)` for HRV-vs-Floor and other biometric-vs-Floor patterns
-- User invokes `/weekly` or `/monthly` (insights): pull `health_weekly_rollup(week_start)` and fold into the review
+- User invokes `/weekly` or `/monthly` (insights), and `body_health: on` as above: pull `health_weekly_rollup(week_start)` and fold into the review
 
 Do NOT use for:
 - Querying live data without a prior import (suggest `/ingest-health` first)
@@ -79,7 +79,7 @@ When the patterns skill runs, call `health_floor_correlation(metric, days, vault
 
 ### Inside insights (weekly / monthly)
 
-When the insights skill runs `/weekly` or `/monthly`, call `health_weekly_rollup(week_start)` for each week in the review. Add to the rendered review:
+Only when `body_health: on` in `journal-config.md`, or the user asks for it in this chat. When the insights skill runs `/weekly` or `/monthly`, call `health_weekly_rollup(week_start)` for each week in the review. Add to the rendered review:
 
 - HRV avg / min / max
 - RHR avg / min / max
