@@ -313,6 +313,8 @@ INTEGRATION_TESTS=(
   test_granola_connector_placement
   test_bootstrap_ps1_granola_connector
   test_bootstrap_brew_terminal_step
+  # tickets#8939: the optional Obsidian link never stops the install at a password.
+  test_bootstrap_obsidian_link_no_password
   test_bootstrap_intel_no_homebrew
   test_bootstrap_optional_packs_soft_fail
   test_bootstrap_corporate_profile

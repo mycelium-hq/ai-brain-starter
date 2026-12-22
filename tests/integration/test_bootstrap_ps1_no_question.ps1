@@ -1,6 +1,6 @@
 ﻿# A person who runs bootstrap.ps1 in their own PowerShell window is never left waiting for typing.
-# The installer once stopped at an optional GitHub login and told them to press Ctrl+C to skip,
-# which ends the whole install before the hooks are in (tickets#8939).
+# The installer once stopped at an optional GitHub login, before the hooks were in, and told
+# them to press Ctrl+C to skip it (tickets#8939).
 # Needs a real Windows console; windows-install.yml runs it after the end-to-end install.
 $ErrorActionPreference = "Stop"
 if ($env:OS -ne "Windows_NT") { Write-Host "SKIPPED: needs a Windows console"; exit 0 }
