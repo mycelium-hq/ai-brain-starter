@@ -833,8 +833,9 @@ def developer_checks_are_asked_for(s: Student) -> None:
     # What a Windows update leaves out must not cost the hooks `-X utf8`.
     check(install(PATHEXT="") == plain, "an update writes the same hook commands as setup",
           re.findall(r'"command": "(.{0,60})', plain)[:1])
-    if os.name == "nt":
-        print("       hooks start with:", re.findall(r'"command": "(.{0,60})', plain)[0])
+    if os.name == "nt":  # Windows' own bash is on this machine too, and must not count
+        ours = [c for c in re.findall(r'"command": "(.*)"', plain) if "hook_runner.py" in c]
+        check(ours and all(" -X utf8 " in c for c in ours), "every hook reads accents and emoji", ours[:1])
     check(all(d in install("--developer") and d in install() for d in dev),
           "whoever asks for them gets them, and keeps them after an update")
     check(install("--no-developer") == plain, "and can turn them off again")

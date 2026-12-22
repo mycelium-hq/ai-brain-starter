@@ -148,6 +148,26 @@ with tempfile.TemporaryDirectory() as tmp:
     run(PRE_COMPACT, {"session_id": "p-1"}, home, vault)
     check("love-language: after a compaction it lands once more", "MADE-UP GIFTS" in ll("p-1"))
 
+    # The kit's own example card, copied for a real person: its title has no brackets.
+    example = (HOOKS.parent / "templates" / "CRM-examples" / "example-author-maintainer.md").read_text(encoding="utf-8")
+    copied = crm / "Lucía Ñandú.md"
+
+    def lucia(text: str, step: int) -> str:
+        copied.write_text(text, encoding="utf-8")
+        os.utime(copied, (later + 5 * step, later + 5 * step))
+        return context(run(LOVE_LANGUAGE, {"prompt": "Escríbele a Lucía Ñandú", "session_id": f"p-3{step}"}, home, vault))
+
+    filled = lucia(example.replace("- Quality time — 35%", "- Quality time — 60%"), 1)
+    check("love-language: a card copied from the kit's example works once it is filled in",
+          "Quality time — 60%" in filled and "How this card auto-populates" not in filled, filled[:300])
+    untouched = lucia(example, 2)
+    check("love-language: the example's own numbers never pass for a person's", untouched == "", untouched[:300])
+    book = "# Lucía Ñandú\n\n## Books\n* 5 Love Languages\n\n## 5 Love Languages book club\n- Tuesdays\n\n"
+    both = lucia(book + "## [[5 Love Languages]]\n- MADE-UP WORDS\n\n## Gifts that fit the 5 Love Languages\n- x\n", 3)
+    check("love-language: the book of that name does not hide the section",
+          "MADE-UP WORDS" in both and "Tuesdays" not in both and "Gifts that fit" not in both, both[:300])
+    check("love-language: nor count as one", lucia(book, 4) == "")
+
     # A session in a worktree checkout of the vault reads the vault's own cards, not the checkout's older copy.
     checkout = vault / ".claude" / "worktrees" / "t8403"
     (checkout / "👤 CRM").mkdir(parents=True)
