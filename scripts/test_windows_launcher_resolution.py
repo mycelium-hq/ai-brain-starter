@@ -6,7 +6,10 @@ Run: python3 scripts/test_windows_launcher_resolution.py
 Stdlib only, no pytest. Exit 0 = pass. Writes only inside a tempdir.
 Auto-discovered by scripts/ci.sh via the scripts/test_*.py glob.
 
-THE DEFECT. Every Windows hook command started with `py -3`. py.exe is a
+THE PATH IS OPT-IN (tickets#8918): it stops every hook when that Python goes, so
+`py -3 -X utf8` is written unless ABS_WIN_ABS_INTERPRETER=1. Below, why it exists.
+
+THE COST. Every Windows hook command started with `py -3`. py.exe is a
 LAUNCHER STUB: it starts, re-reads the PEP 514 registry to find a Python 3, and
 only then starts the interpreter. Measured on an Intel i5-9300H / Windows 11
 with live AV: 211 ms per hook through `py -3` vs 189 ms through python.exe — 21
@@ -320,13 +323,35 @@ def test_install_time_shell_gate(ins) -> None:
     finally:
         ins._shell_probe_prefixes = real_prefixes  # type: ignore[assignment]
 
-    # Git Bash's bash.exe is usually NOT on PATH even where git.exe is; the
-    # discovery has to look beside git or it silently skips the strictest shell.
-    src = INSTALLER.read_text(encoding="utf-8")
-    if 'shutil.which("git")' in src and "bash.exe" in src:
-        ok("shell discovery looks for Git Bash beside git.exe, not only on PATH")
+    # Git Bash's bash.exe is usually NOT on PATH even where git.exe is, and the bash
+    # that is there can be Windows' own, which starts Linux and cannot run this Python.
+    import shutil
+    real_which = shutil.which
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td).resolve()
+        linux, git, bash = (root / f for f in (
+            "Windows/System32/bash.exe", "Git/mingw64/bin/git.exe", "Git/bin/bash.exe"))
+        for f in (linux, git, bash):
+            f.parent.mkdir(parents=True)
+            f.write_text("", encoding="utf-8")
+        try:
+            shutil.which = lambda n, *a, **k: {  # type: ignore[assignment]
+                "bash": str(linux), "git": str(git)}.get(n)
+            found = ins._shell_probe_prefixes()
+            shutil.which = lambda n, *a, **k: {"git": str(git)}.get(n)  # type: ignore[assignment]
+            git_only = ins._shell_probe_prefixes()
+            shutil.which = lambda n, *a, **k: {"bash": str(bash)}.get(n)  # type: ignore[assignment]
+            on_path = ins._shell_probe_prefixes()
+        finally:
+            shutil.which = real_which  # type: ignore[assignment]
+    if found == git_only == [("bash", [str(bash), "-c"])]:
+        ok("Windows' own bash does not count; the one beside git.exe is asked")
     else:
-        bad("shell discovery finds Git Bash beside git.exe")
+        bad("Windows' own bash does not count; the one beside git.exe is asked", str(found))
+    if on_path == [("bash", [str(bash), "-c"])]:
+        ok("a shell is asked by its full path, never by a name Windows looks up again")
+    else:
+        bad("a shell is asked by its full path", str(on_path))
 
 
 # ---------------------------------------------------------------------------
@@ -347,6 +372,15 @@ def test_windows_launcher(ins) -> None:
             SHORT_8_3.replace("\\", "/")]
 
         ins._token_parses_in_every_shell = lambda t: True  # type: ignore[assignment]
+        got = ins._windows_launcher()
+        if got and got[0] in ("py", "python", "python3") and got[-2:] == ["-X", "utf8"]:
+            ok("the bare launcher in UTF-8 Mode is what gets written, so hooks keep "
+               "running when that Python is replaced")
+        else:
+            bad("the bare launcher in UTF-8 Mode is written", str(got))
+
+        # The path, for whoever asks for it.
+        os.environ["ABS_WIN_ABS_INTERPRETER"] = "1"
         got = ins._windows_launcher()
         if got == [SHORT_8_3.replace("\\", "/"), "-X", "utf8"]:
             ok("a PROVEN absolute interpreter is what gets written (the `py -3` "
@@ -411,15 +445,7 @@ def test_windows_launcher(ins) -> None:
         else:
             bad("an unproven token falls back to the bare launcher", str(got))
 
-        # The opt-out may only turn the optimization OFF.
         ins._token_parses_in_every_shell = lambda t: True  # type: ignore[assignment]
-        os.environ["ABS_WIN_ABS_INTERPRETER"] = "0"
-        got = ins._windows_launcher()
-        if got and got[0] in ("py", "python", "python3"):
-            ok("ABS_WIN_ABS_INTERPRETER=0 restores the bare launcher for anyone "
-               "who wants hooks to follow PATH")
-        else:
-            bad("ABS_WIN_ABS_INTERPRETER=0 restores the bare launcher", str(got))
         del os.environ["ABS_WIN_ABS_INTERPRETER"]
 
         os.environ["ABS_WIN_LAUNCHER"] = "py -3"
