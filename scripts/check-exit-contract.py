@@ -169,7 +169,6 @@ UNDECLARED_BASELINE: set[str] = {
     "scripts/ai-brain-auto-update.py",
     "scripts/ai-brain-auto-update.sh",
     "scripts/audit-guard-activation-roots.py",
-    "scripts/auto-crm-from-mentions.py",
     "scripts/auto-wikilink.py",
     "scripts/backfill-journal-body-context.py",
     "scripts/bootstrap-restore.sh",

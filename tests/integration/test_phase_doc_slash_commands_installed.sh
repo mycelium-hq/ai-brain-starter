@@ -30,8 +30,7 @@ COMMANDS_DIR="$REPO_ROOT/commands"
 
 # Slash commands documented as user-runnable in phase docs.
 # Maintained explicitly so we don't accidentally promote a closing-signal
-# keyword (/cerrar) or a script reference (/auto-crm-from-mentions) into
-# the audit.
+# keyword (/cerrar) or a script reference into the audit.
 REQUIRED_SKILLS=(
   "graphify"
   "meeting-todos"
