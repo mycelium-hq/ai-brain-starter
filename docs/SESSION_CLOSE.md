@@ -7,7 +7,7 @@ When you finish a Claude Code session, a multi-step capture cascade saves what t
 - **Just say "bye" (or any natural close in EN / ES / PT) and the cascade fires automatically.** No slash command needed.
 - **Power-user shortcut:** type `/close`, `/wrap-up`, `/bye`, `/cerrar`, or `/tchau` to be explicit. They are detector keywords, not registered commands.
 - **The cascade is silent by default.** The model says a clean goodbye and writes captures invisibly. To see a one-line summary at close, set `sessionCloseFeedback: minimal` in your CLAUDE.md frontmatter.
-- **Trivial sessions skip.** Fewer than 5 user messages with no captures = clean goodbye, no protocol.
+- **Trivial sessions skip.** Fewer than 5 messages from you = a clean goodbye and no protocol. Anything you decided or told it that isn't saved yet is written down first.
 - **Nothing is ever silently lost.** If the model bails mid-cascade and you have `ANTHROPIC_API_KEY` set, a Haiku fallback fills the session file from the transcript. Without an API key, a partial-flag is left for `recover-last-close.py`.
 - **Undo:** `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` rolls back the most recent close (interactive).
 
@@ -153,7 +153,7 @@ python3 scripts/test-closing-signals.py --verbose
 python3 scripts/test-closing-signals.py --fixture en-bye
 ```
 
-The harness ships with 74 fixtures across all three languages, ambiguous cases, false positives, and adversarial inputs. CI-runnable: exits 0 on all-pass, 1 on any failure.
+The harness checks hundreds of real messages in the three languages: goodbyes, unclear ones, and work that only sounds like one. CI-runnable: exits 0 on all-pass, 1 on any failure.
 
 ## Adding custom close signals
 

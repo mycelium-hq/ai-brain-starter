@@ -137,6 +137,7 @@ assert_phase4b "goal set, never cleared" "$TMP/t1.jsonl"
 
 # 2. goal set, trivial session (2 user messages, under the skip threshold)
 build_transcript "$TMP/t2.jsonl" "$GOAL_SET" "one bit of work"
+echo '{"type":"assistant","message":{"role":"assistant","content":"Done."}}' >> "$TMP/t2.jsonl"
 assert_phase4b "goal set, trivial session" "$TMP/t2.jsonl"
 
 # 3. set, cleared, set again — last write wins

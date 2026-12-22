@@ -98,8 +98,9 @@ def expect_held(text: str, label: str) -> None:
         failures.append(f"{label}: seeds were not held back from every vault")
 
 
-def run_main(cwd: Path, env_vault: Path) -> str:
-    payload = json.dumps({"prompt": "bye", "session_id": "t", "cwd": str(cwd)})
+def run_main(cwd: Path, env_vault: Path, transcript: Path | None = None) -> str:
+    payload = json.dumps({"prompt": "bye", "session_id": "t", "cwd": str(cwd),
+                          "transcript_path": str(transcript) if transcript else None})
     old_stdin = sys.stdin
     try:
         sys.stdin = io.StringIO(payload)
@@ -150,12 +151,25 @@ with tempfile.TemporaryDirectory() as tmp:
             ctx = ""
         if f"Journal seeds:    {personal / 'Meta' / 'Session Captures.md'}" not in ctx:
             failures.append("main(): the injected close does not send seeds to the personal vault")
+        # 9. A short chat skips the cascade, never the rule.
+        chat = home / "chat.jsonl"
+        chat.write_text("".join(json.dumps({"type": who, "message": {"content": said}}) + "\n"
+                                for who, said in (("user", "hi"), ("assistant", "Hello"))),
+                        encoding="utf-8")
+        seeds = f"goes to {personal / 'Meta' / 'Session Captures.md'}, never here"
+        for vault, shared in ((team, True), (personal, False)):
+            said = json.loads(run_main(vault, personal, chat))["hookSpecificOutput"]["additionalContext"]
+            if "short chat" not in said or (seeds in said) != shared:
+                failures.append(f"short chat in {vault.name}: their own words go to the wrong place")
         os.environ.pop("VAULT_ROOT", None)
 
         # 6. Two vaults with a config: ambiguous, held.
         other = make_vault(home, "other-notes", declares=False, journals=True)
         expect_held(close(team, None)[0], "two journaling vaults")
         expect_held(close(team, client)[0], "two journaling vaults + VAULT_ROOT is a client vault")
+        if "not written anywhere" not in run_main(team, client, chat):
+            failures.append("short chat, two journaling vaults: their own words were not held back")
+        os.environ.pop("VAULT_ROOT", None)
         shutil.rmtree(other)
 
         # 6/7. No config anywhere.

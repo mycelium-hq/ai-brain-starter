@@ -26,7 +26,7 @@ These get installed into `~/.claude/skills/` and become available as `/skill-nam
 
 **Recovery:** `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py` (resume after partial close). `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` (rollback).
 
-**Testing:** `python3 ~/.claude/skills/ai-brain-starter/scripts/test-closing-signals.py` runs 74 fixtures.
+**Testing:** `python3 ~/.claude/skills/ai-brain-starter/scripts/test-closing-signals.py` checks hundreds of real messages in the three languages.
 
 ---
 
