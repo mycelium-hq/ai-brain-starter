@@ -142,9 +142,9 @@ def last_entry_date(until_d):
     return best
 
 
-def _run(cmd, timeout=150, **env):
+def _run(cmd, timeout=150):
     try:
-        r = subprocess.run(cmd, env={**os.environ, **env}, capture_output=True, text=True, encoding="utf-8",
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout)
         out = (r.stdout or "").strip()
         if r.returncode != 0 and r.stderr:
@@ -322,9 +322,12 @@ def main():
             # The interpreter already running this script, never a bare "python3": PATH can
             # put a shim first that refuses `python3 <script>` (exit 1), which leaves this
             # section as the shim's advice text instead of the messages.
-            only = [c for c in ("whatsapp", "imessage") if toggles.get(f"{c}_24h")]
-            body, ok = _run([sys.executable, fp, "--since", since, "--until", until_d.isoformat()],
-                            JOURNAL_MESSAGE_CHANNELS=",".join(only))
+            body, ok = _run([sys.executable, fp, "--since", since, "--until", until_d.isoformat()])
+            # The reader prints both channels; a yes to one is not a yes to the other.
+            for c in ("whatsapp", "imessage"):
+                if not toggles.get(f"{c}_24h"):
+                    body = "".join(part for part in re.split(r"(?m)^(?=## )", body)
+                                   if c not in re.sub(r"[\s-]", "", part.split("\n", 1)[0].lower()))
             body, rel_surfaced, probe = compress_surface_probe(body, relational)
             sections.append(("MESSAGES — family/partner + emotional threads in full; rest one-line (raw on disk)", body))
             (pulled if ok and body else failed).append("messages")

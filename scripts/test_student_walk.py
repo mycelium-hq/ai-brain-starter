@@ -615,6 +615,13 @@ def private_until_they_say_yes(s: Student) -> None:
           "a yes to one source turns on that one", [on, out[:600]])
     # The rest of that note is examples, one of them with everything on.
     chosen = config.read_text(encoding="utf-8")
+    (s.meta / "scripts/journal-messages-fetch.py").write_text(
+        "print('# Messages\\n## WhatsApp\\n### Ana\\nFROM-WHATSAPP\\n## iMessage\\n### Leo\\nFROM-IMESSAGE')\n",
+        encoding="utf-8")
+    config.write_text(chosen.replace("  imessage_24h: off", "  imessage_24h: on\n  live_refresh: off", 1), encoding="utf-8")
+    out, on = first_look()
+    check("FROM-IMESSAGE" in out and "FROM-WHATSAPP" not in out,
+          "a yes to iMessage shows no WhatsApp", [on, out[:600]])
     for line, still in (("data_sources: # mine", {"slack"}), ("Data_sources:", set()), ("sources:", set())):
         config.write_text(chosen.replace("data_sources:", line, 1), encoding="utf-8")
         out, on = first_look()
