@@ -280,7 +280,7 @@ with tempfile.TemporaryDirectory() as td4:
     # Ambiguity must refuse to heal, but must NOT be silent about refusing --
     # a silent refusal is the original bug wearing a different hat.
     check("WIRING-ambiguous-home-is-reported", "candidate vaults" in ctx)
-    check("WIRING-ambiguous-report-names-the-fix", "VAULT_ROOT" in ctx)
+    check("WIRING-ambiguous-report-names-the-fix", "sync-vault-scripts" in ctx and "--vault" in ctx)
 
 with tempfile.TemporaryDirectory() as td5:
     home = Path(td5) / "home"

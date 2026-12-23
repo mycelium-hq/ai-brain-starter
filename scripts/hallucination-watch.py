@@ -42,7 +42,7 @@ def _derive_memory_dir(vault: Path) -> Path:
 
 def _resolve_vault() -> Path:
     """VAULT_ROOT env var, or cwd if it's an Obsidian vault, else fail loud."""
-    env = os.environ.get("VAULT_ROOT")
+    env = os.environ.get("VAULT_ROOT")  # vault-root-ok: run by hand; with neither this nor a vault as cwd it stops with an error
     if env:
         return Path(env)
     cwd = Path.cwd()
@@ -71,7 +71,6 @@ FABRICATION_RULES = {
     "warn-fabricated-panelist",
     "never-fabricate-data",
     "block-personal-data-in-starter",
-    "block-uncanonical-onde-number",
     "warn-out-of-scope-check",
     "warn-unread-link-in-user-message",
     "warn-public-repo-create",

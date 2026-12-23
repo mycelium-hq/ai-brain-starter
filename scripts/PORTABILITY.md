@@ -147,13 +147,13 @@ followed by quoted arguments.** Rules that follow from this:
    scripts/test_hooks_json_never_answers_allow.py is POSIX-only and does not
    cover Windows rendering.
 
-   `<interpreter>` is resolved ONCE at install (MYC-3877). `py -3` is a launcher
-   STUB that re-reads the PEP 514 registry on every spawn (+21 ms per hook), so
-   the installer resolves what it points at and writes that absolute path — but
-   only after PROVING it: the path must be space-free (8.3-shortened if needed)
-   and ASCII, and `_token_parses_in_every_shell()` executes it in every shell
-   present on that machine before it is written. Anything unproven keeps the
-   bare `py -3`. Forward slashes, never backslashes: a backslash is an ESCAPE in
+   `<interpreter>` is `py -3` (else `python` / `python3`): it finds whichever
+   Python is installed, so hooks survive an upgrade. An absolute path saves 21 ms
+   per hook but stops every hook, the updater too, when that Python goes; it is
+   written only with ABS_WIN_ABS_INTERPRETER=1, space-free (8.3-shortened if
+   needed) and ASCII. Path or `-X utf8`, `_token_parses_in_every_shell()` executes
+   it in every shell present on that machine before it is written (Git's bash,
+   never the one in System32 that starts Linux). Forward slashes, never backslashes: a backslash is an ESCAPE in
    Git Bash, which turns `C:\PROGRA~1\PY~1\python.exe` into `C:PROGRA~1PY~1python.exe`.
 
 2. **ONE interpreter per hook, never two.** `hook_runner.py` COMPILES AND RUNS

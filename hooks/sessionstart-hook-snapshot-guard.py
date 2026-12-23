@@ -251,12 +251,13 @@ def _installer_retired() -> tuple[frozenset[str], tuple[str, ...]]:
         for node in ast.parse(INSTALLER.read_text(encoding="utf-8")).body:
             if (isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name)
-                    and node.targets[0].id in ("ABS_RETIRED_BASENAMES",
+                    and node.targets[0].id in ("ABS_RETIRED_BASENAMES", "DEVELOPER_HOOKS",
                                                "ABS_RETIRED_FINGERPRINTS")):
                 found[node.targets[0].id] = ast.literal_eval(node.value)
     except (OSError, SyntaxError, ValueError, TypeError, RecursionError):
         return frozenset(), ()
-    return (frozenset(_plain_strings(found.get("ABS_RETIRED_BASENAMES")) or ()),
+    return (frozenset(_plain_strings(found.get("ABS_RETIRED_BASENAMES")) or ())
+            | frozenset(_plain_strings(found.get("DEVELOPER_HOOKS")) or ()),
             _plain_strings(found.get("ABS_RETIRED_FINGERPRINTS")) or ())
 
 

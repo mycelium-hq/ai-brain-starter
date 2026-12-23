@@ -74,6 +74,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from _vault_index import take_turn, write_index
+
 # --- VAULT_ROOT resolution ------------------------------------------------
 # Ground truth is THIS script's own location: ⚙️ Meta/scripts/ → 2 levels up
 # is the vault this physical copy belongs to. A VAULT_ROOT env var is honored
@@ -105,7 +107,19 @@ def _resolve_vault_root() -> tuple[Path, str]:
 
 
 VAULT_ROOT, _VAULT_ROOT_SOURCE = _resolve_vault_root()
-META_DIR = VAULT_ROOT / "⚙️ Meta"
+
+
+def _meta_dir() -> Path:
+    """`⚙️ Meta`, or a plain `Meta` when that is the one this vault has."""
+    try:
+        from _meta_resolver import find_meta_dir
+        found = find_meta_dir(VAULT_ROOT, ("scripts", "Sessions", "Decisions"))
+    except Exception:  # an older vault without the resolver beside this file
+        found = None
+    return found or VAULT_ROOT / "⚙️ Meta"
+
+
+META_DIR = _meta_dir()
 DECISIONS_DIR = META_DIR / "Decisions"
 DECISION_LOG = META_DIR / "Decision Log.md"
 DECISION_LOG_ARCHIVE = META_DIR / "Decision Log Archive.md"
@@ -115,28 +129,6 @@ AGGREGATOR_END = "<!-- aggregate-decisions:END -->"
 LEGACY_HEADER = "## Legacy (pre-split) historical decisions"
 
 INLINE_WINDOW_MONTHS_DEFAULT = 6
-
-
-def _backup_before_write(path: Path, keep: int = 3) -> Path | None:
-    """Write a timestamped backup of `path` before it is overwritten, so a
-    bad aggregation — or a wrong-vault run that somehow slips past the
-    vault-root guard — can never silently destroy the prior good file. Keeps
-    the most recent `keep` backups (older ones pruned) so a file rebuilt on
-    every session-close never fills the vault with .bak files. Returns the
-    backup path, or None when there was nothing to back up."""
-    if not path.exists():
-        return None
-    stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    backup = path.with_name(f"{path.stem}.bak-{stamp}{path.suffix}")
-    backup.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    for old in sorted(
-        path.parent.glob(f"{path.stem}.bak-*{path.suffix}"), reverse=True
-    )[keep:]:
-        try:
-            old.unlink()
-        except OSError:
-            pass
-    return backup
 
 
 def preamble() -> str:
@@ -471,7 +463,14 @@ def extract_legacy(existing: str) -> str:
     Steady-state: legacy header present → return content below it.
     First run: no legacy header → find the first '## YYYY-' heading
     (hand-written section markers like '## 2026-04') and preserve from
-    there down."""
+    there down. Anything else somebody added below our part is kept whole."""
+    region_end = existing.find(AGGREGATOR_END)
+    if region_end != -1:
+        below = existing[region_end + len(AGGREGATOR_END):]
+        below = re.sub(r"\n---\n\n## Archived decisions\n\n\*[^\n]*\*\n", "\n", below, count=1)
+        below = re.sub(r"\n---\n\n" + re.escape(LEGACY_HEADER) + "\n", "\n", below, count=1)
+        return below.replace(LEGACY_HEADER, "").strip()
+
     legacy_idx = existing.find(LEGACY_HEADER)
     if legacy_idx != -1:
         after_header = existing[legacy_idx + len(LEGACY_HEADER) :].lstrip("\n")
@@ -522,6 +521,12 @@ def main() -> int:
         )
         return 1
 
+    turn = take_turn(META_DIR)  # held until this function returns
+    if turn is None:
+        print("Another run is rebuilding this file; it will include these notes next time.",
+              file=sys.stderr)
+        return 0
+
     files = gather_decision_files()
 
     if not files:
@@ -548,7 +553,7 @@ def main() -> int:
         )
 
     if DECISION_LOG.exists() and not args.no_legacy:
-        existing = DECISION_LOG.read_text(encoding="utf-8")
+        existing = DECISION_LOG.read_text(encoding="utf-8", errors="replace")
         legacy = extract_legacy(existing)
     else:
         legacy = ""
@@ -590,16 +595,14 @@ def main() -> int:
             print(f"  ... +{len(archive_files) - 20} more")
         return 0
 
-    log_backup = _backup_before_write(DECISION_LOG)
-    DECISION_LOG.write_text(new_content, encoding="utf-8")
+    log_backup = write_index(DECISION_LOG, new_content, AGGREGATOR_BEGIN)
     print(
         f"Aggregated {len(inline_files)} inline decision(s) into "
         f"{DECISION_LOG.name} ({len(new_content):,} bytes)"
         + (f" [backup: {log_backup.name}]" if log_backup else "")
     )
     if archive_content is not None:
-        archive_backup = _backup_before_write(DECISION_LOG_ARCHIVE)
-        DECISION_LOG_ARCHIVE.write_text(archive_content, encoding="utf-8")
+        archive_backup = write_index(DECISION_LOG_ARCHIVE, archive_content, AGGREGATOR_BEGIN)
         print(
             f"Archived {len(archive_files)} closed decision(s) to "
             f"{DECISION_LOG_ARCHIVE.name} ({len(archive_content):,} bytes)"

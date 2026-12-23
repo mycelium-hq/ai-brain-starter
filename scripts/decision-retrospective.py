@@ -32,6 +32,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _meta_resolver import find_meta_dir as _find_meta_dir_helper  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parent / "extractors"))
+from _simple_yaml import load_yaml  # noqa: E402
 
 
 def find_meta_dir(vault: Path) -> Path:
@@ -45,12 +47,8 @@ def parse_frontmatter(text: str) -> dict | None:
     if not m:
         return None
     try:
-        import yaml  # type: ignore
-    except ImportError:
-        return None
-    try:
-        return yaml.safe_load(m.group(1)) or {}
-    except yaml.YAMLError:
+        return load_yaml(m.group(1)) or {}
+    except Exception:
         return None
 
 
@@ -65,7 +63,7 @@ def is_outcome_empty(fm: dict) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))
+    ap.add_argument("--vault-root", default=os.environ.get("VAULT_ROOT", os.getcwd()))  # vault-root-ok: --vault-root always wins, and the skills pass it; run by hand, the env var or this folder
     ap.add_argument("--days", type=int, default=90)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--quiet", action="store_true")
@@ -81,13 +79,15 @@ def main() -> int:
         return 1
 
     cutoff_ts = datetime.now(timezone.utc).timestamp() - args.days * 86400
-    candidates = []
+    candidates, unread = [], []
     for path in sorted(decisions_dir.glob("*.md")):
         try:
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         fm = parse_frontmatter(text)
+        if fm is None and text.startswith("---"):
+            unread.append(path.name)
         if not fm:
             continue
         if not is_outcome_empty(fm):
@@ -113,13 +113,17 @@ def main() -> int:
 
     candidates.sort(key=lambda c: c["age_days"], reverse=True)
 
+    if unread:
+        print(f"Could not read the details at the top of: {', '.join(unread)}", file=sys.stderr)
+
     if args.json:
         print(json.dumps({"days": args.days, "candidates": candidates}, ensure_ascii=False, indent=2))
         return 0
 
     if not args.quiet:
         if not candidates:
-            print(f"No decisions older than {args.days} days have empty Outcome. Clean.")
+            print(f"No decisions older than {args.days} days have empty Outcome."
+                  + (f" {len(unread)} could not be checked." if unread else " Clean."))
         else:
             print(f"Decisions ≥{args.days} days old with empty Outcome ({len(candidates)} total):\n")
             for c in candidates:

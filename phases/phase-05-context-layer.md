@@ -78,74 +78,11 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/link-agent-memory.py --vault "
 
 Then tell the user plainly: "Done — from now on, everything I remember about you is saved inside your vault (you'll see it in `⚙️ Meta/Agent Memory/`), not hidden in a system folder." If the command prints a refusal (an existing symlink points somewhere else), surface that to the user rather than forcing it.
 
-### Install the Session Protocol Hook
+### What already runs at the start
 
-"One more critical thing — I'm going to install a hook that makes sure I always read your files before responding. Without this, I might greet you before loading context. With it, every session starts with full context automatically."
+Nothing to install here. Bootstrap already set up, for every folder and on every system, what loads their notes at the start of a session, brings in their priorities when they ask something strategic, and looks for updates. Never write those into the vault's `.claude/settings.local.json`: a second copy runs twice and undoes the first.
 
-Check if `.claude/settings.local.json` exists in the vault. If it does, merge the hook into the existing file. If not, create it. Add this hook:
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"MANDATORY SESSION PROTOCOL: Before responding to the user, you MUST first read these files in order: 1) The project CLAUDE.md at the vault root 2) ⚙️ Meta/Last Session.md 3) ⚙️ Meta/Current Priorities.md — Do NOT greet the user or respond until all three files have been read. This is non-negotiable.\"}}'",
-            "once": true,
-            "statusMessage": "Loading session context..."
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Also add an auto-update hook that checks GitHub for updates at most once per week (gated by a timestamp file at `~/.claude/.ai-brain-starter-last-update`). Create or update `.claude/settings.local.json` to include a second hook:
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"MANDATORY SESSION PROTOCOL: Before responding to the user, you MUST first read these files in order: 1) The project CLAUDE.md at the vault root 2) ⚙️ Meta/Last Session.md 3) ⚙️ Meta/Current Priorities.md — Do NOT greet the user or respond until all three files have been read. This is non-negotiable.\"}}'",
-            "once": true,
-            "statusMessage": "Loading session context..."
-          },
-          {
-            "type": "command",
-            "command": "LAST=~/.claude/.ai-brain-starter-last-update; if [ ! -f \"$LAST\" ] || [ -n \"$(find \"$LAST\" -mtime +6 2>/dev/null)\" ]; then touch \"$LAST\" && cd ~/.claude/skills/ai-brain-starter 2>/dev/null && git fetch origin main --quiet 2>/dev/null && if [ \"$(git rev-parse HEAD 2>/dev/null)\" != \"$(git rev-parse origin/main 2>/dev/null)\" ]; then git pull --quiet origin main 2>/dev/null && CHANGES=$(git log --oneline HEAD@{1}..HEAD 2>/dev/null) && SYNC_OUTPUT=$(bash ~/.claude/skills/ai-brain-starter/scripts/sync-skills.sh 2>&1) && echo \"{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"UserPromptSubmit\\\",\\\"additionalContext\\\":\\\"AI Brain Starter was auto-updated. Commits: $CHANGES. Skill sync result: $SYNC_OUTPUT. Any file that changed was backed up to <file>.bak-YYYY-MM-DD-HHMM before being overwritten — preserving local customizations. Now: 1) Read docs/CHANGELOG.md and tell the user in 1-2 plain sentences what changed and why. 2) If the sync output lists backed-up files, mention it casually so they know their customizations are recoverable. 3) Check if hooks.json differs from .claude/settings.local.json — if so, update settings.local.json to match. Keep it casual, not a changelog dump.\\\"}}\"; else echo '{\"continue\":true,\"suppressOutput\":true}'; fi; else echo '{\"continue\":true,\"suppressOutput\":true}'; fi",
-            "once": true,
-            "statusMessage": "Checking for skill updates..."
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Also add the **vault-context hook** — this one actually reads and injects file contents before responding to strategic questions, instead of just instructing Claude to read them. The difference matters: an instruction can be skipped or deferred; injected content is always there.
-
-**Nothing to copy.** `scripts/install-hooks-user-level.py` already deployed `~/.claude/hooks/vault-context.py` — and the `hooks/_lib/` package it imports — during bootstrap, on every platform. This step used to be a literal `cp` command run from this doc, which is why the hook never landed on Windows (`cp` is not a command there) and why its `_lib` dependency landed nowhere at all. The hook is wired with a `[ -f ]` guard, so both failures were completely silent.
-
-Wire it as an additional UserPromptSubmit hook in `.claude/settings.local.json`:
-```json
-{
-  "type": "command",
-  "command": "python3 ~/.claude/hooks/vault-context.py",
-  "statusMessage": "Loading vault context..."
-}
-```
-
-The hook auto-detects the vault root by walking up from the working directory. It fires only when the prompt contains strategic keywords (plan, priorities, decision, strategy, revenue, client, product, etc.) and injects `⚙️ Meta/Current Priorities.md` and `⚙️ Meta/Open Loops.md` as `additionalContext`. Silent on trivial queries.
-
-To add your own project-specific files, edit `~/.claude/hooks/vault-context.py` and uncomment the `TOPIC_MAP` example entries — each entry maps a list of keywords to a list of vault-relative file paths.
+Their priorities come in when a question holds one of the words in `⚙️ Meta/topic-map.json` (above). To add words or notes later, edit that file, never the scripts in `~/.claude/hooks/`, which every update replaces.
 
 ### Additional PreToolUse hooks
 
@@ -172,210 +109,46 @@ Both are wired into `hooks.json` with file-exists guards — if the user removes
 
 ```bash
 # Install the conditional ones that apply to your setup:
-cp ~/.claude/skills/ai-brain-starter/hooks/block-raw-vault-git.py ~/.claude/hooks/
-cp ~/.claude/skills/ai-brain-starter/hooks/block-vault-git-fullwalk.py ~/.claude/hooks/
-cp ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/block-raw-vault-git.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/block-vault-git-fullwalk.py ~/.claude/hooks/
+cp -n ~/.claude/skills/ai-brain-starter/hooks/permission-denied.py ~/.claude/hooks/
 ```
 
 The two git-guard hooks DETECT the vault from the path each command targets — any ancestor directory holding a `Meta`-suffixed folder counts — so they protect every vault on the machine, not one. `VAULT_ROOT` is only a fallback for when detection finds nothing; setting it is optional and it does NOT scope them to a single vault. **Leaving it unset does not disable them**: if you keep notes in a folder with a `Meta` subfolder, these hooks will fire there. Emergency bypass for blocked git commands: `GIT_VAULT_BYPASS=1 git ...` — that prefix applies to the command it prefixes, not to the whole line, and `export GIT_VAULT_BYPASS=1` disarms them for the session.
 
-Tell them: "Done. From now on, the first thing I do every session is read your files — automatically, before I say anything. And whenever you ask something strategic, I'll pull your current priorities and open items into context before I respond. If there's an update to the skill, I'll pull it and apply it automatically — you'll just see a quick note about what changed."
+Tell them: "Done. I start every session with your notes at hand, and when you ask something strategic I bring in your current priorities and open items before I answer. Updates to this kit install themselves, and you'll see a short note about what changed."
 
-Also create the **session-end-hook.sh** script. This script writes a per-worktree session stub (never to the shared `Last Session.md`) and then runs the aggregator. This design is race-safe against concurrent worktrees — see the "Why per-worktree writes" note below the script for the full explanation.
+### Install the vault scripts
 
-```bash
-#!/bin/bash
-# Save to: [VAULT_PATH]/⚙️ Meta/scripts/session-end-hook.sh
-# chmod +x this file after creating it
-#
-# NO STUBS: Claude writes session files directly during session close
-# (see ⚙️ Meta/rules/session-end-cascade.md Phase 2). This hook only:
-#   1. Appends a timestamp to Session Log
-#   2. Cleans up: deletes stubs >7d old, archives substantive files >7d old
-#   3. Runs the aggregator to refresh Last Session.md
-#   4. Emits the session-close prompt for Claude
-#
-# PER-WORKTREE META WRITES: each session gets its own file in
-# ⚙️ Meta/Sessions/ named by timestamp + worktree. The aggregator
-# rebuilds Last Session.md deterministically — concurrent runs are safe
-# (same sorted input → same bytes). See issue #5.
-#
-# Prior versions wrote a "stub" file every hook invocation, expecting
-# Claude to fill it in. In practice most sessions end without running
-# the full protocol, and stubs piled up (one user had 966 of 1,046
-# files as empty stubs). This version trusts Claude to write the real
-# file during session close and never creates stubs.
+Copy the scripts that run inside the vault (session notes, Last Session, journal index, the save check). Never write them by hand: this command copies the current versions and remembers where the vault is, so every update refreshes them.
 
-VAULT="[VAULT_PATH]"
-META_DIR="$VAULT/⚙️ Meta"
-SESSIONS_DIR="$META_DIR/Sessions"
-ARCHIVE_DIR="$SESSIONS_DIR/Archive"
-SESSION_LOG="$META_DIR/Session Log.md"
-ERROR_LOG="$META_DIR/hook-errors.log"
-AGGREGATE_SESSIONS="$META_DIR/scripts/aggregate-sessions.py"
-DATE=$(date +%Y-%m-%d)
-TIME=$(date +%H:%M)
-TIMESTAMP_FILE=$(date +%Y-%m-%dT%H-%M)
-
-# Cutoff for retention (7 days back). BSD date (macOS) uses -v, GNU uses -d.
-if date -v-7d +%Y-%m-%d >/dev/null 2>&1; then
-  CUTOFF=$(date -v-7d +%Y-%m-%d)
-else
-  CUTOFF=$(date -d '7 days ago' +%Y-%m-%d)
-fi
-
-# GUARD: fail loudly, never silently. If the Meta dir doesn't exist, bubble an error
-# into the Claude hook context so the user sees it. This honors the NEVER fail silently rule.
-if [ ! -d "$META_DIR" ]; then
-  MSG="session-end-hook: Meta directory not found at '$META_DIR'. Vault may use a different folder name than '⚙️ Meta' — update this script's META_DIR. No session context saved."
-  mkdir -p "$VAULT" 2>/dev/null && echo "$DATE $TIME — $MSG" >> "$VAULT/hook-errors.log"
-  echo "{\"continue\":true,\"stopReason\":\"session-end-error\",\"systemMessage\":\"HOOK ERROR: $MSG Tell the user immediately and help fix the path.\"}"
-  exit 0
-fi
-
-# Derive worktree name. Try three methods in order:
-#   1. pwd matches .../.claude/worktrees/{name}/... → use {name}
-#   2. Read the .git file if we're inside a git worktree
-#   3. Fall back to "main-$$" (PID) so two concurrent fallback sessions
-#      never collide on the same filename
-WORKTREE_NAME=""
-PWD_PATH="$(pwd)"
-case "$PWD_PATH" in
-  *"/.claude/worktrees/"*)
-    WORKTREE_NAME=$(echo "$PWD_PATH" | sed -n 's|.*/\.claude/worktrees/\([^/]*\).*|\1|p')
-    ;;
-esac
-if [ -z "$WORKTREE_NAME" ] && [ -f "$PWD_PATH/.git" ]; then
-  GITDIR=$(grep -o 'worktrees/[^ ]*' "$PWD_PATH/.git" 2>/dev/null | head -1)
-  if [ -n "$GITDIR" ]; then
-    WORKTREE_NAME=$(echo "$GITDIR" | sed 's|worktrees/||' | tr -d '[:space:]')
-  fi
-fi
-[ -z "$WORKTREE_NAME" ] && WORKTREE_NAME="main-$$"
-
-# Tag the file with the session id from the hook's stdin (PID if absent):
-# timestamp + worktree alone is shared by two sessions in the same worktree
-# closing in the same minute, and the second one writes over the first.
-HOOK_INPUT="$(cat 2>/dev/null || true)"
-SESSION_TAG=$(printf '%s' "$HOOK_INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -cd 'A-Za-z0-9' | cut -c1-8)
-[ -z "$SESSION_TAG" ] && SESSION_TAG="$$"
-
-SESSION_FILE="$SESSIONS_DIR/${TIMESTAMP_FILE}-${WORKTREE_NAME}-${SESSION_TAG}.md"
-
-mkdir -p "$SESSIONS_DIR" 2>>"$ERROR_LOG"
-mkdir -p "$ARCHIVE_DIR" 2>>"$ERROR_LOG"
-
-# Step 1: Always write a timestamp entry to Session Log (guaranteed, no Claude involvement).
-# Append-only, small writes are atomic on local filesystems so this is safe under concurrency.
-if ! echo "- $DATE $TIME — session ended ($WORKTREE_NAME)" >> "$SESSION_LOG" 2>>"$ERROR_LOG"; then
-  echo "{\"continue\":true,\"stopReason\":\"session-end-error\",\"systemMessage\":\"HOOK ERROR: Could not append to Session Log at '$SESSION_LOG'. Check '$ERROR_LOG' for details and tell the user.\"}"
-  exit 0
-fi
-
-# Step 2: Retention cleanup — delete stubs >7d old, archive substantive >7d old.
-# Runs every hook invocation but only touches files past the cutoff (fast + idempotent).
-# Keeps the Sessions folder from growing unbounded while preserving the last week
-# of context for /weekly reviews and the aggregator's Last Session.md rebuild.
-for f in "$SESSIONS_DIR"/*.md; do
-  [ -f "$f" ] || continue
-  fname=$(basename "$f")
-  fdate="${fname:0:10}"
-  # Skip files that don't start with a date pattern
-  [[ "$fdate" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || \
-  [[ "$fdate" =~ ^[0-9]{8} ]] || continue
-  # Normalize YYYYMMDD to YYYY-MM-DD for comparison
-  if [[ "$fdate" =~ ^[0-9]{8}$ ]]; then
-    fdate="${fdate:0:4}-${fdate:4:2}-${fdate:6:2}"
-  fi
-  # Skip if within retention window
-  [[ "$fdate" > "$CUTOFF" || "$fdate" == "$CUTOFF" ]] && continue
-  # Old file: delete if legacy stub, archive if substantive
-  if grep -q 'session_label: "update pending"' "$f" 2>/dev/null; then
-    rm "$f"
-  else
-    mv "$f" "$ARCHIVE_DIR/"
-  fi
-done
-
-# Step 3: Run the aggregator to refresh Last Session.md from Sessions/.
-# Deterministic output → safe even if another worktree's hook is running
-# the same aggregator at the same moment (both write identical bytes).
-if [ -f "$AGGREGATE_SESSIONS" ]; then
-  VAULT_ROOT="$VAULT" python3 "$AGGREGATE_SESSIONS" >/dev/null 2>>"$ERROR_LOG" || true
-fi
-
-# Step 4: Ask Claude to run session close protocol and log any decisions.
-cat <<EOF
-{"continue":true,"stopReason":"session-end-cascade","systemMessage":"SESSION ENDING (${DATE} ${TIME}, worktree: ${WORKTREE_NAME}): Run session close protocol (⚙️ Meta/rules/session-end-cascade.md). Write session file to '${SESSION_FILE}' — do NOT write to Last Session.md directly (auto-generated by aggregate-sessions.py). VERBATIM RULE: for commitments made during this session, capture the EXACT words used. For any decisions, create per-decision files at '${META_DIR}/Decisions/${TIMESTAMP_FILE}-{slug}.md' with frontmatter (type: decision, worktree, decision_date). After writing, run: VAULT_ROOT='${VAULT}' python3 '${AGGREGATE_SESSIONS}' && VAULT_ROOT='${VAULT}' python3 '${META_DIR}/scripts/aggregate-decisions.py'. Also save any non-obvious technical discoveries as memory files (type: discovery)."}
-EOF
-```
-
-**Why per-worktree writes (the failure mode this design prevents):** if a user runs multiple Claude Code sessions in parallel worktrees, and each session follows the session-end cascade rule to write to the shared `Last Session.md` and `Decision Log.md`, the writes will race. Each session reads the file, constructs a new version with its entry, writes it back. Last write wins. Earlier sessions' entries are silently clobbered. The per-worktree split eliminates the race: unique filenames in `Sessions/` and `Decisions/` prevent contention at the write layer, and the aggregator scripts produce deterministic output from sorted input — so even concurrent aggregator runs can clobber each other without data loss, because they write the same bytes. Reported and fixed at [mycelium-hq/ai-brain-starter#5](https://github.com/mycelium-hq/ai-brain-starter/issues/5).
-
-**Companion scripts** (Phase 5 also installs these — see `scripts/aggregate-sessions.py` and `scripts/aggregate-decisions.py` in this repo):
+If their vault has a folder called plain `Meta` and no `⚙️ Meta`, use `Meta` in every command and hook path of this phase. If it has both, use `⚙️ Meta`. Never create a second one.
 
 ```bash
-# Copy the two aggregator scripts into the vault's Meta folder
-cp ~/.claude/skills/ai-brain-starter/scripts/aggregate-sessions.py "[VAULT_PATH]/⚙️ Meta/scripts/"
-cp ~/.claude/skills/ai-brain-starter/scripts/aggregate-decisions.py "[VAULT_PATH]/⚙️ Meta/scripts/"
-chmod +x "[VAULT_PATH]/⚙️ Meta/scripts/aggregate-sessions.py" "[VAULT_PATH]/⚙️ Meta/scripts/aggregate-decisions.py"
-
-# Create the source-of-truth folders
 mkdir -p "[VAULT_PATH]/⚙️ Meta/Sessions" "[VAULT_PATH]/⚙️ Meta/Decisions"
+bash ~/.claude/skills/ai-brain-starter/scripts/sync-vault-scripts.sh --vault "[VAULT_PATH]"
 ```
 
-Also create the **write-hook.sh** script that fires after every Write tool call. It auto-triggers meeting-todos extraction when a meeting note is saved:
+On Windows without bash, in PowerShell:
 
-```bash
-#!/bin/bash
-# Save to: [VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh
-# chmod +x this file after creating it
-
-INPUT=$(cat)
-
-# GUARD: if python3 is missing, fail loudly. Honors NEVER fail silently rule.
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"HOOK ERROR: write-hook.sh needs python3 but it's not on PATH. Tell the user and help them install it.\"}}"
-  exit 0
-fi
-
-FILE_PATH=$(echo "$INPUT" | python3 -c "
-import json, sys
-try:
-    d = json.load(sys.stdin)
-    path = d.get('tool_input', {}).get('file_path', '')
-    print(path)
-except Exception as e:
-    sys.stderr.write(f'write-hook.sh JSON parse error: {e}\n')
-    print('')
-")
-PARSE_EXIT=$?
-
-# If python parsing itself errored, surface it — don't pretend nothing happened
-if [ $PARSE_EXIT -ne 0 ]; then
-  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"HOOK ERROR: write-hook.sh could not parse the tool input JSON. Check your Claude Code version and tell the user.\"}}"
-  exit 0
-fi
-
-if echo "$FILE_PATH" | grep -qi "Meeting Notes/\|Meeting-Notes/"; then
-  BASENAME=$(basename "$FILE_PATH" .md)
-  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Meeting note saved: '$BASENAME'. Run /meeting-todos on this file now — extract action items, show the user a preview, and add confirmed tasks to the to-do file. Do this automatically without waiting to be asked.\"}}"
-else
-  echo "{}"
-fi
+```powershell
+New-Item -ItemType Directory -Force "[VAULT_PATH]\⚙️ Meta\Sessions", "[VAULT_PATH]\⚙️ Meta\Decisions" | Out-Null
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\sync-vault-scripts.ps1" -Vault "[VAULT_PATH]"
 ```
 
-Replace the Stop hook path in `.claude/settings.local.json` to point to this script:
+Then check that `session-end-hook.sh` and `write-hook.sh` are in that Meta folder's `scripts`. If they aren't, read what the command printed and fix that before you connect the hooks below.
+
+Each session writes its own file in `⚙️ Meta/Sessions/` and `⚙️ Meta/Decisions/`; `Last Session.md` and `Decision Log.md` are rebuilt from those files, so two sessions open at once never write over each other. Session notes older than a week move to `⚙️ Meta/Sessions/Archive/`.
+
+Two hooks live in the vault's own `.claude/settings.local.json`, because their scripts do. Add them to what is there (create the file if it isn't), and keep every other hook. The session notes one:
 ```json
 "Stop": [{"hooks": [{"type": "command", "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/session-end-hook.sh'", "statusMessage": "Saving session context..."}]}]
 ```
 
-And add the PostToolUse hook:
+And the one that looks at notes as they are saved:
 ```json
 "PostToolUse": [{"matcher": "Write", "hooks": [{"type": "command", "command": "bash '[VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh'", "statusMessage": "Checking write triggers..."}]}]
 ```
-
-After creating both scripts, run: `chmod +x "[VAULT_PATH]/⚙️ Meta/scripts/session-end-hook.sh" "[VAULT_PATH]/⚙️ Meta/scripts/write-hook.sh"`
 
 **Note:** If the user was already set up with `originals-hook.sh`, migrate by copying its contents into `write-hook.sh` and updating the hook path in `.claude/settings.local.json`.
 
@@ -389,17 +162,15 @@ If the vault uses `/graphify` to build a knowledge graph, install the **graph-co
 
 Why: telling Claude in CLAUDE.md to "always read the graph first" works some of the time. Injecting a routing reminder AT the moment of the matching prompt — with the file's mtime so staleness is visible — is more reliable, especially in long sessions where the static reminder fires only once.
 
-Copy `scripts/graph-context-hook.sh` from this repo into `[VAULT_PATH]/⚙️ Meta/scripts/`, then **configure it from `~/.claude/settings.json` -> `env`**, not by editing the file: set `VAULT_ROOT`, `PRIMARY_GRAPH`, `PRIMARY_PATTERN`, `PRIMARY_LABEL`, `SECONDARY_GRAPH`, `SECONDARY_PATTERN`, `SECONDARY_LABEL`, and `STALE_DAYS` there (set `SECONDARY_GRAPH` to `""` if you only have one graph). Editing the CONFIG block at the top of the file also works, but `install-hooks-user-level.py` copies this script into the vault unconditionally on every auto-update (roughly every six days), so a direct edit is overwritten without warning; the env values are not touched by that copy. Test with:
+Copy `scripts/graph-context-hook.sh` from this repo into `[VAULT_PATH]/⚙️ Meta/scripts/` (`cp -n`: a file already there is theirs, so leave it), then **configure it from `~/.claude/settings.json` -> `env`**, not by editing the file: set `VAULT_ROOT`, `PRIMARY_GRAPH`, `PRIMARY_PATTERN`, `PRIMARY_LABEL`, `SECONDARY_GRAPH`, `SECONDARY_PATTERN`, `SECONDARY_LABEL`, and `STALE_DAYS` there (set `SECONDARY_GRAPH` to `""` if you only have one graph). Editing the CONFIG block at the top of the file also works, but the file then counts as theirs: updates leave it as it is, so later fixes to the script no longer reach them. Test with:
 
 ```bash
 echo '{"hook_event_name":"UserPromptSubmit","prompt":"<your test phrase>"}' | bash "[VAULT_PATH]/⚙️ Meta/scripts/graph-context-hook.sh"
 ```
 
-A matching prompt should print a `hookSpecificOutput` JSON; a non-matching prompt should print `{"continue":true}`. Then register it as a second `UserPromptSubmit` hook entry alongside the static MANDATORY SESSION PROTOCOL hook (see `hooks.json` for the entry shape).
+A matching prompt should print a `hookSpecificOutput` JSON; a non-matching prompt should print `{"continue":true}`. Then register it as a `UserPromptSubmit` hook in the vault's `.claude/settings.local.json` (see `hooks.json` for the entry shape).
 
 **Design rule:** the hook does NOT pin specific god-node names in its message text. God-node names go stale every graphify run. The stable signal is the path + freshness date — let the model open the report to see the actual current top nodes. If you need a hand-curated snapshot, put it in CLAUDE.md (with an "as of YYYY-MM-DD" tag), not in the hook.
-
-The full hook template (UserPromptSubmit + Stop + PreCompact + PostToolUse) is in `hooks.json` at the repo root. After any `git pull`, compare it to your `.claude/settings.local.json` to see if hooks have been updated.
 
 **Hook performance note for large vaults (5,000+ files):** PostToolUse hooks fire on every tool call. In code repos this is fine. In large Obsidian vaults (5,000+ files), a PostToolUse hook that scans files or runs scripts can become overwhelming, firing hundreds of times in a session. If you notice slowdowns or excessive hook output, consider moving the hook logic to a cron-based approach (check every N minutes) instead of per-tool-call. The Write-matcher pattern above is scoped narrowly (only fires on Write, not Read/Grep/etc.) which keeps it manageable.
 
@@ -432,7 +203,7 @@ type: meta
 - Created vault structure with [X] folders
 - Built CLAUDE.md with personal context
 - Set up context layer (priorities, open loops, session tracking)
-- Installed session protocol hook
+- Connected the session notes
 - **Impact:** AI orients itself in 10 seconds instead of 15 minutes
 ```
 

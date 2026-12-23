@@ -185,7 +185,7 @@ def check_aggregator_health(result: AuditResult) -> None:
         result.warn("Aggregator health", "Last Session.md does not exist")
         return
 
-    content = LAST_SESSION.read_text(encoding="utf-8")
+    content = LAST_SESSION.read_text(encoding="utf-8", errors="replace")
     count = content.count(AGGREGATOR_MARKER)
 
     if count == 1:
@@ -215,7 +215,7 @@ def check_stale_memories(result: AuditResult) -> None:
         if f.name == "MEMORY.md":
             continue
         try:
-            content = f.read_text(encoding="utf-8")
+            content = f.read_text(encoding="utf-8", errors="replace")
         except Exception:
             continue
 
@@ -292,7 +292,7 @@ def check_claude_md_sync(result: AuditResult) -> None:
         result.warn("CLAUDE.md sync", "root CLAUDE.md does not exist")
         return
 
-    content = ROOT_CLAUDE_MD.read_text(encoding="utf-8")
+    content = ROOT_CLAUDE_MD.read_text(encoding="utf-8", errors="replace")
     unreferenced: list[str] = []
     for name in REQUIRED_RULES:
         if name not in content:

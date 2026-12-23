@@ -33,6 +33,13 @@
 param([switch]$DryRun, [string]$Profile = "")
 
 $ErrorActionPreference = "Stop"
+
+# ai-brain:modulepath:start
+# Started by a program that was itself started from PowerShell 7, Windows
+# PowerShell 5.1 inherits 7's module folders, finds 7's copies of its own modules
+# first and fails with "Get-FileHash is not recognized". Its own folder goes first.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+# ai-brain:modulepath:end
 $RepoUrl = "https://github.com/mycelium-hq/ai-brain-starter.git"
 # Release channel (tickets#6581): new installs track `stable`, the branch a
 # release moves forward. Clones already on `main` stay on `main`.
@@ -423,8 +430,6 @@ if ($env:PREFLIGHT_BYPASS -ne "1" -and $preflightToRun -and -not $DryRun) {
         Write-Host (T "Bootstrap aborted: pre-flight found blockers. Fix them and re-run." `
                        "Bootstrap detenido: la verificación previa encontró bloqueantes. Arreglalos y volvé a correr.") `
                        -ForegroundColor Red
-        Write-Host (T "To bypass during development: `$env:PREFLIGHT_BYPASS = '1'; pwsh bootstrap.ps1" `
-                       "Para saltarla en desarrollo: `$env:PREFLIGHT_BYPASS = '1'; pwsh bootstrap.ps1")
         exit 2
     }
 }
@@ -1063,6 +1068,7 @@ if (-not (Have claude) -and $DryRun) {
 if (Have claude) { Ok (T "Claude Code installed" "Claude Code instalado") }
 
 # ─── pipx ─────────────────────────────────────────────────────────────────────
+# ai-brain:pipx:start
 if (-not (Have pipx) -and $DryRun) {
     Dry "would: <resolved-python> -m pip install --user pipx"
 } elseif (-not (Have pipx) -and -not $PythonExe) {
@@ -1076,9 +1082,13 @@ if (-not (Have pipx) -and $DryRun) {
     # real install here under EAP=Stop. Exit code decides success, not stderr.
     if (-not (Run-Native { & $PythonExe @PythonArgs -m pip install --user pipx })) { Err "pip install pipx failed" }
     [void](Run-Native { & $PythonExe @PythonArgs -m pipx ensurepath })
+    # ensurepath writes the user PATH in the registry: pipx.exe sits in Python's
+    # own Scripts folder, which this session has not seen yet.
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 if (Have pipx) { Ok "pipx" } else { Err "pipx install failed" }
+# ai-brain:pipx:end
 
 # ─── fastmcp ──────────────────────────────────────────────────────────────────
 # Framework for building custom MCP servers in minimal Python. Needed when
@@ -1109,61 +1119,9 @@ if (-not (Have gh) -and $DryRun) {
 }
 if (Have gh) { Ok "gh installed" } else { Warn "gh not installed, install manually if needed" }
 
-# gh authentication, required for the session-end capture cascade to file
-# improvement ideas as GitHub issues automatically. Walk the user through it
-# the first time only.
-if (Have gh) {
-    # Detect gh auth WITHOUT crashing. Under $ErrorActionPreference='Stop',
-    # PowerShell 5.1 turns a native command's stderr into a terminating
-    # NativeCommandError -- even with 2>$null -- so an unauthenticated
-    # `gh auth status` (it writes "not logged in" to stderr and exits non-zero)
-    # would kill the whole bootstrap on any fresh machine, interactive or not.
-    # Guard every gh call with SilentlyContinue and read $LASTEXITCODE instead.
-    $eapSaved = $ErrorActionPreference
-    $ErrorActionPreference = "SilentlyContinue"
-    gh auth status 1>$null 2>$null
-    $ghAuthed = ($LASTEXITCODE -eq 0)
-    $ErrorActionPreference = $eapSaved
-
-    if (-not $ghAuthed) {
-        # The browser login below needs a real terminal. Read-Host throws or
-        # blocks when stdin isn't interactive (piped install, CI, or when Claude
-        # Code runs this bootstrap as a subprocess), so only prompt when we can.
-        if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-            Hdr "GitHub login (OPTIONAL, skip with Ctrl+C)"
-            Write-Host "  This step is OPTIONAL. You only need it if you want your AI brain to"
-            Write-Host "  automatically file improvement ideas as GitHub issues for the maintainer."
-            Write-Host ""
-            Write-Host "  Do you have a GitHub account?"
-            Write-Host "     YES      -> press Enter, a browser window opens, log in, done."
-            Write-Host "     NO       -> press Ctrl+C right now to skip. Everything else still works."
-            Write-Host "     NOT SURE -> press Ctrl+C to skip. Later, ask Claude: /connect-github"
-            Write-Host ""
-            Write-Host "  (If you press Enter, a GitHub page opens with a code already copied:"
-            Write-Host "   paste it, click Continue, then the green Authorize button.)"
-            Write-Host ""
-            [void](Read-Host "  Press Enter to log in, or Ctrl+C to skip")
-            $eapSaved = $ErrorActionPreference
-            $ErrorActionPreference = "SilentlyContinue"
-            # --web with host and protocol set: no menus to answer (tickets#8444).
-            gh auth login --web --hostname github.com --git-protocol https
-            $ErrorActionPreference = $eapSaved
-            if ($LASTEXITCODE -ne 0) { Warn "gh auth skipped or failed, ask Claude for /connect-github later if you want issue filing" }
-        } else {
-            Warn "Non-interactive shell: skipping optional GitHub login (ask Claude for /connect-github later to enable issue filing)"
-        }
-
-        # Re-check after a possible login attempt (still crash-guarded).
-        $eapSaved = $ErrorActionPreference
-        $ErrorActionPreference = "SilentlyContinue"
-        gh auth status 1>$null 2>$null
-        $ghAuthed = ($LASTEXITCODE -eq 0)
-        $ErrorActionPreference = $eapSaved
-    }
-
-    if ($ghAuthed) { Ok "gh authenticated" }
-    else { Warn "gh not authenticated (issue filing disabled until you ask Claude for /connect-github)" }
-}
+# No GitHub login here, as in bootstrap.sh: connecting GitHub is never required,
+# and a question in the middle of the install stopped it (tickets#8939).
+# The last lines of the install say how to connect later.
 
 # ─── Obsidian, REQUIRED, the entire setup writes notes into an Obsidian vault.
 # Auto-install via winget. Never ask the user to "go download" anything, that
@@ -2000,6 +1958,9 @@ if ($env:CLAUDE_CODE_ENTRYPOINT) {
                             "alrededor de tus respuestas. No necesitás tipear ningún otro comando."))
     Write-Host ""
 }
+Write-Host ("  " + (T "Optional, whenever you like: to connect GitHub, ask Claude: /connect-github" `
+                      "Opcional, cuando quieras: para conectar GitHub, pedile a Claude: /connect-github"))
+Write-Host ""
 
 # ─── Corporate / hardened profile: version-pin sentinels + reviewable manifest ──
 # Emitted LAST so it is the final thing a security reviewer sees. Prints under

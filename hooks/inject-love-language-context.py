@@ -67,6 +67,9 @@ INDEX_PATH = os.path.expanduser("~/.claude/.love-language-index.json")
 INDEX_MAX_AGE_SEC = 60 * 60 * 24  # 1 day
 MAX_INJECTED_PEOPLE = 5  # cap to avoid context bloat
 CRM_DIR_CANDIDATES = ["👤 CRM", "CRM"]
+# templates/CRM-examples/example-author-maintainer.md, as it ships.
+EXAMPLE_NOT_FILLED_IN = ("- Quality time — 35%\n- Words of affirmation — 25%\n- Physical touch — 20%\n"
+                         "- Acts of service — 15%\n- Receiving gifts — 5%", "*Source: replace with where this came from")
 
 
 def strip_accents(s: str) -> str:
@@ -124,6 +127,10 @@ def extract_love_language_section(content: str) -> Optional[str]:
     Handles both H2-style (## [[5 Love Languages]]) and Roam-template-style
     (  * [[5 Love Languages]] indented bullet). Stops at the next heading
     or sibling top-level bullet.
+
+    A card copied from the kit's example has the title without brackets. That one
+    counts when there is no bracketed one, alone on its line (it is also the name of
+    a book), and once the example's own numbers are gone: they are nobody's.
     """
     lines = content.splitlines()
     section_lines = []
@@ -153,7 +160,10 @@ def extract_love_language_section(content: str) -> Optional[str]:
             section_lines.append(line)
 
     if not section_lines:
-        return None
+        m = re.search(r"^#{2,3}[ \t]+5 Love Languages[ \t]*$\n((?:(?!#{1,3}\s).*(?:\n|\Z))*)", content, re.M)
+        if not m or not m[1].strip() or all(sample in m[0] for sample in EXAMPLE_NOT_FILLED_IN):
+            return None
+        section_lines = m[0].splitlines()
     while section_lines and not section_lines[-1].strip():
         section_lines.pop()
     return "\n".join(section_lines)

@@ -109,7 +109,7 @@ Try: health_recovery_score("2026-05-09") for an end-to-end smoke check.
 
 After ingestion, these skills can use the data:
 
-- **daily-journal**: calls `health_journal_context(date)` to prompt with last-night sleep + HRV
+- **daily-journal** (only with `body_health: on` in `journal-config.md`; after a first import, ask as `/health-setup` Step 5b does): calls `health_journal_context(date)` to prompt with last-night sleep + HRV
 - **patterns**: calls `health_floor_correlation(metric, days, vault_root)` to surface biometric-vs-Floor patterns
 - **coaching**: calls `health_coaching_context(start, end, vault_root)` to surface recovery markers
 - **advisory-panel**: calls `health_panel_context(date, vault_root)` to inform deferral suggestions

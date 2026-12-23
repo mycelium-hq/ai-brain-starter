@@ -154,7 +154,6 @@ SKIP_PREFIXES = (
     "/weekly",
     "/monthly",
     "/sunday",
-    "/onde-weekly",
     "/sunday-review",
 )
 

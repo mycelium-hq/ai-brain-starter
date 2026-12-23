@@ -83,7 +83,7 @@
 #      are added to your vault CLAUDE.md only when you explicitly run
 #      /setup-brain (new vault) or /setup-brain upgrade (existing vault).
 #
-#   9. gh authentication — only prompts if `gh auth status` reports unauthed.
+#   9. gh authentication — never asked for. /connect-github does it later.
 #      Existing gh logins are preserved.
 #
 #   10. Homebrew, Python, Node, pipx, gh, graphifyy — all installed only
@@ -267,7 +267,7 @@ for arg in "$@"; do
         for a in "${shift_args[@]}"; do
           [[ "$a" == "--restore" ]] || forward_args+=("$a")
         done
-        exec bash "$RESTORE_SCRIPT" "${forward_args[@]}"
+        exec bash "$RESTORE_SCRIPT" ${forward_args[@]+"${forward_args[@]}"}
       else
         echo "ERROR: bootstrap-restore.sh not found. Run bootstrap.sh first to install it." >&2
         exit 2
@@ -303,7 +303,7 @@ for arg in "$@"; do
         for a in "$@"; do
           [[ "$a" == "--install-hooks-user-level" ]] || forward_args+=("$a")
         done
-        exec "$PY" "$INSTALLER" "${forward_args[@]}"
+        exec "$PY" "$INSTALLER" ${forward_args[@]+"${forward_args[@]}"}
       else
         echo "ERROR: install-hooks-user-level.py not found." >&2
         exit 2
@@ -418,6 +418,19 @@ soft_err() {
 }
 hdr()  { printf "\n\033[1m%s\033[0m\n" "$*"; }
 dry()  { printf "  \033[35m[dry-run]\033[0m %s\n" "$*"; }
+
+# Backup a file before editing it. No-op in dry-run.
+backup_file() {
+  local f="$1"
+  [[ ! -f "$f" ]] && return 0
+  local bak; bak="${f}.bak-$(date +%Y-%m-%d-%H%M)"
+  if [[ $DRY_RUN -eq 1 ]]; then
+    dry "would back up: $f → $bak"
+  else
+    cp "$f" "$bak"
+    BACKUPS+=("$bak")
+  fi
+}
 
 is_mac()   { [[ "$(uname -s)" == "Darwin" ]]; }
 is_linux() { [[ "$(uname -s)" == "Linux" ]]; }
@@ -691,7 +704,8 @@ EOF
 # to test against an older version. Bypass via PREFLIGHT_BYPASS=1.
 # ───────────────────────────────────────────────────────────────────────────────
 REQUIRED_CLAUDE_VERSION="${REQUIRED_CLAUDE_VERSION:-2.1.133}"
-if [[ "${PREFLIGHT_BYPASS:-0}" != "1" ]] && have claude; then
+# Uninstalling needs no particular Claude Code.
+if [[ "${PREFLIGHT_BYPASS:-0}" != "1" && "$UNINSTALL" != "1" ]] && have claude; then
   CLAUDE_VERSION_RAW="$(claude --version 2>/dev/null | head -1)"
   CLAUDE_VERSION="$(printf '%s' "$CLAUDE_VERSION_RAW" | awk '{print $1}')"
   if [[ -n "$CLAUDE_VERSION" ]] && ! version_at_least "$REQUIRED_CLAUDE_VERSION" "$CLAUDE_VERSION"; then
@@ -740,15 +754,22 @@ if [[ "$UNINSTALL" == "1" ]]; then
   for t_path in "${UNINSTALL_TARGETS[@]}"; do
     [[ -e "$t_path" ]] && PRESENT+=("$t_path")
   done
-  for p in "${PRESENT[@]}"; do printf "    - %s\n" "$p"; done
+  for p in ${PRESENT[@]+"${PRESENT[@]}"}; do printf "    - %s\n" "$p"; done
   printf "\n  %s\n" "$(t "Plus settings.json entries: obsidian-skills marketplace + 3 enabled plugins" \
                           "Más entradas de settings.json: marketplace obsidian-skills + 3 plugins habilitados")"
+  printf "  %s\n" "$(t "Plus the kit's hooks in settings.json and your notes folder (yours and the optional secret-warn ones stay)" \
+                      "Más los hooks del kit en settings.json y en tu carpeta de notas (se quedan los tuyos y los opcionales de secret-warn)")"
   printf "  %s\n" "$(t "PRESERVED: vault, custom skills, custom MCPs, custom marketplaces, custom hooks." \
                        "PRESERVADO: vault, skills propias, MCPs propios, marketplaces propios, hooks propios.")"
   printf "  %s\n" "$(t "NOT REMOVED: the Granola connector stays connected in Claude Code (you may have added it yourself). To remove it: claude mcp remove --scope user granola" \
                        "NO SE QUITA: el conector de Granola sigue conectado en Claude Code (quizá lo agregaste vos). Para quitarlo: claude mcp remove --scope user granola")"
   printf "  %s\n\n" "$(t "settings.json + .mcp.json get backed up before edit (recoverable via .bak files)." \
                           "settings.json + .mcp.json se respaldan antes de editar (recuperable vía .bak).")"
+
+  if [[ "$DRY_RUN" == "1" ]]; then
+    log "$(t "Dry run. Nothing changed." "Simulación. Nada cambió.")"
+    exit 0
+  fi
 
   if [[ "$FORCE" != "1" ]]; then
     printf "  %s " "$(t "Type 'yes' to proceed (anything else cancels):" \
@@ -761,7 +782,18 @@ if [[ "$UNINSTALL" == "1" ]]; then
   fi
 
   hdr "$(t "Uninstalling" "Desinstalando")"
-  for p in "${PRESENT[@]}"; do
+  # The hooks come out of settings.json BEFORE the folder they run from is
+  # deleted. If that cannot be done, nothing is deleted.
+  if [[ -f "$HOME/.claude/settings.json" ]]; then
+    HOOK_INSTALLER="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/scripts/install-hooks-user-level.py"
+    [[ -f "$HOOK_INSTALLER" ]] || HOOK_INSTALLER="$SKILL_DIR/scripts/install-hooks-user-level.py"
+    if ! "$PY" "$HOOK_INSTALLER" --uninstall --settings "$HOME/.claude/settings.json"; then
+      err "$(t "Could not remove the hooks from ~/.claude/settings.json (reason above). Nothing was deleted. Fix that file and run --uninstall again." \
+              "No se pudieron quitar los hooks de ~/.claude/settings.json (el motivo está arriba). No se borró nada. Arreglá ese archivo y corré --uninstall de nuevo.")"
+      exit 1
+    fi
+  fi
+  for p in ${PRESENT[@]+"${PRESENT[@]}"}; do
     rm -rf "$p" && ok "removed: $p"
   done
 
@@ -974,8 +1006,6 @@ if [[ "${PREFLIGHT_BYPASS:-0}" != "1" && -n "$PREFLIGHT_TO_RUN" && $DRY_RUN -eq 
     printf "\n\033[31m%s\033[0m\n" "$(t \
       "Bootstrap aborted: pre-flight found blockers. Fix them and re-run." \
       "Bootstrap detenido: la verificación previa encontró bloqueantes. Arreglalos y volvé a correr.")"
-    printf "  %s\n" "$(t "To bypass during development: PREFLIGHT_BYPASS=1 bash bootstrap.sh" \
-                          "Para saltarla en desarrollo: PREFLIGHT_BYPASS=1 bash bootstrap.sh")"
     exit 2
   fi
 fi
@@ -989,19 +1019,6 @@ do_cmd() {
     return 0
   fi
   "$@"
-}
-
-# Backup a file before editing it. No-op in dry-run.
-backup_file() {
-  local f="$1"
-  [[ ! -f "$f" ]] && return 0
-  local bak; bak="${f}.bak-$(date +%Y-%m-%d-%H%M)"
-  if [[ $DRY_RUN -eq 1 ]]; then
-    dry "would back up: $f → $bak"
-  else
-    cp "$f" "$bak"
-    BACKUPS+=("$bak")
-  fi
 }
 
 # Hermetic git (tickets#92). This installer is the one place we run git on a
@@ -2113,11 +2130,21 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
                   "Es esperado con herramientas de terceros. El README detalla todo lo que se agrega - la decisión es tuya.")"
   log ""
 
+  # Without the claude command nothing here can be added: say so once, and never
+  # report a plugin as ready (tickets#8940).
+  PLUGINS_OK=1
+  if [[ $DRY_RUN -eq 0 ]] && ! have claude; then
+    PLUGINS_OK=0
+    warn "$(t "Extra plugin packs skipped: the claude command is not installed here. Install Claude Code, then run the installer again." \
+             "Se omitieron los paquetes de plugins extra: el comando claude no está instalado aquí. Instalá Claude Code y volvé a correr el instalador.")"
+  fi
+
   # Register a marketplace + install a plugin (idempotent + DRY_RUN-safe).
   # Args: $1=owner/repo (marketplace source) $2=plugin@marketplace-id (install target)
   install_plugin() {
     local repo="$1"
     local target="$2"
+    [[ "${PLUGINS_OK:-1}" == "1" ]] || return 0
     if claude plugin list 2>/dev/null | grep -q "❯ $target$"; then
       ok "plugin ready: $target (already installed)"
       return 0
@@ -2148,11 +2175,13 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
   # is ALSO hardened against any such refuse-shim ([PYTHON] token + PATH-strip),
   # so a user who wants the uv/ruff toolchain can safely re-add it manually:
   #   claude plugin install modern-python@trailofbits
-  claude_marketplace_safe "trailofbits/skills"
-  for plugin in insecure-defaults sharp-edges property-based-testing static-analysis testing-handbook-skills differential-review ask-questions-if-underspecified; do
-    claude_install_safe "$plugin@trailofbits"
-  done
-  if [[ $DRY_RUN -eq 0 ]]; then ok "trailofbits plugins ready"; fi
+  if [[ "$PLUGINS_OK" == "1" ]]; then
+    claude_marketplace_safe "trailofbits/skills"
+    for plugin in insecure-defaults sharp-edges property-based-testing static-analysis testing-handbook-skills differential-review ask-questions-if-underspecified; do
+      claude_install_safe "$plugin@trailofbits"
+    done
+    if [[ $DRY_RUN -eq 0 ]]; then ok "trailofbits plugins ready"; fi
+  fi
 
   # Stripe agent-toolkit (MIT, vendor-published).
   # Single plugin in a marketplace bundle. Includes stripe-best-practices
@@ -2385,7 +2414,8 @@ fi
 # The Obsidian desktop app ships a CLI binary. Linking it into /usr/local/bin
 # makes `obsidian search`, `obsidian backlinks` etc. callable from anywhere —
 # used by the graphify and meeting skills for fast vault queries.
-# Requires sudo for /usr/local/bin; we skip cleanly if the user declines.
+# /usr/local/bin needs sudo. The link is optional, so the install never stops to
+# ask for the password over it: it is made only if sudo needs none (tickets#8939).
 # ───────────────────────────────────────────────────────────────────────────────
 
 if is_mac && [[ "$CORPORATE_PROFILE" == "1" ]]; then
@@ -2397,13 +2427,12 @@ elif is_mac; then
   if [[ -f "$OBS_CLI" ]] && [[ ! -e "$LINK" || "$(readlink "$LINK" 2>/dev/null)" != "$OBS_CLI" ]]; then
     hdr "Linking Obsidian CLI"
     log "Makes 'obsidian search/backlinks/...' callable from any terminal."
-    log "Requires your Mac password (for the /usr/local/bin symlink)."
     if [[ $DRY_RUN -eq 1 ]]; then
-      dry "would: sudo ln -sf $OBS_CLI $LINK"
+      dry "would: sudo ln -sf $OBS_CLI $LINK (only if it needs no password)"
+    elif have_sudo && sudo -n ln -sf "$OBS_CLI" "$LINK" 2>/dev/null; then
+      ok "obsidian CLI linked at $LINK"
     else
-      sudo ln -sf "$OBS_CLI" "$LINK" 2>/dev/null \
-        && ok "obsidian CLI linked at $LINK" \
-        || warn "obsidian CLI link skipped (not blocking — vault works fine without it)"
+      warn "obsidian CLI link skipped (the vault works fine without it). To add it later: sudo ln -sf '$OBS_CLI' '$LINK'"
     fi
   elif [[ -L "$LINK" ]]; then
     ok "obsidian CLI already linked"
@@ -2603,10 +2632,11 @@ if [[ -f "$DIAGNOSE_SCRIPT" ]] && [[ "$DRY_RUN" -eq 0 ]]; then
   log "$(t "Running scripts/diagnose.sh for the final go/no-go." \
           "Corriendo scripts/diagnose.sh para el go/no-go final.")"
   set +e
-  bash "$DIAGNOSE_SCRIPT" 2>&1 | tail -40
+  LANG_CODE="$LANG_CODE" bash "$DIAGNOSE_SCRIPT" 2>&1
   DIAG_RC=$?
   set -e
-  if [[ $DIAG_RC -ne 0 ]]; then
+  # 3 = no notes folder yet, which is how a new computer looks before the setup interview.
+  if [[ $DIAG_RC -ne 0 && $DIAG_RC -ne 3 ]]; then
     warn "$(t "Diagnose reported issues — see output above. Re-running bootstrap is safe." \
             "Diagnose reportó problemas — mirá arriba. Volver a correr el bootstrap es seguro.")"
   fi
@@ -2705,6 +2735,8 @@ EOF
 EOF
   fi
 fi
+printf '  %s\n\n' "$(t "Optional, whenever you like: to connect GitHub, ask Claude: /connect-github" \
+                     "Opcional, cuando quieras: para conectar GitHub, pedile a Claude: /connect-github")"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # Corporate / hardened profile: version-pin sentinels + reviewable manifest

@@ -218,6 +218,8 @@ Obsidian renders the whole vault in one Electron renderer with a bounded memory 
 
 **BEFORE CREATING ANYTHING — check what already exists.** The user may have already organized their vault. Scan the top-level folder first. If a folder already exists (even with a slightly different name), use it — don't create a duplicate. If a file was manually moved since setup, respect its new location. Claude's idea of "where something should go" is always subordinate to where it actually is right now. This prevents the most common setup complaint: Claude recreating files the user already moved.
 
+**Use the names you agreed on in Phase 1.** The names below are the English ones; in Spanish they are `📓 Diarios`, `🏠 Casa`, `📝 Notas`, `📚 Libros`. From here on, wherever a phase, a skill or a command says `📓 Journals`, `🏠 Home` or `📝 Notes`, put the folder this vault has (inside Dataview queries too) and never make the English one next to it. The scripts find the journal folder in either language.
+
 Create these CORE folders in their vault (emojis are important — they make the sidebar scannable):
 
 ```
@@ -259,9 +261,7 @@ After creating folders, copy the About Me template into the vault's 🏠 Home/ f
 ```bash
 mkdir -p "[VAULT_PATH]/🏠 Home"
 if [ ! -f "[VAULT_PATH]/🏠 Home/About Me.md" ]; then
-  cp "$HOME/.claude/skills/ai-brain-starter/templates/Home/About Me.md" "[VAULT_PATH]/🏠 Home/About Me.md"
-  # Substitute the {{DATE}} placeholder with today's date
-  sed -i '' "s/{{DATE}}/$(date +%Y-%m-%d)/g" "[VAULT_PATH]/🏠 Home/About Me.md"
+  sed "s/{{DATE}}/$(date +%Y-%m-%d)/g" "$HOME/.claude/skills/ai-brain-starter/templates/Home/About Me.md" > "[VAULT_PATH]/🏠 Home/About Me.md"
   echo "created [VAULT_PATH]/🏠 Home/About Me.md from template"
 else
   echo "[VAULT_PATH]/🏠 Home/About Me.md already exists — preserving user content"

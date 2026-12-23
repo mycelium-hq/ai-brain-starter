@@ -25,6 +25,10 @@ param(
     [switch]$Force
 )
 
+# Started from PowerShell 7, Windows PowerShell 5.1 looks in 7's module folders first and
+# then has no Get-FileHash. Its own folder goes first.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+
 # UTF-8 output for emoji-containing paths (⚙️ Meta/...) and consistent line endings
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
@@ -185,6 +189,7 @@ if ($Vault -and (Test-Path -LiteralPath $Vault)) {
         $VaultScriptNames = @(
             "aggregate-sessions.py",
             "aggregate-decisions.py",
+            "_meta_resolver.py",
             "auto-wikilink.py",
             "build-journal-index.py",
             "graphify_dedupe_by_adjacency.py",

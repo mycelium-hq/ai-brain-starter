@@ -7,7 +7,7 @@ argument-hint: "[--metadata-only | --insights-only | --dry-run | --sample [N] | 
 
 # /second-brain-mapping
 
-> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). Shared starter files live at the repo root two levels up: `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
+> **`{SKILL_DIR}`** = this skill's own folder (locally: the directory this SKILL.md lives in; a served brain substitutes the real absolute path before you read this). **`{STARTER}`** = the starter's own folder, with the files the skills share: `{SKILL_DIR}/../ai-brain-starter` when it exists, otherwise `{SKILL_DIR}/../..`. If a path does not resolve, name the missing file and stop — never guess another location.
 
 Your vault is a database. This skill makes it queryable.
 
@@ -25,13 +25,13 @@ Phases 1, 2b and 4 are free. Phase 2 is expensive and opt-in. Phase 3 needs inte
 
 ## Setup
 
-Run once after cloning ai-brain-starter:
+Optional, for kinds of notes the starter doesn't know yet:
 
 ```
 /setup-vault-types
 ```
 
-Interactive wizard asks which doc types you have (journal, book, article, meeting, person, project, podcast, client, etc.) and installs the matching extractors. You can add custom types later by editing `scripts/extractors/schemas.yaml` or running `/setup-vault-types --add <name>`.
+It shows which kinds of notes you have (journal, book, article, meeting, person, etc.) and adds your own (podcast, client project). The built-in ones work without it: each reads only the notes whose `type:` names it.
 
 ## Usage
 
@@ -64,34 +64,15 @@ Follow in order. Do not skip.
 
 ### Step 1 — Context + per-phase recency check
 
-Run `date` for timestamp. Parse any argument flags.
+Run `date` for timestamp. Parse any argument flags. In every command, `[VAULT_PATH]` is the vault's full path.
 
-**Precheck: was `/setup-vault-types` run?** Before anything else, confirm the vault has at least one document-type extractor configured. Without this, Phase 1 runs silently on every file and reports "no extractor registered" for the user's entire vault — a classic cold-start bounce.
-
-```bash
-EXTRACTOR_DIR="$(pwd)/scripts/extractors"
-EXTRACTOR_COUNT=0
-if [[ -d "$EXTRACTOR_DIR" ]]; then
-  EXTRACTOR_COUNT=$(find "$EXTRACTOR_DIR" -maxdepth 1 -name '*.py' -not -name '_*' 2>/dev/null | wc -l | tr -d ' ')
-fi
-if [[ "$EXTRACTOR_COUNT" -eq 0 ]]; then
-  echo "No document-type extractors are configured yet."
-  echo "Run /setup-vault-types first — that wizard asks which kinds of notes"
-  echo "you take (journal, book, meeting, person, etc.) and installs the matching"
-  echo "extractors. Then re-run /second-brain-mapping."
-  exit 4
-fi
-```
-
-If this check fails, stop. Do not proceed to any phase. Tell the user to run `/setup-vault-types` and offer to invoke it for them.
-
-**Precheck 2: is graph scope bounded?** A vault that also stores its own tooling will graph that tooling as knowledge. Without a `.graphifyignore`, Phase 2 indexes scripts, config backups, agent memory and exported web assets, and Phase 3's gap report fills with bundle hashes and single letters instead of entities — unsafe to apply.
+**Precheck: is graph scope bounded?** A vault that also stores its own tooling will graph that tooling as knowledge. Without a `.graphifyignore`, Phase 2 indexes scripts, config backups, agent memory and exported web assets, and Phase 3's gap report fills with bundle hashes and single letters instead of entities — unsafe to apply.
 
 ```bash
-VAULT_IGNORE="$(pwd)/.graphifyignore"
+VAULT_IGNORE="[VAULT_PATH]/.graphifyignore"
 if [[ ! -f "$VAULT_IGNORE" ]]; then
   echo "No .graphifyignore at the vault root — graph scope is UNBOUNDED."
-  echo "Install the default from templates/graphifyignore.template,"
+  echo "Install the default from {STARTER}/templates/graphifyignore.template,"
   echo "then review it and add any generated indexes your tooling writes."
 fi
 ```
@@ -101,7 +82,7 @@ Install the template if it is absent, then tell the user what it excludes. Do no
 Read the state file to see what was done and when:
 
 ```bash
-STATE_FILE="$(vault-root)/⚙️ Meta/.second-brain-mapping-state.json"
+STATE_FILE="[VAULT_PATH]/⚙️ Meta/.second-brain-mapping-state.json"
 [[ -f "$STATE_FILE" ]] && cat "$STATE_FILE" || echo '{}'
 ```
 
@@ -120,7 +101,7 @@ State file format (JSON):
 **A stamp is NOT proof the artifact still exists.** `graphify-out/` is gitignored (a large, regenerable derived artifact should not bloat the repo). Untracked means it can vanish to ANY filesystem operation — a folder move, `git clean`, a disk cleanup — with zero trace, while this state file still says `phase_2_graphify: <date>`. The stamp then lies. Before honoring the graph-dependent stamps, PROBE THE FILE:
 
 ```bash
-python3 "$(vault-root)/scripts/graph-liveness-check.py" --heal
+python3 "{STARTER}/scripts/graph-liveness-check.py" --vault "[VAULT_PATH]" --heal
 ```
 
 - Exit `0` → graph present (or never built) — proceed normally.
@@ -153,7 +134,7 @@ p.write_text(json.dumps(d, indent=2))
 If Step 1 decided to skip, skip. Else:
 
 ```bash
-python3 "$(vault-root)/scripts/vault-metadata-extract.py" $FLAGS
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 "{STARTER}/scripts/vault-metadata-extract.py" $FLAGS
 ```
 
 On success, stamp `phase_1_metadata`. Report: X files written, Y already tagged, types with no registered extractor.
@@ -257,9 +238,9 @@ the Obsidian index. Tell the user to reload Obsidian (Cmd+R / Ctrl+R) so the ind
 If Step 1 decided to skip, skip. Else:
 
 ```bash
-python3 "$(vault-root)/scripts/graphify_wikilink_gaps.py"
+python3 "{STARTER}/scripts/graphify_wikilink_gaps.py" --vault-root "[VAULT_PATH]"
 if [[ -t 0 ]]; then
-  python3 "$(vault-root)/scripts/graphify_apply_wikilinks.py"
+  python3 "{STARTER}/scripts/graphify_apply_wikilinks.py" --vault-root "[VAULT_PATH]"
 else
   echo "Non-interactive: wikilink apply skipped. Run manually to review."
 fi
@@ -272,7 +253,7 @@ On success (both commands exit 0), stamp `phase_3_wikilinks`. If killed mid-run 
 If Step 1 decided to skip, skip. Else:
 
 ```bash
-python3 "$(vault-root)/scripts/vault-insight-engine.py" --top 5
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 "{STARTER}/scripts/vault-insight-engine.py" --top 5
 ```
 
 On success, stamp `phase_4_insights`. Read the top 5 findings aloud. Don't summarize — paste the report section verbatim so the user sees the raw signal.
@@ -280,8 +261,8 @@ On success, stamp `phase_4_insights`. Read the top 5 findings aloud. Don't summa
 **Scoping to a recent batch.** When Phase 2 only processed a subset of files (e.g. a `/graphify --update` of 200 new files), the same vault-wide patterns dominate every run. To surface insights specific to the batch instead, pass `--scope-files`:
 
 ```bash
-python3 "$(vault-root)/scripts/vault-insight-engine.py" \
-  --scope-files "$(vault-root)/path/to/file-list.txt" \
+VAULT_ROOT="[VAULT_PATH]" VAULT_ROOT_FORCE=1 python3 "{STARTER}/scripts/vault-insight-engine.py" \
+  --scope-files "[VAULT_PATH]/path/to/file-list.txt" \
   --scope-label "batch-YYYY-MM-DD" \
   --top 5
 ```
@@ -333,17 +314,17 @@ scripts/
     strategy.py negotiation_prep.py company.py
     daily_log.py talk.py travel.py goal.py
     playbook.py asset.py reference.py
-    # Add your own: extractors/<type>.py + entry in schemas.yaml
+
+<vault>/scripts/extractors/<type>.py   # your own types
 ```
 
-Each extractor module exports `AUTO_FIELDS` and `extract(filepath, body, fm, context) -> ExtractionResult`. The dispatcher auto-discovers any file in `extractors/` that has an `extract` function.
+Each extractor module exports `AUTO_FIELDS` and `extract(filepath, body, fm, context) -> ExtractionResult`. The dispatcher loads every file with an `extract` function from the starter's `extractors/` and from the vault's own `scripts/extractors/`; the vault's wins when both have a type.
 
 ## Adding your own type
 
-1. Edit `extractors/schemas.yaml` to declare your fields
-2. Copy an existing extractor (e.g., `book.py`) as template
-3. Rename, update logic, save as `extractors/<your_type>.py`
-4. Add `type: <your_type>` to any doc that qualifies
-5. Run `/second-brain-mapping --type <your_type>` to verify
+1. Copy an existing extractor (e.g., `{STARTER}/scripts/extractors/book.py`) as template
+2. Rename, update logic, save as `[VAULT_PATH]/scripts/extractors/<your_type>.py`
+3. Add `type: <your_type>` to any doc that qualifies
+4. Run `/second-brain-mapping --type <your_type>` to verify
 
 The framework doesn't care what types exist. It cares that each type declares its fields and ships an extractor.

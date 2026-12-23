@@ -403,8 +403,8 @@ HH:MM HH:MM  Event title (calendar)
 
 Tell the user the file was saved. Surface a closing line based on Floor:
 
-- **Low Floor (1-6, Shame family):** "Saved. Floor is low this morning. Hold yourself gently today. `/journal` will check in tonight."
-- **Mid Floor (7-24):** "Saved. Today's intention is set. `/journal` will check in tonight on the priorities + intention."
+- **Low Floor (1-18):** "Saved. Floor is low this morning. Hold yourself gently today. `/journal` will check in tonight."
+- **Mid Floor (19-24):** "Saved. Today's intention is set. `/journal` will check in tonight on the priorities + intention."
 - **High Floor (25-34):** "Saved. Starting at altitude. `/journal` tonight will mark whether it held."
 
 If the Floor changed significantly from yesterday's evening journal: surface the delta as one line. ("Yesterday closed on Frustration. This morning opens on Willingness. Notable.")

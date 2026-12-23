@@ -11,6 +11,12 @@ For full development history including internal refactors and bug fixes, see [`C
 
 ---
 
+## 2026-12-22: v1.7.0: safer notes, whole updates on Windows, and `/humanizer` runs again
+
+Your notes and choices survive updates, private sources stay off until you say yes, updates arrive whole on Windows (accents in the user name included), the journal holds you to what you choose, and `/humanizer` runs again. Installed from release 1.6.0? The next automatic update brings it. Notes: [`release-notes/v1.7.0.md`](release-notes/v1.7.0.md).
+
+---
+
 ## 2026-12-21: `/humanizer` runs again
 
 `/humanizer` could go in circles without ever running the writing pass. The humanizer skill now loads on its own and shows once in the slash menu. Already installed? The next automatic update fixes it, and there is nothing to do.

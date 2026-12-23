@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# utf8-stdout-ok: only warns on stderr, which escapes what the console can't show.
 """
 extractors/person.py — structured metadata for CRM entries.
 Type: `person`.
@@ -8,15 +9,23 @@ all journals for backlinks to this person, and for their name or `aliases:`
 written in plain text. Expensive per-file, cached per-run.
 """
 import os
+from pathlib import Path
 import re
 import sys
-import yaml
 
 from _base import (
-    VAULT, CRM_ROOT, iso_date_from, count_words, ExtractionResult,
+    VAULT, CRM_ROOT, iso_date_from, count_words, ExtractionResult, load_yaml,
     is_inside_vault, iter_vault_markdown, parse_frontmatter,
 )
 from _floors import floor_num_from_fm
+# After this folder's own modules: the parent has a different _floors.py.
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+try:
+    from _meta_resolver import find_journal_dir
+except ImportError:  # copied without its neighbour, or next to an older one
+    def find_journal_dir(vault):
+        names = ("📓 Journals", "Journals", "📔 Journal", "Journal", "📓 Diarios", "Diarios", "📓 Diario", "Diario")
+        return next((p for p in (Path(vault) / n for n in names) if p.is_dir()), None)
 from _lib.safe_read import safe_read_text
 
 
@@ -36,31 +45,11 @@ PUBLIC_FIGURE_RELATIONSHIP_HINTS = {
     "teacher", "public intellectual", "academic",
 }
 
-# Journals folder: self-locating, the same candidate list (and order) that
-# scripts/build-journal-index.py uses for /weekly and /monthly. The setup
-# interview creates a LOCALIZED folder on a non-English install ("📓 Diarios"
-# on Spanish, "📓 Diário" on Portuguese), and a hardcoded "📓 Journals" here
-# scanned a path that did not exist — silently: every person got
-# person_journal_mention_count = 0 and an empty person_floor_cooccurrence,
-# which in turn switched off the lucky-charm / drag-people / stale-relationship
-# sections of the insight engine for the whole vault. Pick the first candidate
-# that exists; fall back to the English default so the walk below still yields
-# nothing (rather than crashing) on a vault with no journal folder at all.
-_JOURNAL_CANDIDATES = (
-    "📓 Journals", "Journals",       # en (Phase 3 default)
-    "📔 Journal", "Journal",
-    "📓 Diarios", "Diarios",         # es (what Phase 1 tells the installer to create)
-    "📓 Diario", "Diario",           # es, singular variant
-    "📓 Diário", "Diário",           # pt
-)
 # JOURNALS_FOLDER: an operator whose journal folder is named outside the
 # candidate list can point at it directly, without editing code. Kept from
-# the branch that fixed this alongside the candidate list.
-JOURNALS_ROOT = os.environ.get("JOURNALS_FOLDER") or next(
-    (os.path.join(VAULT, c) for c in _JOURNAL_CANDIDATES
-     if os.path.isdir(os.path.join(VAULT, c))),
-    os.path.join(VAULT, _JOURNAL_CANDIDATES[0]),
-)
+# the branch that fixed this alongside the lookup.
+JOURNALS_ROOT = os.environ.get("JOURNALS_FOLDER") or str(
+    find_journal_dir(VAULT) or os.path.join(VAULT, "📓 Journals"))
 
 # This walk covers a VAULT, and a vault commonly lives in a cloud-synced folder
 # (Drive / iCloud / Dropbox). There, an ordinary-looking `.md` can be a
@@ -185,7 +174,7 @@ def _build_journal_index():
         if end == -1:
             continue
         try:
-            fm = yaml.safe_load(content[3:end]) or {}
+            fm = load_yaml(content[3:end]) or {}
         except Exception:
             continue
 

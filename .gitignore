@@ -8,6 +8,7 @@ __pycache__/
 **/.venv/
 *.bak
 .sync.log
+.vault-sync.log
 
 # Secrets: never commit these.
 .env

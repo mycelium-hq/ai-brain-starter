@@ -27,8 +27,9 @@
 # VAULT RESOLUTION (so it can run with zero args from the auto-update flow):
 #   1. --vault PATH
 #   2. $VAULT_ROOT
-#   3. parse ~/.claude/settings.json — the installed hooks embed the vault path
-#      (e.g. "<vault>/⚙️ Meta/scripts/session-end-hook.sh")
+#   3. heal-journal-guard.py --find-vault: the installed hooks, the vault named
+#      with --vault last time (~/.claude/.ai-brain-starter-vault), or the only
+#      vault on this computer
 #   If none resolve, this is a NON-FATAL no-op (logs the reason, exits 0): a box
 #   with no vault set up yet must not error during an auto-update.
 #
@@ -92,6 +93,7 @@ done
 # tests/integration/test_vault_script_sync.sh enforces import-closure.
 VAULT_SCRIPTS=(
   "_meta_resolver.py"          # shared meta-folder resolver (deterministic keystone)
+  "_vault_index.py"            # one-at-a-time, safe writes (dep of both aggregators)
   "_project_key.py"            # shared project-key resolver (dep of check-rule-conflicts.py)
   "_floors.py"                 # shared floor vocabulary (dep of build-journal-index.py)
   "_session_close_guard.sh"    # shared git-dir/index-lock resolver — sourced by BOTH
@@ -110,13 +112,15 @@ VAULT_SCRIPTS=(
   "write-hook.sh"              # PostToolUse(Write)-hook body
   "graph-context-hook.sh"      # UserPromptSubmit graph-routing hook body
   "build-journal-index.py"     # insights: journal index builder
+  "run-insights.sh"            # insights: the weekly and monthly report, by cron
+  "run-insights.ps1"           # the same for Windows Task Scheduler
   "journal-preflight.py"       # daily-journal Step 0: pulls every context source (stdlib-only; message/rescuetime fetchers optional, degrades honestly)
   "check-rule-conflicts.py"    # rule maintenance
   "drift-detection.py"         # rule / CLAUDE.md drift detection
   "passive-capture.py"         # instinct-engine passive capture (opt-in)
 )
 
-CREATED=(); UPDATED=(); BACKED_UP=(); SKIPPED=(); ABSENT=(); ERRORS=()
+CREATED=(); UPDATED=(); BACKED_UP=(); SKIPPED=(); ABSENT=(); ERRORS=(); KEPT=0
 
 note() { [ "$QUIET" -eq 1 ] || echo "$1"; }
 
@@ -244,39 +248,20 @@ _pick_python() {
 _pick_python || true
 
 # --- Resolve the vault root ---------------------------------------------------
-resolve_vault_from_settings() {
-  local settings="$HOME/.claude/settings.json"
-  [ -f "$settings" ] || return 1
+# One finder for every script: the installed hooks, then what setup recorded, then the
+# only vault on this computer.
+find_vault() {
   [ -n "$PY_CMD" ] || return 1
   # shellcheck disable=SC2086  # PY_ARGS is "" or "-3" (py launcher); word-splitting intended
-  "$PY_CMD" $PY_ARGS - "$settings" <<'PY' 2>/dev/null
-import json, re, sys
-try:
-    data = json.load(open(sys.argv[1], encoding="utf-8"))
-except Exception:
-    sys.exit(1)
-for _ev, groups in (data.get("hooks") or {}).items():
-    for g in groups:
-        for h in g.get("hooks", []):
-            cmd = h.get("command", "")
-            # The installed hook commands embed the absolute vault path right
-            # before the meta-folder + /scripts/. Grab the longest such prefix.
-            # POSIX root, Windows drive letter or UNC share, either separator -
-            # byte-identical to heal-journal-guard.py's _VAULT_FROM_CMD_RE (its
-            # self-test pins the parity) and to the copy in the .ps1 sibling.
-            m = re.search(r"((?:[A-Za-z]:)?[\\/][^'\"]+?)[\\/](?:⚙️ Meta|Meta)[\\/]scripts[\\/]", cmd)
-            if m:
-                print(m.group(1))
-                sys.exit(0)
-sys.exit(1)
-PY
+  "$PY_CMD" $PY_ARGS "$SCRIPT_DIR/heal-journal-guard.py" --find-vault 2>/dev/null
 }
 
+NAMED="$VAULT"
 if [ -z "$VAULT" ]; then VAULT="${VAULT_ROOT:-}"; fi
-if [ -z "$VAULT" ]; then VAULT="$(resolve_vault_from_settings || true)"; fi
+if [ -z "$VAULT" ]; then VAULT="$(find_vault || true)"; fi
 
 if [ -z "$VAULT" ] || [ ! -d "$VAULT" ]; then
-  note "sync-vault-scripts: no vault resolved (--vault / \$VAULT_ROOT / settings.json all empty) — skipping (non-fatal)."
+  note "sync-vault-scripts: no vault resolved (name it once with --vault and it is remembered) — skipping (non-fatal)."
   exit 0
 fi
 
@@ -294,6 +279,11 @@ if [ -z "$META" ]; then
   exit 0
 fi
 
+# Updates run with no --vault, so remember the one they named.
+if [ -n "$NAMED" ] && [ "$DRY_RUN" -eq 0 ]; then
+  { mkdir -p "$HOME/.claude" && (cd "$NAMED" && { pwd -W 2>/dev/null || pwd; }) > "$HOME/.claude/.ai-brain-starter-vault"; } 2>/dev/null || true
+fi
+
 DEST_DIR="$META/scripts"
 
 # Maintainer-safe: if the vault scripts dir is a symlink (live-editing the repo
@@ -306,6 +296,16 @@ fi
 if [ "$DRY_RUN" -eq 0 ]; then mkdir -p "$DEST_DIR" 2>/dev/null || {
   echo "sync-vault-scripts: cannot create $DEST_DIR" >&2; exit 2; }
 fi
+
+# True when the file is the kit's: a version listed in shipped-versions.txt, or a
+# session-end hook that still deletes waiting notes. Setup once had Claude type that
+# one out by hand, so it matches no list; it is backed up before being replaced.
+kit_has_shipped() {
+  local sum
+  sum="$(tr -d '\r' < "$2" | { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1)"
+  grep -q "^$sum  scripts/$1" "$STARTER_DIR/scripts/shipped-versions.txt" 2>/dev/null && return 0
+  [ "$1" = "session-end-hook.sh" ] && grep -q 'session_label: "update pending"' "$2" 2>/dev/null
+}
 
 # --- Sync one script: backup-on-diff, then copy (mirrors sync-skills.sh). ------
 sync_one() {
@@ -329,6 +329,16 @@ sync_one() {
     if cmp -s "$src" "$dest"; then
       return 0   # identical — no-op, no noise
     fi
+    # These three run as hooks, and a person may have their own under the same name.
+    # Only a copy the kit once shipped is replaced.
+    case "$name" in
+      session-end-hook.sh|write-hook.sh|graph-context-hook.sh)
+        if ! kit_has_shipped "$name" "$dest"; then
+          SKIPPED+=("$name (yours: you wrote or changed it, so it was left as it is. The kit's copy is $src)")
+          KEPT=$((KEPT+1))
+          return 0
+        fi ;;
+    esac
     if [ "$DRY_RUN" -eq 1 ]; then
       UPDATED+=("$name (would update; backup -> ${name}.bak-${STAMP})")
       return 0
@@ -396,6 +406,16 @@ for m in "${VAULT_LIB_MODULES[@]}"; do
   sync_one "_lib/$m" "$STARTER_DIR/hooks/_lib/$m" "$DEST_DIR/_lib/$m"
 done
 
+# A new session index can bring back notes the old one left out, so rebuild
+# Last Session.md as soon as it lands instead of at the next goodbye.
+case " ${UPDATED[*]:-} " in
+  *" aggregate-sessions.py "*)
+    if [ "$DRY_RUN" -eq 0 ]; then
+      # shellcheck disable=SC2086  # PY_ARGS is "" or "-3"; word-splitting intended
+      VAULT_ROOT="$VAULT" "$PY_CMD" $PY_ARGS "$DEST_DIR/aggregate-sessions.py" >/dev/null 2>&1 || true
+    fi ;;
+esac
+
 # --- Summary (to stdout + a discoverable vault-side log) ----------------------
 LOG_FILE="$DEST_DIR/.vault-script-sync.log"
 summary() {
@@ -425,7 +445,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   summary
 elif [ "$QUIET" -eq 1 ]; then
   summary >> "$LOG_FILE" 2>/dev/null || true
-  [ "$changed" -gt 0 ] && summary   # surface to stdout only when something changed
+  [ $((changed + KEPT)) -gt 0 ] && summary   # surface only changes, and files of theirs left alone
 else
   summary | tee -a "$LOG_FILE"
 fi
