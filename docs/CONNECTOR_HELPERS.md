@@ -35,7 +35,9 @@ A helper file is a plain file, so no connector with a key goes into one. The che
 
 - **Claude has to hand over the task.** The helper's description says when ("use for anything that needs the person's WhatsApp"). If Claude answers without handing over, say "use the WhatsApp helper".
 - **Apps and scripts that start Claude Code in strict MCP mode** (`--strict-mcp-config`) do not start helper connectors, and a moved connector is no longer in the list those apps read. If you use such an app, `restore` the connector.
+- **It moves only what answers.** `apply` starts each connector once and asks what tools it has. One that takes more than 15 seconds, or has no tools, stays in the list and `apply` says so.
+- **A very busy computer can still be too slow later.** Claude Code gives a helper's connector 30 seconds to start. If it is late, the helper says it "would be spawned with zero tools", and asking again in the same conversation does not help: open a new one. If it happens often, give it longer with `"env": {"MCP_TIMEOUT": "90000"}` in `~/.claude/settings.json` (90 seconds, for every connector).
 - **Helpers that come from a plugin** ignore connector settings, and managed settings that deny a connector skip it.
 - **Your hooks still fire.** A hook on `mcp__whatsapp__*` tools runs when the helper calls them (the WhatsApp auto-export hook keeps working).
-- **Measured on Claude Code 2.1.337 and 2.1.353, macOS and Linux.** On Windows the script changes nothing yet.
+- **Measured on Claude Code 2.1.337, 2.1.353 and 2.1.355, macOS and Linux.** On Windows the script changes nothing yet.
 - A connector that needs a browser sign-in inside the helper is not documented by Claude Code. The ones moved by default do not need it.

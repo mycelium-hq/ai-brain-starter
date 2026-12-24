@@ -58,6 +58,32 @@ exit "$rc"
 STUB
 chmod +x "$WORK/bin/claude"
 
+# A stand-in program that answers like a connector: apply starts each one once before it moves it. SILENT names a program
+# that starts and never answers, NO_TOOLS one that answers with an empty list. Each start and each call is written down.
+STARTS="$WORK/starts"; export STARTS
+cat > "$WORK/bin/uv" <<'STUB'
+#!/usr/bin/env python3
+import json, os, sys, time
+me = os.path.basename(sys.argv[0])
+def note(what): open(os.environ["STARTS"], "a").write(me + " " + what + "\n")
+note("start " + os.environ.get("BRIDGE_PORT", "-"))
+if os.environ.get("SILENT") == me:
+    open(os.environ["STARTS"] + ".pid", "w").write(str(os.getpid()))
+    time.sleep(60)
+print("a line that is not a message", flush=True)
+for line in sys.stdin:
+    m = json.loads(line)
+    if m["method"] == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": me, "version": "1"}}
+    elif m["method"] == "tools/list": r = {"tools": [] if os.environ.get("NO_TOOLS") == me else [{"name": "healthcheck", "inputSchema": {"type": "object"}}]}
+    else:
+        if "id" in m: note("call " + m["method"])
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+STUB
+chmod +x "$WORK/bin/uv"
+for name in npx slack-mcp wa-one wa-two imsg; do cp "$WORK/bin/uv" "$WORK/bin/$name"; done
+cp "$WORK/bin/uv" "$WORK/my-own.sh"
+
 # The values below are made up for this test. "mine" is a connector the script has not been checked with; "notes" holds a
 # key by its name; "argkey" holds one by its look; "tele" uses a reference the helper would not expand; slack's only
 # reference is the pass-through kind (NAME: "${NAME}"), which the helper does not need.
@@ -82,7 +108,7 @@ cp "$AGENTS/zed.md" "$WORK/zed.before"
 cp "$LIST" "$WORK/list.before"
 
 keys() { python3 -c 'import json,sys; print(" ".join(sorted(json.load(open(sys.argv[1]))["mcpServers"])))' "$LIST"; }
-run() { PATH="$WORK/bin:$PATH" python3 "$SCRIPT" --lang en "$@"; }
+run() { (cd "$WORK" && PATH="$WORK/bin:$PATH" python3 "$SCRIPT" --lang en "$@"); }
 # A new throwaway home whose list is read from stdin.
 fresh() {
   rm -rf "${WORK:?}/home"; sandbox_home "$WORK/home"
@@ -642,5 +668,27 @@ now, before = (json.load(open(p))["mcpServers"] for p in sys.argv[1:3])
 assert now == before, now
 PY
 then pass "restore brings it back from its backup as it was"; else fail "restore of a connector whose helper file is gone (rc=$rc)"; fi
+
+echo "== case 25: a connector that does not answer in time, or has no tools, never leaves the list; the others still move =="
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "wa-one"}, "imessage": {"command": "imsg"}, "slack": {"command": "slack-mcp"}}}
+JSON
+rm -f "$STARTS" "$STARTS.pid"
+OUT="$(SILENT=wa-one NO_TOOLS=imsg CONNECTOR_HELPERS_ANSWER_SECONDS=2 run apply)"; rc=$?
+if [ "$rc" = 1 ] && [ "$(keys)" = "imessage whatsapp" ] && [ "$(cat "$CALLS")" = "mcp remove --scope user slack" ]; then
+  pass "only the one that answered was taken out of the list"; else fail "apply moved one that does not answer (rc=$rc, list $(keys)): $OUT"; fi
+if [ ! -e "$AGENTS/whatsapp.md" ] && [ ! -e "$AGENTS/imessage.md" ] && [ -f "$AGENTS/slack.md" ] && [ "$(find "$BACKUPS" -name '*.json' | wc -l | tr -d ' ')" = 1 ]; then
+  pass "no helper file and no backup is left for the ones that stayed"; else fail "something was left behind"; fi
+if [ "$(grep -c "did not start and answer within 2 seconds" <<<"$OUT")" = 2 ]; then pass "it says why each one stayed"; else fail "no reason given: $OUT"; fi
+if ! kill -0 "$(cat "$STARTS.pid")" 2>/dev/null; then pass "the program that never answered was stopped"; else fail "the silent program is still running"; fi
+if ! grep -q " call " "$STARTS"; then pass "the check opens and lists: it never uses a tool"; else fail "the check called: $(cat "$STARTS")"; fi
+OUT="$(run apply)"
+if [ "$(keys)" = "" ] && [ -f "$AGENTS/whatsapp.md" ] && grep -q "in a new conversation ask for a health check" <<<"$OUT"; then
+  pass "once they answer, a later apply moves them and says how to try it"; else fail "a later apply did not move them: $OUT"; fi
+fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "no-such-program-here"}}}
+JSON
+run apply >/dev/null; rc=$?
+if [ "$rc" = 1 ] && [ "$(keys)" = "whatsapp" ] && [ ! -e "$CALLS" ]; then pass "a program that is not installed stays in the list"; else fail "a missing program was moved (rc=$rc)"; fi
 
 echo; echo "passed=$PASS failed=$FAIL"; [ "$FAIL" = 0 ]

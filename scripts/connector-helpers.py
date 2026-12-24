@@ -26,10 +26,12 @@ SAFETY. Reads ~/.claude.json, never writes it: every change goes through Claude 
 (`claude mcp remove` / `claude mcp add-json`), and what happened is decided by reading the list again, never by the
 command's exit code. Before a connector moves, its entry is saved in ~/.claude/connector-helpers-backup/ (readable only by
 you, never overwritten) and the move is written in ~/.claude/connector-helpers.json; `restore` puts the connector back.
+A connector moves only after its program was started once here and answered with its tools in time (see ANSWER_SECONDS).
 A damaged record of moves is never written over. An entry you added, a helper file you wrote and a connector that does
 not qualify are never touched. Nothing is moved without `apply`.
 
-KNOWN LIMITS (Claude Code, measured): helpers do not start their connector when Claude Code runs in strict MCP mode
+KNOWN LIMITS (Claude Code, measured): a helper's connector has 30 seconds to start (MCP_TIMEOUT changes it). One that is
+late leaves the helper without tools for the rest of that conversation. Helpers do not start their connector when Claude Code runs in strict MCP mode
 (some apps and scripts start it that way), for helpers that come from a plugin, or when the connector is denied by
 managed settings. Connectors in a project's own .mcp.json stay as they are.
 
@@ -50,9 +52,11 @@ import datetime
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import shutil
+import threading
 from pathlib import Path
 
 for _stream in (sys.stdout, sys.stderr):
@@ -86,6 +90,11 @@ STAMP = re.compile(r"^[0-9]{1,14}$")  # a number, a date or a time of day: no pa
 # The characters YAML and JavaScript both end a line at, which JSON leaves as they are. Built from numbers, so this file
 # never holds one itself.
 LINE_ENDS = {0x2028: "\\" + "u2028", 0x2029: "\\" + "u2029", 0x85: "\\" + "u0085"}
+
+# Claude Code gives a helper's connector 30 seconds to start (measured on 2.1.355: one that needs 35 leaves the helper with no
+# tools, and asking again in the same conversation does not start it again). A program that needs more than half of that
+# today would miss it on a busier day, so it stays. The variable is for the test.
+ANSWER_SECONDS = float(os.environ.get("CONNECTOR_HELPERS_ANSWER_SECONDS") or 15)
 
 # What the model reads when it decides whether to hand a task to the helper.
 KNOWN = {
@@ -121,6 +130,11 @@ TEXT = {
         "dry": "Would move {name}: helper file {path}, entry kept in a backup.",
         "moved": "Moved {name}: it now starts only when a task needs it. Backup: {backup}. Undo: python3 \"{script}\" restore {name}",
         "failed": "Could not move {name} ({why}). It is exactly where it was.",
+        "checking": "Starting {name} once to see that it answers...",
+        "try": "Try it: in a new conversation ask for a health check with each helper. If one says its tools are missing, undo it "
+               "with the command above.",
+        "why_answer": "it did not start and answer within {seconds} seconds. A helper gives it 30, so it could fail when this "
+                      "computer is busy. Try again when it is calmer",
         "why_remove": "Claude Code did not take it out of its list",
         "why_write": "the helper file could not be written",
         "why_add": "Claude Code did not put it back in its list",
@@ -181,6 +195,11 @@ TEXT = {
         "dry": "Movería {name}: archivo de ayudante {path}, entrada guardada en una copia de seguridad.",
         "moved": "Se movió {name}: ahora se inicia solo cuando una tarea lo necesita. Copia: {backup}. Deshacer: python3 \"{script}\" restore {name}",
         "failed": "No se pudo mover {name} ({why}). Está exactamente donde estaba.",
+        "checking": "Iniciando {name} una vez para ver que responde...",
+        "try": "Pruébalo: en una conversación nueva pide una revisión de estado con cada ayudante. Si uno dice que le faltan sus "
+               "herramientas, deshazlo con el comando de arriba.",
+        "why_answer": "no se inició ni respondió en {seconds} segundos. Un ayudante le da 30, así que podría fallar cuando este "
+                      "computador esté ocupado. Inténtalo de nuevo cuando esté más tranquilo",
         "why_remove": "Claude Code no lo quitó de su lista",
         "why_write": "no se pudo escribir el archivo de ayudante",
         "why_add": "Claude Code no lo devolvió a su lista",
@@ -577,6 +596,66 @@ def claude(*args):
         return None
 
 
+def answers(entry):
+    """Whether the connector's program, started the way a helper starts it, says what tools it has within ANSWER_SECONDS. It
+    only opens and lists: no tool is called, and nothing it prints is shown."""
+    env = dict(os.environ)
+    env.update((str(k), str(v)) for k, v in env_of(without_passthrough(entry)).items())
+    try:
+        program = subprocess.Popen([entry["command"]] + [str(a) for a in args_of(entry)], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+    except (OSError, ValueError):
+        return False
+    has_tools, over = threading.Event(), threading.Event()
+
+    def send(message):
+        program.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+        program.stdin.flush()
+
+    def talk():
+        try:
+            send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "connector-helpers", "version": "1"}}})
+            for line in program.stdout:
+                try:
+                    reply = json.loads(line.decode("utf-8", "replace"))
+                except ValueError:
+                    continue  # some programs print other lines first
+                if not isinstance(reply, dict) or not ("result" in reply or "error" in reply):
+                    continue
+                if reply.get("id") == 1 and "result" in reply:
+                    send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+                    send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+                    continue
+                result = reply.get("result")
+                if reply.get("id") == 2 and isinstance(result, dict) and result.get("tools"):
+                    has_tools.set()
+                return
+        except (OSError, ValueError):
+            pass
+        finally:
+            over.set()
+
+    threading.Thread(target=talk, daemon=True).start()
+    over.wait(ANSWER_SECONDS)
+    ok = has_tools.is_set()
+    try:
+        program.stdin.close()  # how Claude Code ends one: most programs stop by themselves here
+    except OSError:
+        pass
+    for stop in (None, signal.SIGTERM, signal.SIGKILL):
+        try:
+            if stop is not None:
+                os.killpg(program.pid, stop)  # its own group: the program and what it started, nothing else
+            program.wait(3)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+        except OSError:
+            break
+    return ok
+
+
 # --- the steps ----------------------------------------------------------------------------------------------------------
 
 
@@ -657,9 +736,14 @@ def cmd_apply(place, lang, only, dry_run):
         return 2
     moved = state.setdefault("moved", {})
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S")
-    code = 0
+    code, any_moved = 0, False
     for name in todo:
         entry, helper, backup = servers[name], place.helper(name), None
+        print(say(lang, "checking", name=name), flush=True)
+        if not answers(entry):  # before anything is written or taken out of the list
+            print(say(lang, "failed", name=name, why=say(lang, "why_answer", seconds=int(ANSWER_SECONDS))))
+            code = 1
+            continue
         try:
             backup = write_new(place.backups, "{0}-{1}".format(name, stamp), json.dumps(
                 {"name": name, "scope": "user", "saved_at": now(), "entry": entry}, indent=2, ensure_ascii=False) + "\n")
@@ -687,6 +771,9 @@ def cmd_apply(place, lang, only, dry_run):
             code = 1
             continue
         print(say(lang, "moved", name=name, backup=backup, script=script))
+        any_moved = True
+    if any_moved:
+        print(say(lang, "try"))
     return code
 
 
