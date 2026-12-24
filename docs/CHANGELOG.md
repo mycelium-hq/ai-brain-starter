@@ -9,6 +9,20 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-24: Connectors that run a program start only when a task needs them
+
+**Who this affects:** anyone with a WhatsApp, iMessage or Slack connector that runs a program on their computer.
+
+- **Before:** every Claude Code conversation started each of those programs, used or not. In one measurement over two weeks, 88% of conversations used no connector, and twelve open conversations were running 75 connector programs (about 660 MB).
+- **Now:** one command moves each into a helper that starts only when a task needs the connector and stops when the task ends. Nothing moves unless you run it. The installer prints a one-time offer, and setup asks once.
+- **See it first:** `python3 ~/.claude/skills/ai-brain-starter/scripts/connector-helpers.py plan` says what would move and why each of the others stays. `apply` moves them and keeps a backup of each. `restore --all` puts everything back with the settings it had. If a move or the way back is ever cut short, the backup and a record written before each move still lead back. If a helper file is deleted or edited by hand later, `plan` says nothing this script made starts that connector any more, and `restore NAME` brings it back (a file you edited is left as it is, so it can run twice: delete it if you do not want that).
+- **Stays as it is:** cloud connectors (Granola, Google), any connector whose settings hold something that looks like a key, even inside a web address (its path, its query, after a `#`), a header or a JSON setting (when in doubt it stays; a folder location made of words is not a key; the check goes by shape, so read `plan` before `apply`), a connector whose name differs from another's only by capital letters or that a helper file made earlier already carries (restoring the earlier one changes nothing until you rename or remove the new one), any connector this has not been checked with (unless you name it), entries in a project's own `.mcp.json`, and any helper file you wrote.
+- **It checks first:** `apply` starts each connector once, and one that does not answer within 15 seconds stays where it is.
+- **With Mycelium Studio:** Studio starts connectors from the same list and would lose a moved one, so nothing moves there unless you name it.
+- **Limits:** apps that start Claude Code in strict MCP mode do not start helper connectors, so `restore` a connector if you use one. Not on Windows yet. Details in `docs/CONNECTOR_HELPERS.md`.
+
+---
+
 ## 2026-12-23: A new Mac install no longer says "Something is broken"
 
 **Who this affects:** anyone installing on a Mac or Linux, and anyone who runs `/diagnose`.

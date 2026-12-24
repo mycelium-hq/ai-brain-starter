@@ -47,7 +47,8 @@ A common install graph:
 
 1. Vault first. Follow the install guide. Get the directory structure + skills + CLAUDE.md scaffolding in place.
 2. Add MCPs by use case. If you live in Slack, add `slack-mcp`. If you take notes from voice notes, add `whatsapp-mcp` or `imessage-mcp`. If you fundraise, add `investor-relations-mcp`.
-3. Wire each MCP into `<vault>/.mcp.json`. Restart Claude Code. Verify with `claude mcp list`.
+3. Add each MCP with `claude mcp add --scope user` (or wire it into `<vault>/.mcp.json`). Restart Claude Code. Verify with `claude mcp list`.
+4. Optional: a connector that runs a program on your computer (WhatsApp, iMessage, Slack) is started by every Claude Code conversation, used or not. `python3 ~/.claude/skills/ai-brain-starter/scripts/connector-helpers.py plan` shows how to start it only when a task needs it. See [CONNECTOR_HELPERS.md](CONNECTOR_HELPERS.md).
 
 Each MCP's `SETUP.md` carries the per-service auth flow. None of them require a hosted backend or paid plan unless explicitly noted.
 

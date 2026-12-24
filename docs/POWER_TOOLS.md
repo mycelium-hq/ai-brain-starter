@@ -298,7 +298,7 @@ See [`docs/TOKEN_OPTIMIZATION.md`](TOKEN_OPTIMIZATION.md) for the full routing g
 
 ## MCP servers
 
-MCP (Model Context Protocol) servers extend Claude Code with structured tool access to external systems. Add them with `claude mcp add --scope user` (Claude Code does not read `~/.claude/.mcp.json`).
+MCP (Model Context Protocol) servers extend Claude Code with structured tool access to external systems. Add them with `claude mcp add --scope user` (Claude Code does not read `~/.claude/.mcp.json`). Ones that run a program on your computer can start only when a task needs them: see [CONNECTOR_HELPERS.md](CONNECTOR_HELPERS.md).
 
 ### Granola — meeting transcript export
 

@@ -2332,6 +2332,14 @@ else
   register_granola_mcp
 fi  # end corporate-profile MCP gate
 
+# tickets#938: every Claude Code conversation starts each connector that runs a program on this computer, used or not.
+# Offer ONCE to start each only when a task needs it. The offer only prints text: nothing is moved unless the person runs
+# `apply`. It never fails the install, and an older copy of the skill without the script skips it.
+CONNECTOR_HELPERS="$SKILL_DIR/scripts/connector-helpers.py"
+if [[ -f "$CONNECTOR_HELPERS" ]] && [[ "$DRY_RUN" -eq 0 ]]; then
+  "$PY" "$CONNECTOR_HELPERS" --lang "$([[ "$LANG_CODE" == "es" ]] && echo es || echo en)" offer 2>/dev/null | tee -a "$BOOTSTRAP_LOG" || true
+fi
+
 # ───────────────────────────────────────────────────────────────────────────────
 # Marketplaces + enabled plugins (settings.json)
 # SAFETY: backup settings.json first. setdefault() never clobbers existing

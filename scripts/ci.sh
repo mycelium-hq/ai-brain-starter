@@ -721,6 +721,7 @@ INTEGRATION_TESTS=(
   # tickets#8444: /connect-github, the guided GitHub sign-in, run against a fake
   # gh so no real login, clipboard or browser is touched.
   test_connect_github
+  test_connector_helpers
 )
 # ---- Gate-coverage invariant -------------------------------------------------
 # The list above is an explicit allow-list, and allow-lists rot: a new

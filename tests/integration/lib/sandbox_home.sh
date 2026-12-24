@@ -72,6 +72,9 @@ sandbox_home() {
   # resolve straight back to the real profile.
   export HOMEDRIVE=""
   export HOMEPATH=""
+  # Claude Code's whole config folder moves with this variable, and the scripts that read it prefer it to HOME: a
+  # developer's value left in place would send a sandboxed test into their real config folder (tickets#938).
+  unset CLAUDE_CONFIG_DIR
 }
 
 # run_sandboxed DIR CMD [ARGS...] — run one command under a sandboxed home.
@@ -98,7 +101,7 @@ run_sandboxed() {
     return 2
   fi
   shift
-  env -u VAULT_ROOT \
+  env -u VAULT_ROOT -u CLAUDE_CONFIG_DIR \
       HOME="$d" \
       USERPROFILE="$(_sandbox_native_path "$d")" \
       HOMEDRIVE="" HOMEPATH="" \
