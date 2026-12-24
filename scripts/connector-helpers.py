@@ -57,6 +57,7 @@ import subprocess
 import sys
 import shutil
 import threading
+import time
 from pathlib import Path
 
 for _stream in (sys.stdout, sys.stderr):
@@ -95,6 +96,7 @@ LINE_ENDS = {0x2028: "\\" + "u2028", 0x2029: "\\" + "u2029", 0x85: "\\" + "u0085
 # tools, and asking again in the same conversation does not start it again). A program that needs more than half of that
 # today would miss it on a busier day, so it stays. The variable is for the test.
 ANSWER_SECONDS = float(os.environ.get("CONNECTOR_HELPERS_ANSWER_SECONDS") or 15)
+ANSWER_BYTES = 8 * 1024 * 1024  # more than any list of tools
 
 # What the model reads when it decides whether to hand a task to the helper.
 KNOWN = {
@@ -133,8 +135,8 @@ TEXT = {
         "checking": "Starting {name} once to see that it answers...",
         "try": "Try it: in a new conversation ask for a health check with each helper. If one says its tools are missing, undo it "
                "with the command above.",
-        "why_answer": "it did not start and answer within {seconds} seconds. A helper gives it 30, so it could fail when this "
-                      "computer is busy. Try again when it is calmer",
+        "why_answer": "started once, it did not list its tools within {seconds} seconds: it is not working, or this computer is "
+                      "too busy right now. Check that it works, or try again later",
         "why_remove": "Claude Code did not take it out of its list",
         "why_write": "the helper file could not be written",
         "why_add": "Claude Code did not put it back in its list",
@@ -198,8 +200,8 @@ TEXT = {
         "checking": "Iniciando {name} una vez para ver que responde...",
         "try": "Pruébalo: en una conversación nueva pide una revisión de estado con cada ayudante. Si uno dice que le faltan sus "
                "herramientas, deshazlo con el comando de arriba.",
-        "why_answer": "no se inició ni respondió en {seconds} segundos. Un ayudante le da 30, así que podría fallar cuando este "
-                      "computador esté ocupado. Inténtalo de nuevo cuando esté más tranquilo",
+        "why_answer": "al iniciarlo una vez, no mostró sus herramientas en {seconds} segundos: no está funcionando, o este "
+                      "computador está muy ocupado ahora. Revisa que funcione o inténtalo más tarde",
         "why_remove": "Claude Code no lo quitó de su lista",
         "why_write": "no se pudo escribir el archivo de ayudante",
         "why_add": "Claude Code no lo devolvió a su lista",
@@ -616,7 +618,12 @@ def answers(entry):
         try:
             send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                 "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "connector-helpers", "version": "1"}}})
-            for line in program.stdout:
+            read = 0
+            while read < ANSWER_BYTES:  # a program that floods its output is not a connector that answers
+                line = program.stdout.readline(ANSWER_BYTES - read)
+                if not line:
+                    return
+                read += len(line)
                 try:
                     reply = json.loads(line.decode("utf-8", "replace"))
                 except ValueError:
@@ -636,23 +643,23 @@ def answers(entry):
         finally:
             over.set()
 
-    threading.Thread(target=talk, daemon=True).start()
-    over.wait(ANSWER_SECONDS)
-    ok = has_tools.is_set()
     try:
-        program.stdin.close()  # how Claude Code ends one: most programs stop by themselves here
-    except OSError:
-        pass
-    for stop in (None, signal.SIGTERM, signal.SIGKILL):
+        threading.Thread(target=talk, daemon=True).start()
+        over.wait(ANSWER_SECONDS)
+        ok = has_tools.is_set()
         try:
-            if stop is not None:
-                os.killpg(program.pid, stop)  # its own group: the program and what it started, nothing else
+            program.stdin.close()  # how Claude Code ends one: most programs stop by themselves here
             program.wait(3)
-            break
-        except subprocess.TimeoutExpired:
-            continue
-        except OSError:
-            break
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    finally:  # also when the person stops this script: whatever the program started ends with it, and nothing else does
+        for stop in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(program.pid, stop)  # its own group, made for this check
+                program.wait(1)
+                time.sleep(0.2)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
     return ok
 
 

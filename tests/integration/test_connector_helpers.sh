@@ -67,9 +67,16 @@ import json, os, sys, time
 me = os.path.basename(sys.argv[0])
 def note(what): open(os.environ["STARTS"], "a").write(me + " " + what + "\n")
 note("start " + os.environ.get("BRIDGE_PORT", "-"))
+if os.environ.get("CHILD") == me:  # a program that starts another one, which ignores being asked to stop
+    import subprocess
+    kid = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)"])
+    open(os.environ["STARTS"] + ".child", "w").write(str(kid.pid))
+if os.environ.get("CRASH") == me: sys.exit(1)
+if os.environ.get("FLOOD") == me:
+    while True: sys.stdout.write("x" * 65536)
 if os.environ.get("SILENT") == me:
     open(os.environ["STARTS"] + ".pid", "w").write(str(os.getpid()))
-    time.sleep(60)
+    time.sleep(120)
 print("a line that is not a message", flush=True)
 for line in sys.stdin:
     m = json.loads(line)
@@ -679,7 +686,7 @@ if [ "$rc" = 1 ] && [ "$(keys)" = "imessage whatsapp" ] && [ "$(cat "$CALLS")" =
   pass "only the one that answered was taken out of the list"; else fail "apply moved one that does not answer (rc=$rc, list $(keys)): $OUT"; fi
 if [ ! -e "$AGENTS/whatsapp.md" ] && [ ! -e "$AGENTS/imessage.md" ] && [ -f "$AGENTS/slack.md" ] && [ "$(find "$BACKUPS" -name '*.json' | wc -l | tr -d ' ')" = 1 ]; then
   pass "no helper file and no backup is left for the ones that stayed"; else fail "something was left behind"; fi
-if [ "$(grep -c "did not start and answer within 2 seconds" <<<"$OUT")" = 2 ]; then pass "it says why each one stayed"; else fail "no reason given: $OUT"; fi
+if [ "$(grep -c "did not list its tools within 2 seconds" <<<"$OUT")" = 2 ]; then pass "it says why each one stayed"; else fail "no reason given: $OUT"; fi
 if ! kill -0 "$(cat "$STARTS.pid")" 2>/dev/null; then pass "the program that never answered was stopped"; else fail "the silent program is still running"; fi
 if ! grep -q " call " "$STARTS"; then pass "the check opens and lists: it never uses a tool"; else fail "the check called: $(cat "$STARTS")"; fi
 OUT="$(run apply)"
@@ -690,5 +697,26 @@ fresh <<'JSON'
 JSON
 run apply >/dev/null; rc=$?
 if [ "$rc" = 1 ] && [ "$(keys)" = "whatsapp" ] && [ ! -e "$CALLS" ]; then pass "a program that is not installed stays in the list"; else fail "a missing program was moved (rc=$rc)"; fi
+
+echo "== case 26: whatever the check started ends with it, however the program ends =="
+gone() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.3; done; return 1; }
+one() { fresh <<'JSON'
+{"mcpServers": {"whatsapp": {"command": "wa-one"}}}
+JSON
+  rm -f "$STARTS" "$STARTS.pid" "$STARTS.child"; }
+one; CHILD=wa-one run apply >/dev/null
+if [ "$(keys)" = "" ] && gone "$(cat "$STARTS.child")"; then pass "a program that answers and ends by itself leaves no child running"; else fail "its child is still running"; fi
+one; CHILD=wa-one CRASH=wa-one run apply >/dev/null
+if [ "$(keys)" = "whatsapp" ] && gone "$(cat "$STARTS.child")"; then pass "a program that crashes leaves no child running and stays in the list"; else fail "crash: child left or connector moved"; fi
+one; FLOOD=wa-one run apply >/dev/null
+if [ "$(keys)" = "whatsapp" ]; then pass "a program that floods its output stays in the list"; else fail "flood: connector moved"; fi
+one
+(cd "$WORK" && CHILD=wa-one SILENT=wa-one PATH="$WORK/bin:$PATH" exec python3 -c 'import signal, sys, runpy
+signal.signal(signal.SIGINT, signal.default_int_handler)  # a background job starts with Ctrl-C ignored
+sys.argv = [sys.argv[1], "--lang", "en", "apply"]; runpy.run_path(sys.argv[0], run_name="__main__")' "$SCRIPT" >/dev/null 2>&1) & APPLY=$!
+for _ in $(seq 1 100); do [ -s "$STARTS.pid" ] && break; sleep 0.1; done
+kill -INT "$APPLY"; wait "$APPLY" 2>/dev/null
+if [ -s "$STARTS.pid" ] && gone "$(cat "$STARTS.pid")" && gone "$(cat "$STARTS.child")" && [ "$(keys)" = "whatsapp" ]; then
+  pass "stopping apply halfway stops the program and its child, and nothing moved"; else fail "Ctrl-C left something running or moved it"; fi
 
 echo; echo "passed=$PASS failed=$FAIL"; [ "$FAIL" = 0 ]
