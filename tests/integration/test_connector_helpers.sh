@@ -699,7 +699,7 @@ run apply >/dev/null; rc=$?
 if [ "$rc" = 1 ] && [ "$(keys)" = "whatsapp" ] && [ ! -e "$CALLS" ]; then pass "a program that is not installed stays in the list"; else fail "a missing program was moved (rc=$rc)"; fi
 
 echo "== case 26: whatever the check started ends with it, however the program ends =="
-gone() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.3; done; return 1; }
+gone() { for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.3; done; return 1; }
 one() { fresh <<'JSON'
 {"mcpServers": {"whatsapp": {"command": "wa-one"}}}
 JSON
