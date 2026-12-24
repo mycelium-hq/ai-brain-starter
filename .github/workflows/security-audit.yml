@@ -124,8 +124,14 @@ jobs:
             (
               set -e
               cd "$d"
+              # pillow 13.0.0, the latest, has GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) and no fixed release yet: integer
+              # division in PIL.ImageMath can crash the process. Only nano-banana installs pillow, and it uses only
+              # PIL.Image, never ImageMath. The fix is planned for 13.1.0. Re-check by 2027-01-08 and drop this waiver.
+              waive=""
+              if [ "$d" = skills/nano-banana ]; then waive="--ignore-vuln GHSA-rr9w-vmjp-9cg9"; fi
               if [ -f requirements.txt ]; then
-                pip-audit --requirement requirements.txt
+                # shellcheck disable=SC2086  # empty, or two words on purpose
+                pip-audit --requirement requirements.txt $waive
               elif [ -f pyproject.toml ]; then
                 # A fresh temp file per sub-project. The old matrix gave each
                 # dir its own runner, so a fixed /tmp path was safe; sharing one
