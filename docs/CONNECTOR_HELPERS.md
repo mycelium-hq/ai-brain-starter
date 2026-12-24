@@ -34,6 +34,7 @@ A helper file is a plain file, so no connector with a key goes into one. The che
 ## What to know
 
 - **Claude has to hand over the task.** The helper's description says when ("use for anything that needs the person's WhatsApp"). If Claude answers without handing over, say "use the WhatsApp helper".
+- **Mycelium Studio** starts connectors from the same list, by itself and only when a chat needs one. It does not read helper files, so a moved connector is gone from Studio. Where Studio is installed, nothing moves unless you name the connector: `apply --only NAME`.
 - **Apps and scripts that start Claude Code in strict MCP mode** (`--strict-mcp-config`) do not start helper connectors, and a moved connector is no longer in the list those apps read. If you use such an app, `restore` the connector.
 - **It moves only what answers.** `apply` starts each connector once and asks what tools it has. One that takes more than 15 seconds, or has no tools, stays in the list and `apply` says so.
 - **A very busy computer can still be too slow later.** Claude Code gives a helper's connector 30 seconds to start. If it is late, the helper says it "would be spawned with zero tools", and asking again in the same conversation does not help. Open a new one when the computer is calmer. If it happens often, give it longer with `"env": {"MCP_TIMEOUT": "90000"}` in `~/.claude/settings.json` (90 seconds, for every connector).

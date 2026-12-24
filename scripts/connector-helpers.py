@@ -119,6 +119,8 @@ TEXT = {
         "name": "its name cannot be used for a helper file, so it stays",
         "reserved": "that name is one Claude Code already uses for its own helpers, so it stays",
         "nocommand": "it has no program to start, so it stays",
+        "studio": "Mycelium Studio on this computer starts its connectors from the same list, and it would lose this one, so it "
+                  "stays. To move it anyway: apply --only {name}",
         "unknown": "not one of the connectors this has been checked with (WhatsApp, iMessage, Slack), so it stays. "
                    "To move it anyway: python3 connector-helpers.py apply --only {name}",
         "windows": "Not on Windows yet: it has only been measured on macOS and Linux. Nothing was changed.",
@@ -184,6 +186,8 @@ TEXT = {
         "name": "su nombre no sirve para un archivo de ayudante, así que se queda",
         "reserved": "ese nombre ya lo usa Claude Code para sus propios ayudantes, así que se queda",
         "nocommand": "no tiene un programa que iniciar, así que se queda",
+        "studio": "Mycelium Studio en este computador inicia sus conectores desde la misma lista y perdería este, así que se "
+                  "queda. Para moverlo de todos modos: apply --only {name}",
         "unknown": "no es uno de los conectores con los que se ha probado esto (WhatsApp, iMessage, Slack), así que se queda. "
                    "Para moverlo de todos modos: python3 connector-helpers.py apply --only {name}",
         "windows": "Todavía no en Windows: solo se ha medido en macOS y Linux. No se cambió nada.",
@@ -255,6 +259,9 @@ class Place(object):
         self.agents = self.config / "agents"
         self.state = self.config / "connector-helpers.json"
         self.backups = self.config / "connector-helpers-backup"
+        # Mycelium Studio starts connectors from the same list, by name and only when a chat needs one. It does not read helper
+        # files, so a connector that leaves the list is gone from Studio.
+        self.studio = (home / "Library" / "Application Support" / "Mycelium Studio").is_dir()
 
     def helper(self, name):
         return self.agents / (name + ".md")
@@ -516,6 +523,8 @@ def classify(name, entry, place, moved, picked, names):
         return "stay", "secret", {"where": where}
     if helper == "other":
         return "stay", "clash", {"name": name}
+    if place.studio and name not in picked:
+        return "stay", "studio", {"name": name}
     if name.lower() not in KNOWN and name not in picked:
         return "stay", "unknown", {"name": name}
     return "move", "move", {}

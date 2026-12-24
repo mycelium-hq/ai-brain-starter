@@ -719,4 +719,12 @@ kill -INT "$APPLY"; wait "$APPLY" 2>/dev/null
 if [ -s "$STARTS.pid" ] && gone "$(cat "$STARTS.pid")" && gone "$(cat "$STARTS.child")" && [ "$(keys)" = "whatsapp" ]; then
   pass "stopping apply halfway stops the program and its child, and nothing moved"; else fail "Ctrl-C left something running or moved it"; fi
 
+echo "== case 27: Mycelium Studio reads the same list: nothing moves by itself where it is installed =="
+one; mkdir -p "$HOME/Library/Application Support/Mycelium Studio"
+OUT="$(run plan)"; OFFER="$(run offer)"; run apply >/dev/null
+if [ "$(keys)" = "whatsapp" ] && [ ! -e "$CALLS" ] && [ ! -e "$AGENTS/whatsapp.md" ] && [ -z "$OFFER" ] && grep -q "Mycelium Studio" <<<"$OUT"; then
+  pass "plan says why, there is no offer and apply moves nothing"; else fail "it would leave Studio without the connector: $OUT$OFFER"; fi
+run apply --only whatsapp >/dev/null
+[ "$(keys)" = "" ] && [ -f "$AGENTS/whatsapp.md" ] && pass "naming it moves it anyway" || fail "--only did not move it"
+
 echo; echo "passed=$PASS failed=$FAIL"; [ "$FAIL" = 0 ]
