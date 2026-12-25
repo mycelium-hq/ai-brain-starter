@@ -18,6 +18,7 @@ stub id '[ "${1:-}" = "-u" ] && { echo 501; exit; }; echo "staff everyone admin"
 stub profiles 'printf "Enrolled via DEP: %s\nMDM enrollment: %s\n" "${DEP:-No}" "${MDM:-No}"'
 fails=0
 check() { if eval "$1"; then echo "  ok   $2"; else echo "  FAIL $2"; sed 's/^/       /' "$TMP/out"; fails=$((fails+1)); fi; }
+# shellcheck disable=SC2034  # RC is read inside check, through eval
 run() { run_sandboxed "$TMP/home" env USER=student LANG=en_US.UTF-8 PATH="$TMP/bin:$PATH" "$@" bash "$SRC" > "$TMP/out" 2>&1; RC=$?; }
 
 run
@@ -44,7 +45,7 @@ for where in "Library/Application Support/obsidian" ".config/obsidian" "snap/obs
   run_sandboxed "$H" env -u OBSIDIAN_CONFIG -u APPDATA LC_ALL=C python3 "$VAULTS" > "$TMP/out" 2>&1
   check '[ "$(cat "$TMP/out")" = "$H/Mi cerebro 🧠" ]' "the notes folder is found from $where"
 done
-mkdir -p "$TMP/none"; run_sandboxed "$TMP/none" env -u OBSIDIAN_CONFIG -u APPDATA python3 "$VAULTS" > "$TMP/out" 2>&1; RC=$?
-check '[ "$RC" -eq 0 ] && [ ! -s "$TMP/out" ]' "with no list it prints nothing"
+mkdir -p "$TMP/none"; run_sandboxed "$TMP/none" env -u OBSIDIAN_CONFIG -u APPDATA python3 "$VAULTS" > "$TMP/out" 2>&1 || echo "it failed" >> "$TMP/out"
+check '[ ! -s "$TMP/out" ]' "with no list it prints nothing"
 [ "$fails" -eq 0 ] && { echo "PASS: test_preflight_new_student_mac"; exit 0; }
 echo "$fails check(s) failed"; exit 1
