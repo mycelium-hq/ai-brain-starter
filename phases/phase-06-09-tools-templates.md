@@ -1,15 +1,6 @@
 ## Phase 6: Tool Routing
 
-Ask: "What tools do you already use day to day? I want to know so I route tasks to the right tool instead of doing everything here. Things like:
-- Research: Perplexity, Google, ChatGPT?
-- Design: Canva, Figma?
-- Project management: Linear, Notion, Asana?
-- CRM/Sales: HubSpot, Apollo?
-- Meetings: Granola, Otter, Fireflies?
-- Writing/websites: Framer, Substack, Ghost?
-- Anything else?"
-
-Build a Tool Routing section for their CLAUDE.md based on what they use. Include ALL their tools, plus defaults for gaps:
+Don't ask again: they told you which apps they use in Phase 4, question 3. Build a Tool Routing section for their CLAUDE.md from that answer. Include ALL their tools, plus defaults for gaps:
 
 ```markdown
 ## Tool Routing — Use the right tool for the job
