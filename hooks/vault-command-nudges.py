@@ -78,7 +78,7 @@ except Exception:
     # hooks/_lib, and a client machine gets whichever landed), which is exactly
     # when a guard must still hold. Name-free by construction: a vault is any
     # ancestor holding a Meta-suffixed folder -- the same rule
-    # validate-handoff-frontmatter.py already applies in this repo.
+    # hooks/_lib/vault_root.py applies.
     def vault_root_for(target: Path):  # type: ignore
         try:
             here = Path(target).resolve()

@@ -6,7 +6,7 @@
 #   A globally-exported VAULT_ROOT names exactly ONE vault. Code that reads it
 #   naively fails two ways, both silently: UNSET it defaults to ~/vault (inert on
 #   every vault not literally named "vault"), and SET it overrides the vault the
-#   caller actually meant. hooks/validate-handoff-frontmatter.py shipped that way
+#   caller actually meant. A handoff check (since removed) shipped that way
 #   and was inert on every install (#375/#404).
 #
 #   The guard is the third layer of immediate remediation -> per-script hardening

@@ -258,8 +258,7 @@ def find_meta_vault_root(start: Path) -> Path | None:
     and most vaults never declare a close cascade, so keying per-file detection
     on that heading would leave the hook inert on exactly the vaults it exists
     to cover. A Meta-suffixed folder is the same signature
-    scripts/_meta_resolver.py and hooks/validate-handoff-frontmatter.py already
-    key on, so all three agree on what "a vault" means.
+    scripts/_meta_resolver.py already keys on, so both agree on what "a vault" means.
 
     `start` may be a FILE: iterdir() on a non-directory raises OSError, which
     is caught, so the walk simply continues at the parent. That makes one
@@ -293,8 +292,7 @@ def find_meta_vault_root(start: Path) -> Path | None:
 def vault_root_for(target: Path) -> Path | None:
     """Vault root governing `target`: detected FROM the target, else $VAULT_ROOT.
 
-    The per-target resolver for the hook surface, extracted from
-    hooks/validate-handoff-frontmatter.py (the #375/#404 fix) so the other
+    The per-target resolver for the hook surface (the #375/#404 fix), so the
     hooks in that class share one implementation instead of twelve.
 
     Detection comes FIRST on purpose. $VAULT_ROOT names ONE vault, but a

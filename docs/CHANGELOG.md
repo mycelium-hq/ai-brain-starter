@@ -9,6 +9,46 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-25: On a Mac, Obsidian installs without your password or a trip to Terminal
+
+**Who this affects:** anyone installing on a Mac that has no Homebrew, which is most new Macs.
+
+- **Before:** the installer couldn't get Obsidian, so it sent you to Terminal in the middle of setup to install Homebrew with your Mac password.
+- **Now:** it downloads Obsidian from Obsidian's own release page, checks that Obsidian signed it, and puts it in Applications. This works on Intel Macs too. If you already have Homebrew, it still uses it.
+- **If the download is blocked,** setup tells you so and walks you through getting it by hand. It used to say it was installed.
+- **The corporate profile stays the same:** without Homebrew, Obsidian is left for you to install.
+
+---
+
+## 2026-12-25: Coming back the next day, without a terminal
+
+**Who this affects:** anyone who uses the Claude desktop app, and anyone who types `/journal`.
+
+- **Setup tells you how to come back in the app you use:** open Claude, go to the Code tab, start a new session and pick your notes folder. It used to give everyone a Terminal command.
+- **`/journal`, `/weekly` and `/monthly` are now real commands** and show up when you type `/`. Setup taught them, but in Terminal typing `/weekly` answered «Unknown command». If you already have the kit, ask Claude to run its installer again to get them: an automatic update doesn't add commands.
+- **Setup no longer ends by asking you to run a command** to undo what a goodbye saved.
+
+---
+
+## 2026-12-25: Your to-dos and meeting notes land where you look for them
+
+**Who this affects:** everyone, and most of all people whose folders have Spanish names.
+
+- **Saying goodbye adds new to-dos to your to-do list.** If the list was in your home folder, which is where `/meeting-todos` creates it, they went into your priorities note instead.
+- **A meeting note saved in `Meetings` or `Reuniones` is read for to-dos on its own.** Setup suggests `Meetings`, and the automatic step only looked in `Meeting Notes`. If you set your own folder names, those still win.
+- **No second home folder.** In a Spanish setup the journal, meeting to-dos and your About Me note could each make a `🏠 Home` next to your `🏠 Casa`. They now use the one you have. Nothing already in your notes is moved.
+
+---
+
+## 2026-12-25: A note called "handoff" saves like any other
+
+**Who this affects:** anyone who keeps notes with "handoff" in the name.
+
+- **Before:** Claude could not save such a note unless it carried a special line, and showed you a technical message about it.
+- **Now:** that check is gone, and so is the rule behind it. Nothing else in the kit used either one. Your notes stay as they are. If the setup copied the rule into your notes folder, you can delete `handoff-files.md` there.
+
+---
+
 ## 2026-12-24: Connectors that run a program start only when a task needs them
 
 **Who this affects:** anyone with a WhatsApp, iMessage or Slack connector that runs a program on their computer.

@@ -437,17 +437,6 @@ INTEGRATION_TESTS=(
   # matchers whose stored interpreter path drifted duplicated per matcher; proves owning
   # observe-tool-calls + the dedupe pass collapse the drift copy and never touch user hooks.
   test_installer_dedupes_owned_hooks
-  # Handoff consumes_when guard (#375): proves the guard detects a vault by its
-  # Meta folder (not a hardcoded ~/vault), denies via the JSON protocol the
-  # hooks.json wrapper preserves, covers MultiEdit, and fails OPEN off-vault.
-  test_handoff_frontmatter_guard
-  # Naive VAULT_ROOT read ban (MYC-2505): negative controls for the (e3) gate.
-  # Proves the guard trips on all four read forms (including one indirected
-  # through a module constant), that an exemption with no reason is itself a
-  # violation, that the hash ratchet bites on an EDITED pinned file and on a row
-  # left behind after its file went clean -- and that the guard has not gone
-  # blind (fleet scan still matches, sanctioned resolver names still exist,
-  # pinned rows are still real violations, guard still wired into both gates).
   test_vault_root_read_guard
   # SEV-A remediation (MYC-3529): the guard above froze 12 naive VAULT_ROOT reads
   # in hooks/; this proves they are FIXED. Every assertion points $VAULT_ROOT at a
@@ -1396,7 +1385,7 @@ echo "==> (e2b) hook activation: $PY scripts/check-hook-activation.py"
 # outside a sanctioned resolver. A globally-exported VAULT_ROOT names ONE vault,
 # so a naive read fails two ways and both are silent: UNSET it defaults to
 # ~/vault (inert on every vault not literally named "vault"), SET it overrides
-# the vault the caller actually meant. hooks/validate-handoff-frontmatter.py
+# the vault the caller actually meant. A handoff check (since removed)
 # shipped that way and was inert on every install (#375/#404) -- the same
 # SILENT-NO-OP family as (e). Twin of the naive *Meta glob ban
 # (scripts/check-meta-resolution.sh, a lint.yml step). The pre-existing
