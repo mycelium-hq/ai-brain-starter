@@ -29,6 +29,16 @@ check 'grep -q "Mobile Device Management" "$TMP/out"' "a Mac enrolled by its com
 run MDM="Yes (User Approved)"
 check 'grep -q "Mobile Device Management" "$TMP/out"' "so is one enrolled by hand"
 
+# A person whose account is not an administrator can install (tickets#9284).
+stub id '[ "${1:-}" = "-u" ] && { echo 501; exit; }; echo "staff everyone"'
+stub brew 'exit 1'
+run
+check 'grep -q "Homebrew on this Mac belongs to another account" "$TMP/out"' "someone else's Homebrew stops them, and says why"
+rm "$TMP/bin/brew"; ONLY="$TMP/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+run PATH="$ONLY"
+check 'grep -q "not an administrator. That.s fine" "$TMP/out" && ! grep -q "personal Mac" "$TMP/out"' "without administrator rights the check lets them go on"
+stub id '[ "${1:-}" = "-u" ] && { echo 501; exit; }; echo "staff everyone admin"'
+
 ABS="$TMP/home/.claude/skills/ai-brain-starter"
 mkdir -p "$ABS"; touch "$ABS/bootstrap.sh"
 run
