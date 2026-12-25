@@ -31,22 +31,25 @@ Read these in order at the start of every session:
 4. [[Last Session]] — what happened last time
 ```
 
-**Current Priorities.md** — Ask them: "What are your top 5 priorities right now? Across work, life, everything." Build the note from their answer with headlines and bullet points.
+**Current Priorities.md** — Build it from the priorities they already gave you in Phase 4, question 1, with headlines and bullet points. Don't ask for them again.
 
 **Open Loops.md** — Ask them: "What are you waiting on from other people? What do you need to do but haven't? What decisions are you sitting on?" Organize into three sections: Waiting On Others, Needs Action, Decisions Pending.
 
-**⚙️ Meta/topic-map.json** — Copy `templates/topic-map.json` from this repo to `⚙️ Meta/topic-map.json` in their vault, then personalize it with them.
+**`~/.claude/.vault-context-signals.json`** — Fill this in yourself from what they already told you. Don't ask them about it: it is a technical detail.
 
-This file is what makes the vault-context hook routes *their* important files (not just generic examples) into context when they ask about the topics that matter to them. Without it, the hook only injects Current Priorities and Open Loops.
+Their priorities and open loops come in on their own when a question sounds strategic ("what should I focus on", "¿qué me falta?"). This file adds their own words, so they also come in when they name a project. If the file already exists, add to it and keep what is there.
 
-Ask them: "When you ask Claude about certain topics, which vault files should auto-load? For example, when you say 'raise' or 'investor,' we can pull your raise dashboard. When you say 'client' or 'pipeline,' we can pull your sales tracker."
+```json
+{
+  "strategic_signals": ["\\b[one word for each project or priority they named, in lowercase]\\b"],
+  "topic_map": [
+    {"signals": ["\\b[the same word]\\b"], "files": ["[path of a note about it, from the vault's top folder]"]}
+  ]
+}
+```
 
-For each of their top 4-6 focus areas, capture:
-- A short name (e.g. `fundraising`, `writing`, `sales-pipeline`)
-- 4-8 trigger keywords they'd actually type
-- The 1-3 vault files that matter most for that topic
-
-Replace the example entries in `topic-map.json` with their answers. Remove anything they don't need. If they want to redefine what counts as a "strategic" question, edit the `_signals` array at the top — otherwise leave the defaults.
+- Use the words they'd really type, in their language, with and without accents ("cafetería", "cafeteria"). Leave out everyday words ("casa", "work"): they would load the notes on almost every message.
+- `topic_map` is only for notes that exist now. If there are none yet, write `[]`.
 
 **Last Session.md:**
 ```markdown
@@ -82,7 +85,7 @@ Then tell the user plainly: "Done — from now on, everything I remember about y
 
 Nothing to install here. Bootstrap already set up, for every folder and on every system, what loads their notes at the start of a session, brings in their priorities when they ask something strategic, and looks for updates. Never write those into the vault's `.claude/settings.local.json`: a second copy runs twice and undoes the first.
 
-Their priorities come in when a question holds one of the words in `⚙️ Meta/topic-map.json` (above). To add words or notes later, edit that file, never the scripts in `~/.claude/hooks/`, which every update replaces.
+Their priorities come in when a question sounds strategic or holds one of the words in `~/.claude/.vault-context-signals.json` (above). To add words or notes later, edit that file, never the scripts in `~/.claude/hooks/`, which every update replaces.
 
 ### Additional PreToolUse hooks
 
