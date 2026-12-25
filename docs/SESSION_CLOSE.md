@@ -9,7 +9,6 @@ When you finish a Claude Code session, a multi-step capture cascade saves what t
 - **The cascade is silent by default.** The model says a clean goodbye and writes captures invisibly. To see a one-line summary at close, set `sessionCloseFeedback: minimal` in your CLAUDE.md frontmatter.
 - **Trivial sessions skip.** Fewer than 5 messages from you = a clean goodbye and no protocol. Anything you decided or told it that isn't saved yet is written down first.
 - **Nothing is ever silently lost.** If the model bails mid-cascade and you have `ANTHROPIC_API_KEY` set, a Haiku fallback fills the session file from the transcript. Without an API key, a partial-flag is left for `recover-last-close.py`.
-- **Undo:** `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` rolls back the most recent close (interactive).
 
 ## Layered architecture
 
@@ -141,9 +140,6 @@ Three confidence levels:
 | Last close failed because model bailed + no API key was set | `python3 scripts/recover-last-close.py` (auto) |
 | Want to manually fill in a partial session file | `python3 scripts/recover-last-close.py --manual` |
 | List all partial-completion flags | `python3 scripts/recover-last-close.py --list` |
-| Rollback most recent close (move files to `.undone/` archive) | `python3 scripts/undo-last-close.py` |
-| Rollback specific worktree | `python3 scripts/undo-last-close.py --worktree NAME` |
-| Preview rollback without changes | `python3 scripts/undo-last-close.py --dry-run` |
 
 ## Testing the detector
 

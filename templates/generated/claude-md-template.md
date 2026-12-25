@@ -110,4 +110,4 @@ cascadeTelemetry: false                        # opt in to anonymized cascade-fi
 
 Default is `silent` feedback (the close runs invisibly), `regex` detection (no API call), telemetry off. Power users can switch to `minimal` for one summary line at close end, or `hybrid` if they want a Haiku second-pass on ambiguous closes like "ok" or "cool". To temporarily disable detection in a shell session: `export CLOSING_SIGNAL_DETECTION=off`.
 
-To recover from a partial close (model bailed + no API key was set), run `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py`. To rollback the most recent close, `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`.
+To recover from a partial close (model bailed + no API key was set), run `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py`.

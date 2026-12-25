@@ -250,7 +250,6 @@ UNDECLARED_BASELINE: set[str] = {
     "scripts/sync-skills.sh",
     "scripts/sync-vault-scripts.ps1",
     "scripts/token-usage-report.py",
-    "scripts/undo-last-close.py",
     "scripts/update-check.ps1",
     "scripts/vault-backup.ps1",
     "scripts/vault-classify-untyped.py",
