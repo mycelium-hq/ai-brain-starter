@@ -20,7 +20,7 @@ GREEN_COUNT=0
 YELLOW_COUNT=0
 RED_COUNT=0
 # Set to 1 by any check whose fix needs an admin/IT actor, not the participant
-# (missing git capability, no admin group). Drives print_it_request below,
+# (missing git capability). Drives print_it_request below,
 # independent of RED/YELLOW: git is deliberately non-blocking (the install
 # fetches without it — see bootstrap.sh's archive-entry path), but a
 # participant who hits it still needs the SAME copy-pasteable ask.
@@ -100,32 +100,27 @@ have_working_git() { have git || return 1; run_with_timeout 15 git --version >/d
 # reading it may not be the person who ran this check. Voice matches
 # bootstrap.sh's own "exact request for IT" line (~1050).
 print_it_request() {
-  # Homebrew no longer installs on Intel Macs, so never ask IT for it there.
-  local drop_brew=0
-  [[ "$(uname -s)" == "Darwin" && "$(uname -m)" != "arm64" ]] && drop_brew=1
-  cat <<EOF | { if [[ $drop_brew -eq 1 ]]; then grep -v -- "- Homebrew (" | sed 's#Git/Homebrew#Git#'; else cat; fi; }
+  cat <<EOF
 
 ━━━ $(t "Copy-paste request for your IT team" "Pedido para copiar y enviar a tu equipo de IT") ━━━
 
 EN — please install, for the AI Brain Starter workshop:
   - Git (macOS: Xcode Command Line Tools, "xcode-select --install"; Linux: the distro's git package)
-  - Homebrew (macOS package manager, https://brew.sh) — or local admin rights to run its installer
   - Python 3.10 or newer
   - Node.js 18 or newer
   Repo: https://github.com/mycelium-hq/ai-brain-starter
   Why: standard open-source developer tools to run a local AI assistant (Claude Code) against a
-  private notes vault. Nothing installs system-wide beyond Git/Homebrew; everything else installs
+  private notes vault. Nothing installs system-wide beyond Git; everything else installs
   into this user's own home directory.
 
 ES — por favor instalar, para el taller de AI Brain Starter:
   - Git (macOS: Xcode Command Line Tools, "xcode-select --install"; Linux: el paquete git de la distro)
-  - Homebrew (gestor de paquetes de macOS, https://brew.sh) — o permisos de administrador para correr su instalador
   - Python 3.10 o más reciente
   - Node.js 18 o más reciente
   Repo: https://github.com/mycelium-hq/ai-brain-starter
   Por qué: herramientas estándar de desarrollo open-source para correr un asistente de IA local
   (Claude Code) sobre un vault de notas privado. Nada se instala a nivel de sistema más allá de
-  Git/Homebrew; el resto se instala en la carpeta de este usuario.
+  Git; el resto se instala en la carpeta de este usuario.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 EOF
@@ -266,15 +261,19 @@ if [[ "$OS_KIND" == "Darwin" ]]; then
     info "$(t \
       "Heads up: when sudo prompts, you won't see characters as you type. That's normal Mac security." \
       "Aviso: cuando sudo te pida la contraseña, NO vas a ver los caracteres mientras tipiás. Es normal en Mac.")"
-  else
+  elif have brew && [[ ! -w "$(brew --repository 2>/dev/null)" ]]; then
     red "$(t \
-      "Your user is not in the admin group. Homebrew + Obsidian install needs admin. Use a personal Mac or ask IT to add you." \
-      "Tu usuario no está en el grupo admin. Homebrew y Obsidian necesitan admin. Usá una Mac personal o pedile a IT que te agregue.")"
+      "Homebrew on this Mac belongs to another account, so this install can't use it. Run the install from that account." \
+      "El Homebrew de esta Mac es de otra cuenta, así que esta instalación no lo puede usar. Hacé la instalación desde esa cuenta.")"
+  else
+    green "$(t \
+      "Your user is not an administrator. That's fine: everything installs into your own folder." \
+      "Tu usuario no es administrador. No pasa nada: todo se instala en tu propia carpeta.")"
   fi
 
-  # MDM / device-management heads-up (informational only)
-  if profiles -P 2>/dev/null | grep -q "There are.*configuration profiles installed" \
-    || profiles status -type enrollment 2>/dev/null | grep -qi "enrolled"; then
+  # MDM / device-management heads-up (informational only). The command always
+  # prints "Enrolled via DEP: Yes|No", so read the answer, not the label.
+  if profiles status -type enrollment 2>/dev/null | grep -Eqi '^(Enrolled via DEP|MDM enrollment): *Yes'; then
     yellow "$(t \
       "This Mac is enrolled in Mobile Device Management (MDM). Some installs may be blocked by IT policy." \
       "Esta Mac está inscrita en Mobile Device Management (MDM). IT puede bloquear algunas instalaciones por política.")"
@@ -323,8 +322,8 @@ if have python3; then
   fi
 fi
 
-if [[ "$OS_KIND" == "Darwin" && -d "/Applications/Obsidian.app" ]]; then
-  info "$(t "Obsidian already installed at /Applications/Obsidian.app" "Obsidian ya instalado en /Applications/Obsidian.app")"
+if [[ "$OS_KIND" == "Darwin" ]] && [[ -d "/Applications/Obsidian.app" || -d "$HOME/Applications/Obsidian.app" ]]; then
+  info "$(t "Obsidian already installed" "Obsidian ya instalado")"
 fi
 
 # ─── 7. Existing ai-brain-starter clone ───────────────────────────────────────
@@ -334,6 +333,10 @@ ABS_DIR="$HOME/.claude/skills/ai-brain-starter"
 if [[ -d "$ABS_DIR/.git" ]]; then
   info "$(t "Existing clone found at $ABS_DIR — bootstrap will fast-forward if behind, skip if a fork." \
             "Clon existente en $ABS_DIR — bootstrap hará fast-forward si está atrás, saltará si es un fork.")"
+elif [[ -f "$ABS_DIR/bootstrap.sh" ]]; then
+  # The README's install line downloads the kit here first, so this is the
+  # normal new install. bootstrap.sh keeps a copy of any local changes.
+  green "$(t "The kit is downloaded at $ABS_DIR" "El kit está descargado en $ABS_DIR")"
 elif [[ -d "$ABS_DIR" ]]; then
   yellow "$(t \
     "Folder $ABS_DIR exists but is not a git clone. Bootstrap may overwrite. Move it aside if you have local changes." \

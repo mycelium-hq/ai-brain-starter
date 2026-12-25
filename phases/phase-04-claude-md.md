@@ -20,7 +20,7 @@ Ask these ONE AT A TIME:
 
 1. "What are you working on right now? Top 3 priorities across work and life."
 2. "Who are the key people in your life right now? Give me 5-10. For each one I need: **full name, nickname or what you actually call them, and who they are** (coworker, partner, sibling, boss, friend, whatever). Example: *'Jane Doe, I call her Jane, my sister.'*"
-3. "What tools do you use daily? (Project management, email, calendar, note apps, design tools, etc.)"
+3. "What apps do you use day to day? For example: email and calendar, Notion or Trello, Canva, WhatsApp, ChatGPT, something that records your meetings." (Phase 6 uses this answer; don't ask it again there.)
 4. "Are there terms, abbreviations, or nicknames you use that I wouldn't know? (Project names, inside jokes, acronyms)"
 5. "How do you want me to behave? For example: be concise? explain things simply? push back on bad ideas? confirm before making changes?"
 6. "Anything else I should know about you that would help me be useful? (Your personality, what frustrates you, what motivates you, your values)"

@@ -25,9 +25,7 @@
 # the two call sites. It does not re-verify installer internals (covered by
 # test_bootstrap_userspace_fallback.sh), the corporate profile (covered by
 # test_bootstrap_corporate_profile.sh), or the interactive/dry-run Homebrew
-# branches (covered structurally by test_bootstrap_brew_terminal_step.sh,
-# which this fix leaves untouched -- same anchors, same assertions, still
-# green). A full non-dry-run end-to-end install on real macOS + Linux, both
+# branches (covered by test_bootstrap_intel_no_homebrew.sh). A full non-dry-run end-to-end install on real macOS + Linux, both
 # profiles, with hooks-wired and MCP-registration assertions, is MYC-2392 and
 # stays open; not attempted here.
 #
@@ -90,7 +88,7 @@ extract_fn() {
   fi
 }
 
-for fn in have have_sudo is_mac is_linux hdr dry ok warn err log note_gap print_terminal_step; do
+for fn in have have_sudo is_mac is_linux hdr dry ok warn err log note_gap; do
   [ -n "$(extract_fn "$fn" "$BOOTSTRAP")" ] || fail "setup: $fn() not found in bootstrap.sh"
 done
 
@@ -188,8 +186,8 @@ $POST_OUT"
 echo "$POST_OUT" | grep -q '^RESULT_FAILED_COUNT=0$' \
   || fail "4: err() fired at least once -- brew was attempted-and-failed rather than cleanly skipped. Output:
 $POST_OUT"
-echo "$POST_OUT" | grep -qi "TERMINAL STEP NEEDED" \
-  || fail "5: the optional Homebrew-managed-install guidance (print_terminal_step) never printed -- it should still show as advice even though the run continues past it. Output:
+echo "$POST_OUT" | grep -qi "TERMINAL STEP" \
+  && fail "5: the person was sent to Terminal, though nothing needs it. Output:
 $POST_OUT"
 [ "$POST_CODE" -eq 0 ] || fail "6: the harness itself exited non-zero ($POST_CODE) -- unexpected error, not the early-exit this test targets. Output:
 $POST_OUT"

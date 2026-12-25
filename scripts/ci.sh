@@ -312,13 +312,14 @@ INTEGRATION_TESTS=(
   test_bootstrap_ps1_hermetic_git
   test_granola_connector_placement
   test_bootstrap_ps1_granola_connector
-  test_bootstrap_brew_terminal_step
+  test_bootstrap_obsidian_direct
   # tickets#8939: the optional Obsidian link never stops the install at a password.
   test_bootstrap_obsidian_link_no_password
   # tickets#8975: the last check looks at the notes folder, so a new Mac isn't told it is broken.
   test_bootstrap_final_check_notes_folder
   # tickets#8940: the desktop app alone is enough (the Windows half runs in windows-install.yml).
   test_preflight_claude_app
+  test_preflight_new_student_mac
   test_bootstrap_intel_no_homebrew
   test_bootstrap_optional_packs_soft_fail
   test_bootstrap_corporate_profile
@@ -412,6 +413,7 @@ INTEGRATION_TESTS=(
   test_phase11_writes_to_vault_rule_file
   test_post_commit_ff_worktrees
   test_write_hook_meeting_folder_i18n
+  test_close_todo_destination
   test_vault_script_sync
   # UTF-8 console guard (ai-brain-starter#313 follow-up): negative controls prove the
   # lint FAILS an unguarded non-ASCII-printing CLI and that the guard is load-bearing

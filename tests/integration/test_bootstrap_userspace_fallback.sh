@@ -43,8 +43,7 @@
 # reimplemented), so this can't silently drift from the shipped source — same
 # technique as test_bootstrap_archive_entry.sh's have_working_git/
 # adopt_archive_install extraction. uname is stubbed to force darwin/arm64
-# regardless of the actual test-runner OS (CI runs this suite on Linux — see
-# test_bootstrap_brew_terminal_step.sh — so the Mac branch must be reachable
+# regardless of the actual test-runner OS (CI runs this suite on Linux, so the Mac branch must be reachable
 # deterministically, not conditionally skipped there).
 #
 # Self-contained; no network (curl is stubbed to serve local fixture

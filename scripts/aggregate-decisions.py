@@ -180,11 +180,14 @@ def gather_decision_files() -> list[Path]:
 
     Sorting by the raw name put every compact `20260416-...` file above
     every `2026-10-29-...` one (`0` sorts after `-`), so the log opened with
-    the oldest decisions."""
+    the oldest decisions.
+
+    Archive/ counts too: /insights and rotate-meta-archives.py move decisions
+    there, and they must not drop out of the log."""
     if not DECISIONS_DIR.exists():
         return []
     return sorted(
-        [p for p in DECISIONS_DIR.glob("*.md") if p.is_file()],
+        [p for where in ("*.md", "Archive/*.md", "Archive/*/*.md") for p in DECISIONS_DIR.glob(where) if p.is_file()],
         key=_decision_sort_key,
         reverse=True,
     )
