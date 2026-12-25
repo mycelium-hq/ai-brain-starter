@@ -1355,15 +1355,13 @@ if ! have_working_git; then
       # Line Tools, which open a GUI dialog and want an admin password, neither
       # answerable from here. Do NOT fire `xcode-select --install` blindly: an
       # unexplained dialog is exactly what strands a non-technical installer.
-      # Name the click, then keep going — thanks to the archive entry path the
-      # rest of the install does not need git, only auto-update does.
-      warn "$(t "git isn't available yet, and installing it needs one click only you can make." \
-                "git todavía no está disponible, y instalarlo necesita un clic que sólo podés hacer vos.")"
-      warn "$(t "  In Terminal run:  xcode-select --install   then click Install in the window that appears." \
-                "  En Terminal corré:  xcode-select --install   y hacé clic en Instalar en la ventana que aparece.")"
-      warn "$(t "  Everything else continues now — only automatic updates wait on it." \
-                "  Todo lo demás sigue ahora — sólo las actualizaciones automáticas dependen de eso.")"
-      note_gap "git" "xcode-select --install"
+      # Name the click, then keep going. What is cloned (humanizer, plugin
+      # packs) and automatic updates wait for git and a second run.
+      warn "$(t "git isn't on this Mac yet. Some skills and the automatic updates wait for it; everything else continues now." \
+                "git todavía no está en esta Mac. Algunas skills y las actualizaciones automáticas lo esperan; todo lo demás sigue ahora.")"
+      warn "$(t "  Claude can open Apple's installer for you (xcode-select --install). Click Install, and when it finishes run this installer again." \
+                "  Claude puede abrirte el instalador de Apple (xcode-select --install). Hacé clic en Instalar y, cuando termine, volvé a correr este instalador.")"
+      note_gap "git" "xcode-select --install, then run bootstrap.sh again"
     fi
   else
     hdr "$(t "Installing git" "Instalando git")"
@@ -1575,14 +1573,16 @@ install_obsidian_direct() {
 if is_mac; then
   OBSIDIAN_APP="/Applications/Obsidian.app"
   [[ ! -d "$OBSIDIAN_APP" && -d "$HOME/Applications/Obsidian.app" ]] && OBSIDIAN_APP="$HOME/Applications/Obsidian.app"
-  if [[ ! -d "$OBSIDIAN_APP" ]] && ! have brew && [[ "$CORPORATE_PROFILE" == "1" ]]; then
-    note_gap "Obsidian" "install Obsidian yourself from https://obsidian.md, then re-run"
-  elif [[ ! -d "$OBSIDIAN_APP" ]] && [[ $DRY_RUN -eq 1 ]]; then
+  if [[ ! -d "$OBSIDIAN_APP" ]] && [[ $DRY_RUN -eq 1 ]]; then
     if have brew; then
       dry "would: brew install --cask obsidian"
+    elif [[ "$CORPORATE_PROFILE" == "1" ]]; then
+      dry "would: leave Obsidian for you to install from https://obsidian.md"
     else
       dry "would: download Obsidian from its own release page and put it in Applications"
     fi
+  elif [[ ! -d "$OBSIDIAN_APP" ]] && ! have brew && [[ "$CORPORATE_PROFILE" == "1" ]]; then
+    note_gap "Obsidian" "install Obsidian yourself from https://obsidian.md, then re-run"
   elif [[ ! -d "$OBSIDIAN_APP" ]]; then
     hdr "$(t "Installing Obsidian" "Instalando Obsidian")"
     log "$(t \

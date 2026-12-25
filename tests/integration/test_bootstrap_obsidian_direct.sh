@@ -32,7 +32,11 @@ cat > "$TMP/bin/hdiutil" <<'STUB'
 [ "$1" = attach ] || exit 0
 while [ $# -gt 1 ]; do [ "$1" = "-mountpoint" ] && mkdir -p "$2/Obsidian.app/Contents"; shift; done
 STUB
-printf '#!/bin/sh\n[ -z "${BAD_SIGNATURE:-}" ]\n' > "$TMP/bin/codesign"
+cat > "$TMP/bin/codesign" <<'STUB'
+#!/bin/sh
+case "$*" in *'-R=anchor apple generic and identifier "md.obsidian" and certificate leaf[subject.OU] = "6JSW4SJWN9"'*) [ -z "${BAD_SIGNATURE:-}" ];; *) exit 0;; esac
+STUB
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/brew"
 printf '#!/bin/sh\ncp -R "$1" "$2"\n' > "$TMP/bin/ditto"
 chmod +x "$TMP/bin/"*
 
@@ -40,7 +44,7 @@ run() { # run PROFILE [VAR=value]
   : > "$TMP/calls"
   run_sandboxed "$TMP/home" env PATH="$TMP/bin:/usr/bin:/bin" CALLS="$TMP/calls" "CORPORATE_PROFILE=$1" "${2:-X=}" bash -c '
     set -euo pipefail
-    is_mac() { true; }; have() { false; }
+    is_mac() { true; }; have() { [ -n "${HAS_BREW:-}" ]; }
     t() { printf "%s" "$1"; }
     hdr() { echo "$*"; }; log() { echo "$*"; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }; dry() { echo "$*"; }
     err() { echo "err: $*"; }; note_gap() { echo "gap: $1"; }
@@ -67,9 +71,17 @@ fresh; mkdir -p "$TMP/Applications"; run 0 BAD_SIGNATURE=1
 check '[ -z "$(ls -A "$TMP/Applications")" ]' "nothing is installed"
 check 'grep -q "err: Obsidian install failed" "$TMP/out" && grep -q THE-INSTALL-CONTINUED "$TMP/out"' "it says so and the install goes on"
 
+echo "Homebrew is there but its Obsidian install fails:"
+fresh; mkdir -p "$TMP/Applications"; run 0 HAS_BREW=1
+check '[ -d "$TMP/Applications/Obsidian.app/Contents" ]' "the direct download takes over"
+fresh; mkdir -p "$TMP/Applications"; run 1 HAS_BREW=1
+check '[ ! -s "$TMP/calls" ] && grep -q "err: Obsidian install failed" "$TMP/out"' "except in the corporate profile"
+
 echo "a preview, and the corporate profile:"
 fresh; run 0 DRY=1
 check '[ ! -s "$TMP/calls" ]' "a preview downloads nothing"
+run 1 DRY=1
+check '! grep -q "gap: " "$TMP/out"' "a corporate preview records nothing"
 run 1
 check '[ ! -s "$TMP/calls" ] && grep -q "gap: Obsidian" "$TMP/out"' "the corporate profile leaves Obsidian to the person, as documented"
 

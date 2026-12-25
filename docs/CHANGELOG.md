@@ -14,7 +14,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 **Who this affects:** anyone installing on a Mac that has no Homebrew, which is most new Macs.
 
 - **Before:** the installer couldn't get Obsidian, so it sent you to Terminal in the middle of setup to install Homebrew with your Mac password.
-- **Now:** it downloads Obsidian from Obsidian's own release page, checks that Obsidian signed it, and puts it in Applications (in your own Applications folder if you can't write to the shared one). This works on Intel Macs too. If you already have Homebrew, it still uses it.
+- **Now:** it downloads Obsidian from Obsidian's own release page, checks that Obsidian signed it, and puts it in Applications. This works on Intel Macs too. If you already have Homebrew, it still uses it.
 - **If the download is blocked,** setup tells you so and walks you through getting it by hand. It used to say it was installed.
 - **The corporate profile stays the same:** without Homebrew, Obsidian is left for you to install.
 
