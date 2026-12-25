@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Print the folder of every vault Obsidian knows, one per line, so setup never asks for a path."""
+
+# exit-contract: NOT-A-CHECKER -- prints folder paths for setup; no vaults is a valid answer
 import sys
 from pathlib import Path
 

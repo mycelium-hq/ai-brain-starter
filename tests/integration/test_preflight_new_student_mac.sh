@@ -4,6 +4,8 @@
 # Then setup's lookup of the notes folder. Runs the real scripts with a made-up Mac. No network.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tests/integration/lib/sandbox_home.sh
+. "$HERE/lib/sandbox_home.sh"
 SRC="${PREFLIGHT_UNDER_TEST:-$HERE/../../scripts/preflight.sh}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/home/Applications/Claude.app"
@@ -16,7 +18,7 @@ stub id '[ "${1:-}" = "-u" ] && { echo 501; exit; }; echo "staff everyone admin"
 stub profiles 'printf "Enrolled via DEP: %s\nMDM enrollment: %s\n" "${DEP:-No}" "${MDM:-No}"'
 fails=0
 check() { if eval "$1"; then echo "  ok   $2"; else echo "  FAIL $2"; sed 's/^/       /' "$TMP/out"; fails=$((fails+1)); fi; }
-run() { env HOME="$TMP/home" USER=student LANG=en_US.UTF-8 PATH="$TMP/bin:$PATH" "$@" bash "$SRC" > "$TMP/out" 2>&1; RC=$?; }
+run() { run_sandboxed "$TMP/home" env USER=student LANG=en_US.UTF-8 PATH="$TMP/bin:$PATH" "$@" bash "$SRC" > "$TMP/out" 2>&1; RC=$?; }
 
 run
 check 'grep -q "Summary" "$TMP/out"' "the whole check runs"
@@ -39,10 +41,10 @@ VAULTS="$HERE/../../scripts/obsidian-vaults.py"
 for where in "Library/Application Support/obsidian" ".config/obsidian" "snap/obsidian/current/.config/obsidian" ".var/app/md.obsidian.Obsidian/config/obsidian"; do
   H="$TMP/h-${where//\//_}"; mkdir -p "$H/$where" "$H/Mi cerebro 🧠"
   printf '{"vaults":{"a":{"path":"%s","ts":1,"open":true}}}' "$H/Mi cerebro 🧠" > "$H/$where/obsidian.json"
-  env -u OBSIDIAN_CONFIG -u APPDATA HOME="$H" LC_ALL=C python3 "$VAULTS" > "$TMP/out" 2>&1
+  run_sandboxed "$H" env -u OBSIDIAN_CONFIG -u APPDATA LC_ALL=C python3 "$VAULTS" > "$TMP/out" 2>&1
   check '[ "$(cat "$TMP/out")" = "$H/Mi cerebro 🧠" ]' "the notes folder is found from $where"
 done
-mkdir -p "$TMP/none"; env -u OBSIDIAN_CONFIG -u APPDATA HOME="$TMP/none" python3 "$VAULTS" > "$TMP/out" 2>&1; RC=$?
+mkdir -p "$TMP/none"; run_sandboxed "$TMP/none" env -u OBSIDIAN_CONFIG -u APPDATA python3 "$VAULTS" > "$TMP/out" 2>&1; RC=$?
 check '[ "$RC" -eq 0 ] && [ ! -s "$TMP/out" ]' "with no list it prints nothing"
 [ "$fails" -eq 0 ] && { echo "PASS: test_preflight_new_student_mac"; exit 0; }
 echo "$fails check(s) failed"; exit 1
