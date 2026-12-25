@@ -1072,6 +1072,8 @@ def _obsidian_config_path(explicit: str | Path | None = None) -> Path | None:
     candidates = [
         home / "Library/Application Support/obsidian/obsidian.json",  # macOS
         home / ".config/obsidian/obsidian.json",                      # Linux
+        home / "snap/obsidian/current/.config/obsidian/obsidian.json",
+        home / ".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json",  # flatpak
     ]
     appdata = os.environ.get("APPDATA")
     if appdata:

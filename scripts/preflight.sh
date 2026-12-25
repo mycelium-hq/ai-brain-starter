@@ -267,11 +267,9 @@ if [[ "$OS_KIND" == "Darwin" ]]; then
       "Heads up: when sudo prompts, you won't see characters as you type. That's normal Mac security." \
       "Aviso: cuando sudo te pida la contraseña, NO vas a ver los caracteres mientras tipiás. Es normal en Mac.")"
   else
-    # Not a blocker: without Homebrew the installer puts Python and Node in the
-    # user's own folder, and Obsidian runs from ~/Applications (tickets#9284).
-    yellow "$(t \
-      "You are not an administrator on this Mac, and that is fine: everything installs in your own folder. If you don't have Obsidian yet, download it from https://obsidian.md and drag it into a folder called Applications inside your home folder." \
-      "No sos administrador en esta Mac, y no pasa nada: todo se instala en tu propia carpeta. Si todavía no tenés Obsidian, bajalo de https://obsidian.md y arrastralo a una carpeta llamada Applications dentro de tu carpeta de inicio.")"
+    red "$(t \
+      "Your user is not in the admin group. Homebrew + Obsidian install needs admin. Use a personal Mac or ask IT to add you." \
+      "Tu usuario no está en el grupo admin. Homebrew y Obsidian necesitan admin. Usá una Mac personal o pedile a IT que te agregue.")"
   fi
 
   # MDM / device-management heads-up (informational only). The command always
@@ -325,12 +323,8 @@ if have python3; then
   fi
 fi
 
-if [[ "$OS_KIND" == "Darwin" ]]; then
-  for app in "/Applications/Obsidian.app" "$HOME/Applications/Obsidian.app"; do
-    [[ -d "$app" ]] || continue
-    info "$(t "Obsidian already installed at $app" "Obsidian ya instalado en $app")"
-    break
-  done
+if [[ "$OS_KIND" == "Darwin" && -d "/Applications/Obsidian.app" ]]; then
+  info "$(t "Obsidian already installed at /Applications/Obsidian.app" "Obsidian ya instalado en /Applications/Obsidian.app")"
 fi
 
 # ─── 7. Existing ai-brain-starter clone ───────────────────────────────────────

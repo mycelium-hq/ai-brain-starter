@@ -216,7 +216,7 @@ Then ask these ONE AT A TIME. Wait for each answer before moving on:
 
 ```bash
 # Mac
-[[ -d "/Applications/Obsidian.app" || -d "$HOME/Applications/Obsidian.app" ]] && echo "OBSIDIAN_PRESENT" || echo "OBSIDIAN_MISSING"
+[[ -d "/Applications/Obsidian.app" ]] && echo "OBSIDIAN_PRESENT" || echo "OBSIDIAN_MISSING"
 
 # Linux
 (command -v obsidian || [ -f "/var/lib/flatpak/exports/bin/md.obsidian.Obsidian" ] || [ -f "$HOME/.local/share/flatpak/exports/bin/md.obsidian.Obsidian" ] || [ -x "$HOME/.local/bin/obsidian" ]) && echo "OBSIDIAN_PRESENT" || echo "OBSIDIAN_MISSING"
@@ -253,10 +253,14 @@ Then say: *"I just installed Obsidian for you. Let's create your vault now."*
 8. **Find the vault's folder yourself; don't ask for a path.** Obsidian keeps a list of its vaults:
 
 ```bash
-python3 -c 'import sys, pathlib; sys.path.insert(0, str(pathlib.Path.home() / ".claude/skills/ai-brain-starter/hooks")); from _lib.worktree_safety import obsidian_vault_paths; print(*obsidian_vault_paths(), sep="\n")'
+python3 ~/.claude/skills/ai-brain-starter/scripts/obsidian-vaults.py   # Mac/Linux
 ```
 
-(On Windows run the same line with `py -3` instead of `python3`.) One folder: say *"Found it: [folder]. I'll use that one."* Several: name them and ask which one they just created. None: ask what they called it and where they put it, and look there. Only if that fails too, ask them to drag the vault's folder from Finder (or File Explorer) into the chat.
+```powershell
+py -3 "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\obsidian-vaults.py"
+```
+
+It prints one folder per line. One folder: say *"Found it: [folder]. I'll use that one."* Several: name them and ask which one they just created. None: ask what they called it and where they put it, and look there. Only if that fails too, ask them to drag the vault's folder from Finder (or File Explorer) into the chat.
 
 Save the vault path — you'll use it for all file operations.
 

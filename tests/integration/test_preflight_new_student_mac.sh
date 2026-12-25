@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What a new student on a Mac reads in the check before the install (tickets#9284): a personal
-# Mac is not called company-managed, the folder the README just downloaded is not a warning, and
-# a user without admin rights can go on. Runs the real preflight.sh with a made-up Mac. No network.
+# Mac is not called company-managed, and the folder the README just downloaded is not a warning.
+# Then setup's lookup of the notes folder. Runs the real scripts with a made-up Mac. No network.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${PREFLIGHT_UNDER_TEST:-$HERE/../../scripts/preflight.sh}"
@@ -12,7 +12,7 @@ stub uname '[ "${1:-}" = "-m" ] && echo arm64 || echo Darwin'
 stub sw_vers 'echo 15.1'
 stub curl 'echo 200'
 stub sudo 'exit 1'
-stub id '[ "${1:-}" = "-u" ] && { echo 501; exit; }; echo "staff everyone ${STUDENT_GROUP:-admin}"'
+stub id '[ "${1:-}" = "-u" ] && { echo 501; exit; }; echo "staff everyone admin"'
 stub profiles 'printf "Enrolled via DEP: %s\nMDM enrollment: %s\n" "${DEP:-No}" "${MDM:-No}"'
 fails=0
 check() { if eval "$1"; then echo "  ok   $2"; else echo "  FAIL $2"; sed 's/^/       /' "$TMP/out"; fails=$((fails+1)); fi; }
@@ -34,7 +34,15 @@ rm "$ABS/bootstrap.sh"; touch "$ABS/something-else"
 run
 check 'grep -q "Move it aside" "$TMP/out"' "a folder that is not the kit still is"
 
-run STUDENT_GROUP=nobody
-check '[ "$RC" -ne 2 ] && grep -q "not an administrator" "$TMP/out"' "without admin rights the install goes on, and says how to get Obsidian"
+# Setup finds the notes folder in Obsidian's own list, wherever this Obsidian keeps it.
+VAULTS="$HERE/../../scripts/obsidian-vaults.py"
+for where in "Library/Application Support/obsidian" ".config/obsidian" "snap/obsidian/current/.config/obsidian" ".var/app/md.obsidian.Obsidian/config/obsidian"; do
+  H="$TMP/h-${where//\//_}"; mkdir -p "$H/$where" "$H/Mi cerebro 🧠"
+  printf '{"vaults":{"a":{"path":"%s","ts":1,"open":true}}}' "$H/Mi cerebro 🧠" > "$H/$where/obsidian.json"
+  env -u OBSIDIAN_CONFIG -u APPDATA HOME="$H" LC_ALL=C python3 "$VAULTS" > "$TMP/out" 2>&1
+  check '[ "$(cat "$TMP/out")" = "$H/Mi cerebro 🧠" ]' "the notes folder is found from $where"
+done
+mkdir -p "$TMP/none"; env -u OBSIDIAN_CONFIG -u APPDATA HOME="$TMP/none" python3 "$VAULTS" > "$TMP/out" 2>&1; RC=$?
+check '[ "$RC" -eq 0 ] && [ ! -s "$TMP/out" ]' "with no list it prints nothing"
 [ "$fails" -eq 0 ] && { echo "PASS: test_preflight_new_student_mac"; exit 0; }
 echo "$fails check(s) failed"; exit 1
