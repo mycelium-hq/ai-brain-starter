@@ -22,7 +22,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 **Who this affects:** anyone doing the setup interview.
 
-- **Your priorities and your apps are asked once,** not twice.
+- **Your priorities and the list of apps you use are asked once,** not twice. Later it still asks before connecting each app.
 - **One technical question is gone:** which files Claude should load for each topic. The answer was saved in a file nothing read. Setup now fills in the right one from what you already said, so your priorities come up when you name one of your projects.
 
 ---
