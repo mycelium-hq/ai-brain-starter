@@ -413,6 +413,7 @@ INTEGRATION_TESTS=(
   test_phase11_writes_to_vault_rule_file
   test_post_commit_ff_worktrees
   test_write_hook_meeting_folder_i18n
+  test_close_todo_destination
   test_vault_script_sync
   # UTF-8 console guard (ai-brain-starter#313 follow-up): negative controls prove the
   # lint FAILS an unguarded non-ASCII-printing CLI and that the guard is load-bearing
