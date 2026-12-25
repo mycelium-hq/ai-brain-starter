@@ -189,7 +189,7 @@ deep_work: X                # blocks completed today
 
 ## Panel dialogue
 
-[One block per session, oldest first; never edit an earlier block. On a resumed day each block after the first opens with `*Later session, HH:MM:*`. A declined or crisis session's block is its one-line note instead of a panel.]
+[One block per session, oldest first; never edit an earlier block. On a resumed day each block after the first opens with `*Later session, HH:MM:*`. A declined session's block is its one-line note instead of a panel. A crisis session's block is its crisis line, or ends with it when a panel came first.]
 
 **[Name]** ([concrete proof: titles, books, metrics — not a mental-model descriptor])
 [One paragraph in their voice, 3–5 sentences (2–3 for a first take), optionally ending with `*[Pullback: ...]*`.]

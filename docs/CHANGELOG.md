@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-26: The journal always notes when a night turned into a crisis
+
+**Who this affects:** anyone who uses `/journal`.
+
+If a talk became a crisis after your panel had already answered, nothing in the entry said so, and an app that reads your journal could quote that night back to you. Now, when a night turns into a crisis, the entry always says so in one line, however late it happens: "No more panel this session: crisis protocol." (or "No panel this session: crisis protocol." if the panel hadn't answered yet). The line never says what you told it. Entries you already have stay as they are.
+
+---
+
 ## 2026-12-25: On a hard night, the journal says it gently
 
 **Who this affects:** anyone who uses `/journal`.
