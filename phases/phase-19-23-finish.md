@@ -10,7 +10,7 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/check-context-load.py "[VAULT_
 
 It simulates how Claude Code discovers CLAUDE.md (walking up from the launch folder) and reports one of:
 
-- **Exit 0 (`OK_WILL_LOAD`)** — the vault is set up so context loads. The script prints the vault folder and how to open it; use THAT in step 1 below, not a vague "your vault folder."
+- **Exit 0 (`OK_WILL_LOAD`)** — the vault is set up so context loads. The script prints the exact vault folder (and the Terminal command for it); use THAT folder in step 1 below, not a vague "your vault folder."
 - **Exit 1 (`FAIL_*`)** — context will NOT load on first run (no CLAUDE.md, or the template was never filled in). **Do not declare the install done.** Re-run Phase 4 to build/fill CLAUDE.md, then re-run the self-test until it passes.
 - **Exit 2 (`WARN_MISSING_CONTEXT`)** — loads, but a session-start file CLAUDE.md references is missing. Create it or fix the reference.
 
