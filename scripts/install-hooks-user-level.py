@@ -220,10 +220,7 @@ ABS_FINGERPRINTS = [
     # persisted line cannot be un-persisted (file + git history + any index
     # over the vault). Blocks, because a warning that is ignored still writes.
     "ai-brain-starter/hooks/block-skip-prefix-in-vault-write.py",
-    # Handoff lifecycle guard (issue #375). Shipped since the handoff-files rule
-    # existed but was never registered here, so templates/rules/handoff-files.md
-    # documented an enforcement that did nothing on every install
-    # (ARTIFACT-WITHOUT-ACTIVATION).
+    # Handoff check (issue #375). Retired 2026-12-25 (tickets#9284); kept here so uninstall still knows it.
     "ai-brain-starter/hooks/validate-handoff-frontmatter.py",
     # Write-time template-purity guard (MYC-1765). Retired 2026-12-17 (tickets#42); kept here so uninstall still knows it.
     "ai-brain-starter/hooks/block-populated-public-skill.py",
@@ -497,8 +494,12 @@ ABS_RETIRED_FINGERPRINTS = [
     # Retired 2026-12-17 (tickets#42): the template-purity guard had no proven catch (every recent CI run passed and the
     # hook wrote no log). The maintainer chose to remove it on 2026-12-11; the name-scrub stays.
     "ai-brain-starter/hooks/block-populated-public-skill.py",
+    # Retired 2026-12-25 (tickets#9284): it stopped Claude from saving a note with "handoff" in its name unless the note
+    # had a `consumes_when:` line. Nothing in the kit writes or reads such notes.
+    "ai-brain-starter/hooks/validate-handoff-frontmatter.py",
 ]
 ABS_RETIRED_BASENAMES = {
+    "validate-handoff-frontmatter.py",
     "log-skill-usage.py",
     "block-populated-public-skill.py",
     "email-gate-hook.py",

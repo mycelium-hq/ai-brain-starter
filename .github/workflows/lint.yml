@@ -155,8 +155,8 @@ jobs:
       # naive read fails two ways and both are silent: UNSET it defaults to
       # ~/vault, so a guard is inert on every vault not literally named "vault";
       # SET it overrides the vault the caller actually meant, so a hook checks
-      # the wrong vault and skips the file it exists for. Shipped that way in
-      # hooks/validate-handoff-frontmatter.py and was inert on every install
+      # the wrong vault and skips the file it exists for. A handoff check (since
+      # removed) shipped that way and was inert on every install
       # (#375/#404) - two unrelated users had already hand-patched it identically.
       # A worktree is fresh when it is CREATED, not forever. This guard's
       # discriminator is "has work started on this branch", NOT "is it behind",

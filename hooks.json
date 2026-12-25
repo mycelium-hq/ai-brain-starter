@@ -183,11 +183,6 @@
           },
           {
             "type": "command",
-            "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/validate-handoff-frontmatter.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/validate-handoff-frontmatter.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/validate-handoff-frontmatter.py; fi",
-            "statusMessage": "Checking handoff files declare consumes_when..."
-          },
-          {
-            "type": "command",
             "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/warn-learning-to-tool-private-memory.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/warn-learning-to-tool-private-memory.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/warn-learning-to-tool-private-memory.py; fi",
             "statusMessage": "Checking memory routing (team learning vs tool-private)..."
           },

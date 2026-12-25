@@ -14,7 +14,7 @@ THE BUG CLASS THIS EXISTS FOR
          file written into vault B resolves against vault A, the containment
          check returns False, and the guard skips the very file it exists for.
 
-    Caught live on hooks/validate-handoff-frontmatter.py (#375/#404), which read
+    Caught live on a handoff check, since removed (#375/#404), which read
     the env var with a ~/vault default and was inert everywhere. Two unrelated
     users had already hand-patched it identically, each hardcoding their own
     absolute vault path -- when two people patch a defect the same way, the
@@ -47,7 +47,7 @@ THE RULE
         script's own location and ignores a mismatched env var (aggregate-*.py).
       - A HOOK fires on files in ANY vault, so it must resolve PER FILE, from
         the target path, with the env var only as fallback
-        (validate-handoff-frontmatter.py's vault_root_for). A hook is the
+        (hooks/_lib/vault_root.py's vault_root_for). A hook is the
         higher-severity surface: a wrong root makes it fail silently OPEN.
 
 WHY AST AND NOT GREP
@@ -114,7 +114,7 @@ DEFAULT_BASELINE = REPO / "scripts" / "vault-root-read-baseline.txt"
 #                          first, env var as fallback. Both the definition and
 #                          a call site passing the env var IN are sanctioned.
 #   vault_root_for         the per-file hook resolver
-#                          (hooks/validate-handoff-frontmatter.py): detection
+#                          (hooks/_lib/vault_root.py): detection
 #                          from the TARGET FILE first, env var as fallback.
 #   resolve_cli_vault_root hooks/_lib/vault_root.py -- the standalone-CLI
 #                          resolver (scripts/drift-detection.py,
@@ -446,7 +446,7 @@ def check_all(root: Path, baseline_path: Path, report_only: bool = False) -> int
         print("        script's own location; honor the env var only when it agrees")
         print("        (see scripts/aggregate-sessions.py).")
         print("    hook (fires on ANY vault):  resolve per TARGET FILE first, env var")
-        print("        as fallback (see hooks/validate-handoff-frontmatter.py's")
+        print("        as fallback (see hooks/_lib/vault_root.py's")
         print("        vault_root_for). A hook with the wrong root fails silently OPEN.")
         print("    session-close cascade:  resolve_vault_root(cwd, os.environ.get(...))")
         print("        from hooks/_lib/vault_root.py.")

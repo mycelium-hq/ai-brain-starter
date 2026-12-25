@@ -12,7 +12,7 @@
 #   root, the containment check returns False, and the hook SKIPS the thing it
 #   exists to check -- failing OPEN, with no output at all.
 #
-#   #404 fixed this once, in hooks/validate-handoff-frontmatter.py. The bug had
+#   #404 fixed this once, in one hook (since removed). The bug had
 #   survived that long precisely because the suite was not hermetic: every test
 #   ran against the vault $VAULT_ROOT already named, so "resolve from the env
 #   var" and "resolve from the target" were indistinguishable. A test written
