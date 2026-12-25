@@ -1024,7 +1024,7 @@ git_clone_safe() {
     dry "would: $desc ($url) → $dest${pin:+ at commit ${pin:0:12}}"
     return 0
   fi
-  if [[ -d "$dest/.git" ]]; then
+  if [[ -d "$dest/.git" || "${GIT_WAITS:-0}" == "1" ]]; then
     return 0
   fi
   if [[ -n "$pin" && ! "$pin" =~ ^[0-9a-f]{40}$ ]]; then
@@ -1232,10 +1232,11 @@ elif is_mac && ! have brew && [[ "$CORPORATE_PROFILE" == "1" ]]; then
             "Perfil corporativo: falta Homebrew — se omite su instalación (sin sudo, solo espacio de usuario).")"
   warn "$(t "Install Homebrew via your IT-approved channel + re-run if you want brew-managed python/node. Continuing without it." \
             "Instalá Homebrew por tu canal aprobado de IT + volvé a correr si querés python/node vía brew. Se continúa sin él.")"
-elif is_mac && ! have brew && [[ $DRY_RUN -eq 0 ]] && [[ ! -t 0 ]]; then
+elif is_mac && ! have brew && [[ $DRY_RUN -eq 0 ]] && { [[ ! -t 0 ]] || ! id -Gn | grep -qw admin; }; then
   # Non-interactive (the common case: the user pasted the install prompt into
   # Claude Code, whose shell can't answer the Mac password prompt Homebrew's
-  # installer needs). Trying anyway dragged everything after it down (MYC-739).
+  # installer needs), or an account that is not an administrator's, which that
+  # installer refuses. Trying anyway dragged everything after it down (MYC-739).
   # Nothing below needs Homebrew: Python, Node and Obsidian come straight from
   # their makers, and gh is optional.
   log "$(t "Homebrew is not installed. That's fine: everything below installs without it, and without your Mac password." \
@@ -1371,7 +1372,16 @@ if ! have_working_git; then
       || note_gap "git" "install git with your distribution's package manager"
   fi
 fi
-have_working_git && ok "git $(git --version 2>/dev/null | awk '{print $3}')"
+# What git fetches waits for it, said once here. Each piece failing on its own
+# ended a new computer's install in red and stopped the setup (tickets#9284).
+GIT_WAITS=0
+if have_working_git; then
+  ok "git $(git --version 2>/dev/null | awk '{print $3}')"
+elif [[ $DRY_RUN -eq 0 ]]; then
+  GIT_WAITS=1
+  warn "$(t "The humanizer skill and the extra plugin packs wait for git. Setup works without them; run this installer again once git is there." \
+            "La skill humanizer y los paquetes de plugins extra esperan a git. La configuración funciona sin ellos; volvé a correr este instalador cuando git esté.")"
+fi
 
 # ───────────────────────────────────────────────────────────────────────────────
 # Python 3.10+
@@ -2110,6 +2120,7 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
   # Without the claude command nothing here can be added: say so once, and never
   # report a plugin as ready (tickets#8940).
   PLUGINS_OK=1
+  [[ "$GIT_WAITS" == "1" ]] && PLUGINS_OK=0
   if [[ $DRY_RUN -eq 0 ]] && ! have claude; then
     PLUGINS_OK=0
     warn "$(t "Extra plugin packs skipped: the claude command is not installed here. Install Claude Code, then run the installer again." \
@@ -2450,6 +2461,8 @@ done
 for sub in graphify cierre-de-llamada meeting-todos patterns insights deconstruct daily-journal rise repurpose-talk nano-banana humanizer ai-brain-starter diagnose second-brain-mapping setup-vault-types note-todos sunday-review coach coaching backfill-journal-body-context longitudinal resolver-query for-my-team health-context health-doctor health-setup ingest-github ingest-health ingest-youtube evolve instinct-export instinct-import interview-me doubt-driven-development secret-warn optimize-brain security-snapshot vault-system skillify-meta-loop; do
   if [[ -d "$HOME/.claude/skills/$sub" ]]; then
     ok "skill: $sub"
+  elif [[ "$sub" == "humanizer" && "$GIT_WAITS" == "1" ]]; then
+    log "$(t "skill waiting for git: humanizer" "skill esperando a git: humanizer")"
   else
     err "skill missing: $sub"
   fi
