@@ -212,6 +212,13 @@ def evaluate(vault: Path, launch_dir: Path) -> dict:
             "checks": checks}
 
 
+def _print_how_to_open(result: dict) -> None:
+    print("Desktop app: Code tab, new session, pick the folder:")
+    print("    %s" % result["vault"])
+    print("Terminal:")
+    print("    %s" % result["launch_command"])
+
+
 def _print_human(result: dict) -> None:
     icons = {"pass": "✅", "fail": "❌", "warn": "⚠️", "info": "ℹ️"}
     print("\n=== First-run context-load self-test ===\n")
@@ -225,16 +232,15 @@ def _print_human(result: dict) -> None:
     verdict = result["verdict"]
     print()
     if result["exit"] == 0:
-        print("Context WILL load. Launch the vault with:")
-        print("    %s" % result["launch_command"])
+        print("Context WILL load.")
+        _print_how_to_open(result)
     elif result["exit"] == 2:
         print("Context will load, with warnings (%s)." % verdict)
-        print("Launch the vault with:")
-        print("    %s" % result["launch_command"])
+        _print_how_to_open(result)
     else:
         print("Context will NOT load on first run (%s)." % verdict)
-        print("Fix the failure above, then launch the vault with:")
-        print("    %s" % result["launch_command"])
+        print("Fix the failure above first.")
+        _print_how_to_open(result)
     print()
 
 

@@ -613,7 +613,7 @@ if [ -n "$CHECK_CTX" ]; then
   cverdict="$(python3 "$CHECK_CTX" "$VAULT" --porcelain 2>/dev/null)"
   case "$cverdict" in
     OK_WILL_LOAD)
-      ok "Personalized context will load — launch with: cd \"$VAULT\" && claude" ;;
+      ok "Personalized context will load. In the desktop app pick this folder for a new session: $VAULT (in Terminal: cd \"$VAULT\" && claude)" ;;
     FAIL_NO_CLAUDE_MD)
       bad "No CLAUDE.md at the vault root — first run answers generically" \
         "Re-run /setup-brain Phase 4 to build it." ;;
