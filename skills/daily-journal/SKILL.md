@@ -312,6 +312,8 @@ Capture their answer. After saving the journal entry (Step 9), update the weekly
 
 **Don't announce the save as a production.** A short, warm "Thank you for sharing that, saved." is enough (Spanish: "Gracias por compartirlo, guardado."; other languages: the same warmth in the entry's language), then run Step 1.5b (first-take panel) and flow into Step 2. The floor under them is already there; they don't need to feel the mechanics.
 
+**On a Low floor (1-18), name it gently in that same reply.** One line right after "saved", before the first take: what happened in their own words, the floor's name, that it makes sense tonight, and that they can correct you. "You miss her. That's Grief, and it makes sense tonight. If it's something else, tell me." (Spanish: "La extrañas. Eso es Duelo, y tiene sentido hoy. Si es otra cosa, dime."; other languages: the same warmth, with the floor's name in theirs.) No number, no "Low", no question to answer, and never a label on them: "That's Shame", not "you're ashamed". If they say it's something else, take their word and change `floor` in the file. Never while the crisis protocol runs or while they are in a spiral (Conversation, not checklist): there the floor is only tagged, as today. On a Middle or High floor, Step 4 names it, as written there.
+
 **Every later save is an UPDATE to this file**, not a new write. On each update, regenerate the verbatim appendix to include all messages to date and keep the body, floor, and frontmatter current. (If Step 0.0 found an existing entry for today, the very first save this session is already an update to that file — resume and capture-first are the same write path.)
 
 <!-- vault-only -->
@@ -414,6 +416,8 @@ If Step 0h found a morning entry, close the loop before identifying the floor, f
 **Body-first check (before accepting the story):** run it from `{SKILL_DIR}/references/floor-note-template.md` (Step 4) before treating a low floor as being about what they blame.
 
 **NEVER ask the user to name the floor. Name it yourself, then check.** This is a direct, repeated user correction: naming the floor is the skill's job, not the user's. You hold the day's data, the entry history and the floor definitions; the user holds a tired brain at midnight. Do: state the floor, give the one line of evidence that picked it over its nearest neighbour or shadow twin, then ask only "is that right?" A correction from the user is the check working, not a failure. BANNED: "You call it tonight — what floor?", "What floor does that put you on?", "Which floor do you want to tag?", and every variant that makes the naming the user's homework. Applies to the shadow-twin probe too — state which twin you read and why, do not quiz.
+
+**On a Low floor, name it once, the gentle way (Step 1.5), and don't ask "is that right?".** If your first reply already named it, don't name it again unless the floor changed. If you only read it as Low now, name it now, the same way.
 
 Based on everything they said, identify the PRIMARY floor out of 34: Low (1–18, reactive), Middle (19–24, transitional), High (25–34, generative). **Read `{SKILL_DIR}/references/floor-note-template.md` before you tag a floor**: it holds the floor list, elevator emotions, shadow twins and their probe questions, movement capture (`floor_yesterday`, `moved_because`, `rope`) and the floor arc (`floor_arc`, only when the day moved). Before tagging Acceptance, Neutrality, Peace or confident Pride, ask its shadow-twin question from that file.
 
@@ -591,6 +595,7 @@ Add them? Change the words or leave any out.
 - They leave it unanswered, or say they're done without answering: add nothing, make no card, and don't write the lines anywhere; what they said stays in the entry as they said it. Ask at most once.
 - Either way, their reply to the list goes into the verbatim appendix like every message (one in-place update).
 - On a Low floor night or under the crisis protocol, don't show the list: the receipt is only "Saved." and nothing from the list is added. On a Low floor night, if they ask what was saved, tell them and offer the list then; under the crisis protocol, just tell them what was saved.
+- On a Low floor night, if they named something they have to do and it isn't on a list (they didn't ask you to add it), say where it is in one line, with your closing words and right before the receipt: "The call to the accountant is written in tonight's entry, for when you're ready." (Spanish: "Lo de llamar al contador quedó escrito en la entrada de hoy, para cuando puedas.") Name the task alone, never a feeling or a reason. More than one: still one line ("What you have to do is written in tonight's entry, for when you're ready."). Never words that sound like a reminder ("noted for tomorrow", "I'll remind you"), because nothing reminds them. Nothing to do named: no line. Never under the crisis protocol.
 - This list decides a journal session's to-dos: a session close in the same conversation files none of them and lists none in a session note.
 
 If there are no clear action items and nobody to offer a card for, skip the list silently — don't force it.
@@ -633,7 +638,7 @@ wrong.
 **Filed:** "Send Marta the new launch date" in Get to-dos
 **Tomorrow:** call Mom before 10.
 
-Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do they kept from the review list or asked you to add, with where it went, Tomorrow the door (Step 6.5). On a Low floor night, or under the crisis protocol, the receipt is only "Saved."; if they ask what was saved, tell them. In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** nota de Dani actualizada, nota de Marta agregada, **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
+Habits are the ones logged (standing rule), People the people notes added or updated, Filed each to-do they kept from the review list or asked you to add, with where it went, Tomorrow the door (Step 6.5). On a Low floor night, or under the crisis protocol, the receipt is only "Saved." (on a Low floor, the one line about a task they named, Step 8.5, goes before it, outside the receipt); if they ask what was saved, tell them. In Spanish: "Guardado. Esta noche: [piso].", **Hábitos:**, **Personas:** nota de Dani actualizada, nota de Marta agregada, **Archivado:** "…" en [lugar], **Mañana:**; on a Low floor only "Guardado." Other languages: the same lines in theirs.
 
 Before the receipt, if relevant, and never on a Low floor or under the crisis protocol, connect the entry to a pattern from their data:
 - "This is your 3rd Courage entry this month — you're on a streak."

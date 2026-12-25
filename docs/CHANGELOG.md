@@ -9,6 +9,16 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-25: On a hard night, the journal says it gently
+
+**Who this affects:** anyone who uses `/journal`.
+
+- **It names a low floor right away, kindly.** On a night on one of the 18 low floors, the first answer says it with your own words and asks nothing of you: "You miss her. That's Grief, and it makes sense tonight. If it's something else, tell me." It used to wait until later and then ask "is that right?".
+- **It tells you where your task went.** If you mention something you have to do on a night like that, the journal keeps it in the entry and leaves it off your list on purpose. Now it says so before "Saved.": "The call to the accountant is written in tonight's entry, for when you're ready."
+- **In a crisis nothing changes.** No floor and no tasks: it stays with you.
+
+---
+
 ## 2026-12-25: A new computer without git, or without administrator rights, no longer ends in red
 
 **Who this affects:** anyone installing on a new Mac or on Linux.
