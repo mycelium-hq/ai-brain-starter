@@ -53,7 +53,7 @@ When a decision was finished and `/insights` moved it to the archive, it disappe
 
 - **Setup tells you how to come back in the app you use:** open Claude, go to the Code tab, start a new session and pick your notes folder. It used to give everyone a Terminal command.
 - **`/journal`, `/weekly` and `/monthly` are now real commands** and show up when you type `/`. Setup taught them, but in Terminal typing `/weekly` answered «Unknown command». If you already have the kit, ask Claude to run its installer again to get them: an automatic update doesn't add commands.
-- **Setup no longer ends by asking you to run a command** to undo what a goodbye saved.
+- **Setup no longer ends by asking you to run a command** to undo what a goodbye saved. That command is gone from the kit: it no longer found the right notes, and never took back the to-dos.
 
 ---
 

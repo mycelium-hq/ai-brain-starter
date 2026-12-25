@@ -24,7 +24,7 @@ These get installed into `~/.claude/skills/` and become available as `/skill-nam
 
 **Configuration:** add `closingSignals.custom: [...]`, `closeDetection: hybrid`, or `sessionCloseFeedback: minimal` to your CLAUDE.md frontmatter. Full reference in [`docs/SESSION_CLOSE.md`](SESSION_CLOSE.md).
 
-**Recovery:** `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py` (resume after partial close). `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py` (rollback).
+**Recovery:** `python3 ~/.claude/skills/ai-brain-starter/scripts/recover-last-close.py` (resume after partial close).
 
 **Testing:** `python3 ~/.claude/skills/ai-brain-starter/scripts/test-closing-signals.py` checks hundreds of real messages in the three languages.
 
