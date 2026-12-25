@@ -250,7 +250,17 @@ Then say: *"I just installed Obsidian for you. Let's create your vault now."*
 
 **Wait for confirmation before continuing.**
 
-8. "Perfect. Now I need you to tell me the path to your vault. In Obsidian, go to Settings (gear icon) → About → look for 'Vault path.' Paste it here."
+8. **Find the vault's folder yourself; don't ask for a path.** Obsidian keeps a list of its vaults:
+
+```bash
+python3 ~/.claude/skills/ai-brain-starter/scripts/obsidian-vaults.py   # Mac/Linux
+```
+
+```powershell
+py -3 "$env:USERPROFILE\.claude\skills\ai-brain-starter\scripts\obsidian-vaults.py"
+```
+
+It prints one folder per line. One folder: say *"Found it: [folder]. I'll use that one."* Several: name them and ask which one they just created. None: ask what they called it and where they put it, and look there. Only if that fails too, ask them to drag the vault's folder from Finder (or File Explorer) into the chat.
 
 Save the vault path — you'll use it for all file operations.
 

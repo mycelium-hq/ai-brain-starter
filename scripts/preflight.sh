@@ -272,9 +272,9 @@ if [[ "$OS_KIND" == "Darwin" ]]; then
       "Tu usuario no está en el grupo admin. Homebrew y Obsidian necesitan admin. Usá una Mac personal o pedile a IT que te agregue.")"
   fi
 
-  # MDM / device-management heads-up (informational only)
-  if profiles -P 2>/dev/null | grep -q "There are.*configuration profiles installed" \
-    || profiles status -type enrollment 2>/dev/null | grep -qi "enrolled"; then
+  # MDM / device-management heads-up (informational only). The command always
+  # prints "Enrolled via DEP: Yes|No", so read the answer, not the label.
+  if profiles status -type enrollment 2>/dev/null | grep -Eqi '^(Enrolled via DEP|MDM enrollment): *Yes'; then
     yellow "$(t \
       "This Mac is enrolled in Mobile Device Management (MDM). Some installs may be blocked by IT policy." \
       "Esta Mac está inscrita en Mobile Device Management (MDM). IT puede bloquear algunas instalaciones por política.")"
@@ -334,6 +334,10 @@ ABS_DIR="$HOME/.claude/skills/ai-brain-starter"
 if [[ -d "$ABS_DIR/.git" ]]; then
   info "$(t "Existing clone found at $ABS_DIR — bootstrap will fast-forward if behind, skip if a fork." \
             "Clon existente en $ABS_DIR — bootstrap hará fast-forward si está atrás, saltará si es un fork.")"
+elif [[ -f "$ABS_DIR/bootstrap.sh" ]]; then
+  # The README's install line downloads the kit here first, so this is the
+  # normal new install. bootstrap.sh keeps a copy of any local changes.
+  green "$(t "The kit is downloaded at $ABS_DIR" "El kit está descargado en $ABS_DIR")"
 elif [[ -d "$ABS_DIR" ]]; then
   yellow "$(t \
     "Folder $ABS_DIR exists but is not a git clone. Bootstrap may overwrite. Move it aside if you have local changes." \
