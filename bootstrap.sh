@@ -1597,13 +1597,16 @@ have gh && ok "gh $(gh --version 2>/dev/null | head -1 | awk '{print $3}')" || t
 # ───────────────────────────────────────────────────────────────────────────────
 
 if is_mac; then
-  if [[ ! -d "/Applications/Obsidian.app" ]] && [[ $DRY_RUN -eq 1 ]]; then
+  # Without admin rights the app is dragged into ~/Applications.
+  OBSIDIAN_APP="/Applications/Obsidian.app"
+  [[ ! -d "$OBSIDIAN_APP" && -d "$HOME/Applications/Obsidian.app" ]] && OBSIDIAN_APP="$HOME/Applications/Obsidian.app"
+  if [[ ! -d "$OBSIDIAN_APP" ]] && [[ $DRY_RUN -eq 1 ]]; then
     if ! have brew && [[ "$(uname -m)" != "arm64" ]]; then
       dry "would: list Obsidian as a step for you (no Homebrew on Intel Macs): install it from https://obsidian.md"
     else
       dry "would: brew install --cask obsidian"
     fi
-  elif [[ ! -d "/Applications/Obsidian.app" ]] && have brew; then
+  elif [[ ! -d "$OBSIDIAN_APP" ]] && have brew; then
     hdr "$(t "Installing Obsidian" "Instalando Obsidian")"
     log "$(t \
       "Obsidian is the note-taking app this whole setup writes into. Free, runs locally, no account." \
@@ -1615,14 +1618,14 @@ if is_mac; then
       || err "$(t \
         "Obsidian install failed — install manually from https://obsidian.md and re-run this script" \
         "Falló la instalación de Obsidian — instalalo manual desde https://obsidian.md y volvé a correr este script")"
-  elif [[ ! -d "/Applications/Obsidian.app" ]]; then
+  elif [[ ! -d "$OBSIDIAN_APP" ]]; then
     # Brew-less Mac (same reasoning as the Homebrew section above): no brew
     # to install it through.
     note_gap "Obsidian" "install Obsidian yourself from https://obsidian.md, then re-run"
   fi
-  if [[ -d "/Applications/Obsidian.app" ]]; then
-    ok "$(t "Obsidian installed at /Applications/Obsidian.app" \
-            "Obsidian instalado en /Applications/Obsidian.app")"
+  if [[ -d "$OBSIDIAN_APP" ]]; then
+    ok "$(t "Obsidian installed at $OBSIDIAN_APP" \
+            "Obsidian instalado en $OBSIDIAN_APP")"
   fi
 else
   # Linux — try snap, then flatpak, then AppImage download. Never ask the user to

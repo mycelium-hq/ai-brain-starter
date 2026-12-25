@@ -267,14 +267,16 @@ if [[ "$OS_KIND" == "Darwin" ]]; then
       "Heads up: when sudo prompts, you won't see characters as you type. That's normal Mac security." \
       "Aviso: cuando sudo te pida la contraseña, NO vas a ver los caracteres mientras tipiás. Es normal en Mac.")"
   else
-    red "$(t \
-      "Your user is not in the admin group. Homebrew + Obsidian install needs admin. Use a personal Mac or ask IT to add you." \
-      "Tu usuario no está en el grupo admin. Homebrew y Obsidian necesitan admin. Usá una Mac personal o pedile a IT que te agregue.")"
+    # Not a blocker: without Homebrew the installer puts Python and Node in the
+    # user's own folder, and Obsidian runs from ~/Applications (tickets#9284).
+    yellow "$(t \
+      "You are not an administrator on this Mac, and that is fine: everything installs in your own folder. If you don't have Obsidian yet, download it from https://obsidian.md and drag it into a folder called Applications inside your home folder." \
+      "No sos administrador en esta Mac, y no pasa nada: todo se instala en tu propia carpeta. Si todavía no tenés Obsidian, bajalo de https://obsidian.md y arrastralo a una carpeta llamada Applications dentro de tu carpeta de inicio.")"
   fi
 
-  # MDM / device-management heads-up (informational only)
-  if profiles -P 2>/dev/null | grep -q "There are.*configuration profiles installed" \
-    || profiles status -type enrollment 2>/dev/null | grep -qi "enrolled"; then
+  # MDM / device-management heads-up (informational only). The command always
+  # prints "Enrolled via DEP: Yes|No", so read the answer, not the label.
+  if profiles status -type enrollment 2>/dev/null | grep -Eqi '^(Enrolled via DEP|MDM enrollment): *Yes'; then
     yellow "$(t \
       "This Mac is enrolled in Mobile Device Management (MDM). Some installs may be blocked by IT policy." \
       "Esta Mac está inscrita en Mobile Device Management (MDM). IT puede bloquear algunas instalaciones por política.")"
@@ -323,8 +325,12 @@ if have python3; then
   fi
 fi
 
-if [[ "$OS_KIND" == "Darwin" && -d "/Applications/Obsidian.app" ]]; then
-  info "$(t "Obsidian already installed at /Applications/Obsidian.app" "Obsidian ya instalado en /Applications/Obsidian.app")"
+if [[ "$OS_KIND" == "Darwin" ]]; then
+  for app in "/Applications/Obsidian.app" "$HOME/Applications/Obsidian.app"; do
+    [[ -d "$app" ]] || continue
+    info "$(t "Obsidian already installed at $app" "Obsidian ya instalado en $app")"
+    break
+  done
 fi
 
 # ─── 7. Existing ai-brain-starter clone ───────────────────────────────────────
@@ -334,6 +340,10 @@ ABS_DIR="$HOME/.claude/skills/ai-brain-starter"
 if [[ -d "$ABS_DIR/.git" ]]; then
   info "$(t "Existing clone found at $ABS_DIR — bootstrap will fast-forward if behind, skip if a fork." \
             "Clon existente en $ABS_DIR — bootstrap hará fast-forward si está atrás, saltará si es un fork.")"
+elif [[ -f "$ABS_DIR/bootstrap.sh" ]]; then
+  # The README's install line downloads the kit here first, so this is the
+  # normal new install. bootstrap.sh keeps a copy of any local changes.
+  green "$(t "The kit is downloaded at $ABS_DIR" "El kit está descargado en $ABS_DIR")"
 elif [[ -d "$ABS_DIR" ]]; then
   yellow "$(t \
     "Folder $ABS_DIR exists but is not a git clone. Bootstrap may overwrite. Move it aside if you have local changes." \

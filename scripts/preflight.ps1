@@ -273,6 +273,9 @@ $absDir = "$env:USERPROFILE\.claude\skills\ai-brain-starter"
 if (Test-Path "$absDir\.git") {
     Info (T "Existing clone found at $absDir - bootstrap will fast-forward if behind, skip if a fork." `
             "Clon existente en $absDir - bootstrap hará fast-forward si está atrás, saltará si es un fork.")
+} elseif (Test-Path "$absDir\bootstrap.ps1") {
+    # The README's install line downloads the kit here first: a normal new install.
+    Green (T "The kit is downloaded at $absDir" "El kit está descargado en $absDir")
 } elseif (Test-Path $absDir) {
     Yellow (T "Folder $absDir exists but is not a git clone. Bootstrap may overwrite. Move it aside if you have local changes." `
                "La carpeta $absDir existe pero no es un clon git. Bootstrap puede sobrescribir. Movela a un lado si tenés cambios locales.")

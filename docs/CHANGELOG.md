@@ -9,6 +9,17 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-25: A new install on a Mac stops scaring people for nothing
+
+**Who this affects:** anyone installing on a Mac, and anyone creating their notes folder during setup.
+
+- **Your own Mac is no longer called a company Mac.** The check before the install told every Mac it was managed by an IT department and that some installs might be blocked. Now only a Mac that is really managed gets that line.
+- **The folder you just downloaded is not a warning.** Following the README led to "Bootstrap may overwrite. Move it aside". Now the check says the kit is downloaded, on Windows too.
+- **You don't need to be an administrator of the Mac.** The install used to stop there. Now it goes on in your own folder, and finds Obsidian in the Applications folder inside your home folder.
+- **Setup finds your notes folder by itself.** It used to ask you to look up a "Vault path" in Obsidian's settings, which Obsidian doesn't show there.
+
+---
+
 ## 2026-12-24: Connectors that run a program start only when a task needs them
 
 **Who this affects:** anyone with a WhatsApp, iMessage or Slack connector that runs a program on their computer.

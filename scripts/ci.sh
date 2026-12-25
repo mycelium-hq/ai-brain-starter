@@ -319,6 +319,7 @@ INTEGRATION_TESTS=(
   test_bootstrap_final_check_notes_folder
   # tickets#8940: the desktop app alone is enough (the Windows half runs in windows-install.yml).
   test_preflight_claude_app
+  test_preflight_new_student_mac
   test_bootstrap_intel_no_homebrew
   test_bootstrap_optional_packs_soft_fail
   test_bootstrap_corporate_profile
