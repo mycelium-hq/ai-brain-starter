@@ -106,7 +106,7 @@ If the user reached /setup-brain WITHOUT running bootstrap first (rare), the rep
 
 ### Step 0.1b. When Homebrew is missing, or a command is blocked
 
-**No Homebrew on this Mac is fine.** The bootstrap gets Python, Node and Obsidian straight from their makers, with no Mac password. Do not install Homebrew yourself, and do not send the user to Terminal for it. If the installer says git is missing, tell the user a small Apple window will open and to click Install, run `xcode-select --install` yourself, and go on with the interview while it installs. When they say it finished, run the installer again: it adds the skills that needed git. gh is optional.
+**No Homebrew on this Mac is fine.** The bootstrap gets Python, Node and Obsidian straight from their makers, with no Mac password. Do not install Homebrew yourself, and do not send the user to Terminal for it. If the installer says git is missing, tell the user a small Apple window will open and to click Install, run `xcode-select --install` yourself, and go on with the interview while it installs. When they say it finished, run the installer again: it adds the skills that needed git. On the corporate profile do not run it: git is left to IT. gh is optional.
 
 **When Claude Code itself blocks the installer:** its command-safety layer sometimes declines to execute the bootstrap command, and that block can persist even after the user re-approves — retrying the same command in-chat is not the fix and you should not keep trying. Hand the user one Terminal line instead:
 

@@ -52,7 +52,7 @@ run() { # run PROFILE [VAR=value]
     source "$1"
     echo THE-INSTALL-CONTINUED' _ "$TMP/block.sh" > "$TMP/out" 2>&1
 }
-fresh() { rm -rf "$TMP/Applications" "$TMP/home"; mkdir -p "$TMP/home"; }
+fresh() { rm -rf "${TMP:?}/Applications" "${TMP:?}/home"; mkdir -p "$TMP/home"; }
 
 echo "an admin user:"
 fresh; mkdir -p "$TMP/Applications"; run 0
