@@ -2,9 +2,9 @@
 # PostToolUse hook — fires after every Write tool call
 # Auto-triggers meeting-todos extraction when a meeting note is saved
 #
-# Folder matching is i18n-aware: by default we match "Meeting Notes" and
-# "Meeting-Notes". To match other languages or custom folder names
-# (Reuniones, Réunions, 会议笔记, Notas de Reunión, etc.) set
+# Folder matching is i18n-aware: by default we match "Meeting Notes",
+# "Meeting-Notes", "Meetings" and "Reuniones". To match other languages or
+# custom folder names (Réunions, 会议笔记, Notas de Reunión, etc.) set
 #   AI_BRAIN_MEETING_NOTES_DIR="Meeting Notes:Reuniones:Réunions"
 # in your shell init (Phase 11 of /setup-brain writes this for you).
 # Colon-separated; case-insensitive; substring match, no regex escaping.
@@ -37,9 +37,9 @@ except:
     print('')
 " 2>/dev/null)
 
-# Default folders if env var unset. Both EN variants — the original
-# write-hook.sh hardcoded these two and we preserve them as the floor.
-DEFAULT_FOLDERS="Meeting Notes:Meeting-Notes"
+# Default folders if env var unset: the two original English names, the
+# "📝 Notes/Meetings" folder setup files a first meeting note in, and Spanish.
+DEFAULT_FOLDERS="Meeting Notes:Meeting-Notes:Meetings:Reuniones"
 FOLDERS="${AI_BRAIN_MEETING_NOTES_DIR:-$DEFAULT_FOLDERS}"
 
 # Case-insensitive substring check. `tr` ASCII-lowercases the lookup side;

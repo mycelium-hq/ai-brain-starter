@@ -9,6 +9,16 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-25: Your to-dos and meeting notes land where you look for them
+
+**Who this affects:** everyone, and most of all people whose folders have Spanish names.
+
+- **Saying goodbye adds new to-dos to your to-do list.** If the list was in your home folder, which is where `/meeting-todos` creates it, they went into your priorities note instead.
+- **A meeting note saved in `Meetings` or `Reuniones` is read for to-dos on its own.** Setup suggests `Meetings`, and the automatic step only looked in `Meeting Notes`. If you set your own folder names, those still win.
+- **No second home folder.** In a Spanish setup the journal, meeting to-dos and your About Me note could each make a `🏠 Home` next to your `🏠 Casa`. They now use the one you have. Nothing already in your notes is moved.
+
+---
+
 ## 2026-12-24: Connectors that run a program start only when a task needs them
 
 **Who this affects:** anyone with a WhatsApp, iMessage or Slack connector that runs a program on their computer.

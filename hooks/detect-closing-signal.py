@@ -910,6 +910,10 @@ def active_session_goal(transcript_path: str | None) -> str | None:
     return goal
 
 
+# Folder names, without emoji, where a to-do list lives (English and Spanish).
+_TODO_FOLDERS = {"home", "casa", "inicio", "to-dos", "todos", "tareas", "pendientes"}
+
+
 def resolve_todo_files(vault_root: Path, meta_dir: Path) -> list[Path]:
     """Return the vault's canonical to-do file(s), most-specific first.
 
@@ -919,8 +923,11 @@ def resolve_todo_files(vault_root: Path, meta_dir: Path) -> list[Path]:
     instead of leaving the model to guess where to-dos live.
 
     Source of truth is `todo_files:` in rise-config.md (the same list /rise
-    ranks from), so close and morning always agree. Falls back to the common
-    filenames when there is no config.
+    ranks from), so close and morning always agree. With no config, looks for
+    the common names at the vault root, in Meta, and in the home and to-do
+    folders, where /meeting-todos and the to-do template put them. The
+    priorities note is used only when there is no to-do file: a to-do filed
+    there never shows up on the person's list (tickets#9284).
     """
     found: list[Path] = []
     config = meta_dir / "rise-config.md"
@@ -940,13 +947,22 @@ def resolve_todo_files(vault_root: Path, meta_dir: Path) -> list[Path]:
                 if candidate.is_file():
                     found.append(candidate)
     if not found:
-        for name in ("Por hacer.md", "To do.md", "Get to-do.md",
-                     "Team to-do.md", "Current Priorities.md",
-                     "Prioridades Actuales.md"):
-            for base in (vault_root, meta_dir):
-                candidate = base / name
-                if candidate.is_file() and candidate not in found:
-                    found.append(candidate)
+        bases = [vault_root, meta_dir]
+        try:
+            bases += sorted(d for d in vault_root.iterdir() if d.is_dir()
+                            and re.sub(r"[^\w-]+", "", d.name).lower() in _TODO_FOLDERS)
+        except OSError:
+            pass
+        for names in (("✅ Get to-do.md", "Get to-do.md", "✅ Por hacer.md", "Por hacer.md",
+                       "To do.md", "Team to-do.md"),
+                      ("Current Priorities.md", "Prioridades Actuales.md")):
+            for name in names:
+                for base in bases:
+                    candidate = base / name
+                    if candidate.is_file() and candidate not in found:
+                        found.append(candidate)
+            if found:
+                break
     return found[:4]
 
 

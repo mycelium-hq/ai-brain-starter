@@ -259,12 +259,13 @@ Tell them: "Done — you should see the folders in your Obsidian sidebar now. Th
 After creating folders, copy the About Me template into the vault's 🏠 Home/ folder ONLY IF the file does not already exist. Re-running bootstrap must never overwrite a user's existing About Me content — it accrues over time and is the user's deep profile.
 
 ```bash
-mkdir -p "[VAULT_PATH]/🏠 Home"
-if [ ! -f "[VAULT_PATH]/🏠 Home/About Me.md" ]; then
-  sed "s/{{DATE}}/$(date +%Y-%m-%d)/g" "$HOME/.claude/skills/ai-brain-starter/templates/Home/About Me.md" > "[VAULT_PATH]/🏠 Home/About Me.md"
-  echo "created [VAULT_PATH]/🏠 Home/About Me.md from template"
+HOME_DIR="[VAULT_PATH]/🏠 Home"   # the home folder this vault has: 🏠 Casa in Spanish
+mkdir -p "$HOME_DIR"
+if [ ! -f "$HOME_DIR/About Me.md" ]; then
+  sed "s/{{DATE}}/$(date +%Y-%m-%d)/g" "$HOME/.claude/skills/ai-brain-starter/templates/Home/About Me.md" > "$HOME_DIR/About Me.md"
+  echo "created $HOME_DIR/About Me.md from template"
 else
-  echo "[VAULT_PATH]/🏠 Home/About Me.md already exists — preserving user content"
+  echo "$HOME_DIR/About Me.md already exists — preserving user content"
 fi
 ```
 

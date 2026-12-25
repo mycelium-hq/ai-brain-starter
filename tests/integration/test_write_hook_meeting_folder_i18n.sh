@@ -53,6 +53,12 @@ OUT=$(run_hook "/Users/x/vault/Meeting-Notes/2026-05-27.md")
 echo "$OUT" | grep -q "Meeting note saved" || \
     fail "EN default 'Meeting-Notes/' did not match. Got: $OUT"
 
+# 2b. The folder setup files the first meeting note in, and the Spanish one.
+for p in "/Users/x/vault/📝 Notes/Meetings/Acme.md" "/Users/x/vault/📝 Notas/Reuniones/Acme.md"; do
+    OUT=$(run_hook "$p")
+    echo "$OUT" | grep -q "Meeting note saved" || fail "default did not match $p. Got: $OUT"
+done
+
 # 3. Negative — path NOT in any meeting folder.
 unset AI_BRAIN_MEETING_NOTES_DIR
 OUT=$(run_hook "/Users/x/vault/📓 Journals/2026-05-27.md")

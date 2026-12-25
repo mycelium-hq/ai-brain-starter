@@ -20,13 +20,13 @@ After a meeting, pull action items from the transcript/notes and update your to-
 **Run this first, before searching for the meeting note.** A fresh-install vault may not have a to-do file yet, and you don't want to do all the extraction work only to discover at Step 5 that there's no destination.
 
 1. **Try the common paths first** (fastest — one `Glob` or `Read` per location, stop on the first hit):
-   - `🏠 Home/✅ Get to-do.md` (canonical layout)
-   - `Home/✅ Get to-do.md`
+   - `✅ Get to-do.md` in the home folder this vault has: `🏠 Home`, `🏠 Casa` or `Home` (canonical layout)
+   - `Get to-do.md` in `✅ To-dos` or `To-dos` (the to-do system setup installs)
    - `✅ Get to-do.md` (vault root)
    - `Home/TODO.md` / `TODO.md` / `tasks.md`
 2. **If none of those exist**, read the user's vault `CLAUDE.md` for a vault-map / to-do location hint. If the hint resolves to an existing file, use it and proceed to Step 1.
-3. **If still nothing**, ASK the user before creating anything:
-   > I don't see a to-do file in your vault. Want me to create `🏠 Home/✅ Get to-do.md` with a basic structure (frontmatter + Inbox section) so the meeting items have somewhere to land? You can move or rename it later.
+3. **If still nothing**, ASK the user before creating anything, in their language and with their home folder's real name (`🏠 Casa` in a Spanish vault, never a second `🏠 Home` beside it):
+   > I don't see a to-do file in your vault. Want me to create `[their home folder]/✅ Get to-do.md` with a basic structure (frontmatter + Inbox section) so the meeting items have somewhere to land? You can move or rename it later.
 4. **On yes**, create the file with this canonical structure (replace `YYYY-MM-DD` with today's date in both places):
    ```markdown
    ---
@@ -52,7 +52,7 @@ Check these locations for the most recent (or matching) meeting note:
   AUTHORITATIVE: the substrate's write hook matches on exactly these and ignores the
   English defaults, so honoring it here keeps the two halves of the cascade
   pointed at the same folder.
-- `[VAULT]/Meeting Notes/` or `[VAULT]/Meeting-Notes/` (the English defaults)
+- `[VAULT]/Meeting Notes/`, `[VAULT]/Meeting-Notes/` or `Meetings/` inside the notes folder (`📝 Notes/Meetings/`, where setup files the first one)
 - The same folder in the user's own language — `Reuniones/`, `Réunions/`,
   `会議/`. Do NOT search only the English names: a Spanish or French vault keeps
   meetings under its own word, and matching English-only is a silent no-op that
