@@ -261,7 +261,7 @@ if [[ "$OS_KIND" == "Darwin" ]]; then
     info "$(t \
       "Heads up: when sudo prompts, you won't see characters as you type. That's normal Mac security." \
       "Aviso: cuando sudo te pida la contraseña, NO vas a ver los caracteres mientras tipiás. Es normal en Mac.")"
-  elif have brew && [[ ! -w "$(brew --prefix 2>/dev/null)" ]]; then
+  elif have brew && [[ ! -w "$(brew --repository 2>/dev/null)" ]]; then
     red "$(t \
       "Homebrew on this Mac belongs to another account, so this install can't use it. Run the install from that account." \
       "El Homebrew de esta Mac es de otra cuenta, así que esta instalación no lo puede usar. Hacé la instalación desde esa cuenta.")"

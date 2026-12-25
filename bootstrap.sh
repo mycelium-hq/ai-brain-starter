@@ -1209,7 +1209,8 @@ fi
 # anything. (MYC-739)
 if is_mac && ! have brew; then
   for _brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-    if [[ -x "$_brew" ]]; then
+    # Another account's Homebrew can't install anything for this one (tickets#9284).
+    if [[ -x "$_brew" && -w "$("$_brew" --repository 2>/dev/null)" ]]; then
       eval "$("$_brew" shellenv)"
       break
     fi
