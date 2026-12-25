@@ -543,13 +543,13 @@ Then go to Phase 24.5.
 
 After the handoff link, do a quick verbal pointer to how the close works. This is the last setup beat. Say in PRIMARY_LANGUAGE:
 
-**EN:** "One more thing. When you're done with a session, just say 'bye' or 'that's all for today' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. If it ever saves something you didn't want, tell me «undo the last close» and I'll do it. That's it."
+**EN:** "One more thing. When you're done with a session, just say 'bye' or 'that's all for today' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. That's it."
 
-**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'eso es todo por hoy' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Si alguna vez guarda algo que no querías, decime «deshacé el último cierre» y lo hago yo. Eso es todo."
+**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'eso es todo por hoy' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Eso es todo."
 
 Why this phase matters: the close cascade is the most active piece of the setup, firing on every "bye". If users don't know it exists or don't trust it, they keep typing `/wrap-up` defensively (annoying) or skip closes entirely (lost context). One sentence pointing at the natural-language path is enough to flip default behavior to trust.
 
-Do NOT explain the layered architecture, the hooks, the language packs, the Haiku fallback. Those are documented in `docs/SESSION_CLOSE.md` for users who go looking. The verbal pointer is "natural language works, bye saves your work, undo if you regret it."
+Do NOT explain the layered architecture, the hooks, the language packs, the Haiku fallback. Those are documented in `docs/SESSION_CLOSE.md` for users who go looking. The verbal pointer is "natural language works, bye saves your work."
 
 ---
 

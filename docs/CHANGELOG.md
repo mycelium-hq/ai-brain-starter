@@ -14,8 +14,8 @@ description: What's new in AI Brain Starter — plain English, no jargon
 **Who this affects:** anyone who uses the Claude desktop app, and anyone who types `/journal`.
 
 - **Setup tells you how to come back in the app you use:** open Claude, go to the Code tab, start a new session and pick your notes folder. It used to give everyone a Terminal command.
-- **`/journal`, `/weekly` and `/monthly` now show up when you type `/`.** They worked if you typed them whole, but the menu didn't list them.
-- **To undo what a goodbye saved, just say so.** Setup no longer asks you to run a command for it.
+- **`/journal`, `/weekly` and `/monthly` are now real commands** and show up when you type `/`. Setup taught them, but in Terminal typing `/weekly` answered «Unknown command». If you already have the kit, ask Claude to run its installer again to get them: an automatic update doesn't add commands.
+- **Setup no longer ends by asking you to run a command** to undo what a goodbye saved.
 
 ---
 
