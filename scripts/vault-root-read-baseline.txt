@@ -60,7 +60,7 @@
 # missing; #404's bug survived because the suite only ever ran on the
 # env-named vault.
 
-# ---- SEV-B-cwd  (6 file(s), 7 read(s)) ----
+# ---- SEV-B-cwd  (6 file(s), 6 read(s)) ----
 ecf437791a2199e922f3b4ea83fd5541e1f9b2852b6323243791ba827770a243 SEV-B-cwd scripts/crm-collision-check.py
 b461174f186d1a5bee479caf657c50c002324a09336324aa1bfef88090bfc8f1 SEV-B-cwd scripts/mcp-config-check.py
 3c41956000c24ca559be548481031b53a6fc269ef980af1bfedcd3c0bab133f0 SEV-B-cwd scripts/proposed-update-drafter.py
