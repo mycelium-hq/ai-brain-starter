@@ -55,9 +55,9 @@ bash -n "$PREFLIGHT" || fail "1: preflight.sh has a syntax error"
 # still fails to run) ──
 PROBE_BODY="$(awk '/^have_working_git\(\) \{/,/^}/' "$PREFLIGHT")"
 [ -n "$PROBE_BODY" ] || fail "2: have_working_git() not found in preflight.sh"
-printf '%s' "$PROBE_BODY" | grep -q 'git --version' \
+grep -q 'git --version' <<<"$PROBE_BODY" \
   || fail "2: have_working_git must EXECUTE git (git --version), not just check presence"
-printf '%s' "$PROBE_BODY" | grep -q 'run_with_timeout' \
+grep -q 'run_with_timeout' <<<"$PROBE_BODY" \
   || fail "2: have_working_git must bound the probe — a CLT stub can open a GUI and hang"
 
 BROKEN_GIT_DIR="$TMP/broken-git-bin"; mkdir -p "$BROKEN_GIT_DIR"
@@ -113,7 +113,7 @@ assert_grep() { grep -qF "$2" "$1" || fail "$3 (pattern not found: $2)"; }
 assert_grep "$HUMAN_OUT" "Copy-paste request for your IT team" "4: IT-request block header missing when git is broken"
 assert_grep "$HUMAN_OUT" "https://github.com/mycelium-hq/ai-brain-starter" "4: IT-request block missing the repo URL"
 assert_grep "$HUMAN_OUT" "Git (macOS: Xcode Command Line Tools" "4: IT-request block does not name Git specifically"
-assert_grep "$HUMAN_OUT" "Homebrew" "4: IT-request block does not name Homebrew"
+grep -qF -- "- Homebrew (" "$HUMAN_OUT" && fail "4: IT-request block asks for Homebrew, which the install no longer needs"
 assert_grep "$HUMAN_OUT" "Python 3.10" "4: IT-request block does not name the Python version needed"
 assert_grep "$HUMAN_OUT" "Node.js 18" "4: IT-request block does not name the Node version needed"
 assert_grep "$HUMAN_OUT" "EN —" "4: IT-request block missing its English half"

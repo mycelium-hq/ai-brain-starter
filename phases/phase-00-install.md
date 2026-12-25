@@ -34,8 +34,6 @@ Non-technical users will think nothing is happening if Claude goes silent during
 
 As bootstrap prints its own check-mark lines per tool, you don't need to narrate each one. The output is already reassuring. Chime in once at the end: *"All tools ready. Now let's get you set up."* Or, on failure: *"A couple of tools didn't install (listed above). I'll work around them for now and we can retry at the end. None of them are blocking what we're about to do."*
 
-**One exception to "work around it" — the Terminal step.** If the bootstrap prints `TERMINAL STEP NEEDED` (this happens on an Apple Silicon Mac when Homebrew is missing: it needs the Mac password, which you cannot type from a non-interactive session. Intel Macs never get it; see Step 0.1b), do NOT work around it and do NOT install Homebrew yourself. Relay the exact one-line Terminal command the bootstrap printed to the user, verbatim, ask them to run it and reply when it finishes, then continue. That one command does every password-gated install (Homebrew, Obsidian, gh) and re-runs the rest idempotently. See Step 0.1b.
-
 **DO NOT use the Monitor tool on bootstrap output.** Monitor renders every stdout line as a separate "Human:" turn in the conversation transcript — empty lines from brew/npm chatter included. Users see a wall of bare `Human:` labels interspersed with progress messages and leaked `<task-notification>` XML blocks. Bootstrap's own stdout is already user-visible — just `Bash(bash bootstrap.sh)` and let it print directly. If you want async progress, set `run_in_background: true` on the Bash call and read the result when it finishes. Monitor is for log-streaming long-running daemons, not installers.
 
 ---
@@ -88,8 +86,8 @@ If the user reached /setup-brain WITHOUT running bootstrap first (rare), the rep
 
 | Category | Items |
 |---|---|
-| CLI tools | Homebrew (Mac), Python 3.10+, Node.js, pipx, gh, fastmcp, Claude Code |
-| Desktop apps | Obsidian (via brew/winget/snap/flatpak/AppImage), Obsidian CLI symlink (Mac) |
+| CLI tools | Homebrew (Mac, only when the person runs the installer in Terminal themselves), Python 3.10+, Node.js, pipx, gh, fastmcp, Claude Code |
+| Desktop apps | Obsidian (via brew, or its own signed download on a Mac without it; winget; snap/flatpak/AppImage), Obsidian CLI symlink (Mac) |
 | Graphify | graphifyy Python package + `graphify install` (platform binary) |
 | Sub-skills | graphify, meeting-todos, patterns, insights, deconstruct, daily-journal, repurpose-talk, nano-banana (skill folder only; plugin install is deferred) |
 | Humanizer | cloned from its own public fork (idempotent, never touched on re-run) |
@@ -106,19 +104,11 @@ If the user reached /setup-brain WITHOUT running bootstrap first (rare), the rep
 
 ---
 
-### Step 0.1b. The Terminal step (Mac password / Homebrew) — relay it, don't route around it
+### Step 0.1b. When Homebrew is missing, or a command is blocked
 
-On a Mac, if Homebrew isn't installed, the bootstrap can't install it from inside Claude Code: Homebrew's installer needs the Mac password at an interactive prompt, and Claude Code's shell has no way to type it. When that happens, the bootstrap stops cleanly and prints a block headed `TERMINAL STEP NEEDED` (Spanish: `PASO EN LA TERMINAL`) containing one command, then exits 0.
+**No Homebrew on this Mac is fine.** The bootstrap gets Python, Node and Obsidian straight from their makers, with no Mac password. Do not install Homebrew yourself, and do not send the user to Terminal for it. If the installer says git is missing, tell the user a small Apple window will open and to click Install, run `xcode-select --install` yourself, and go on with the interview while it installs. When they say it finished, run the installer again: it adds the skills that needed git. On the corporate profile do not run it: git is left to IT. gh is optional.
 
-This is expected and is the normal recovery — **not** a failure to work around. When you see it:
-
-1. Show the user the exact one-line command from that block, verbatim (it is `bash ~/.claude/skills/ai-brain-starter/bootstrap.sh`). Tell them to open Terminal (`Cmd+Space`, type "terminal", Return), paste it, press Return, and type their Mac password when asked (the screen stays blank while they type — that's normal Mac security).
-2. Wait for them to reply that it finished. Do **not** continue the setup interview until they confirm.
-3. Then continue. That one Terminal command installs Homebrew, Obsidian, gh, and everything else, and re-runs the whole bootstrap idempotently, so by the time they're back everything is in place.
-
-Do NOT try to install Homebrew yourself, do NOT "work around" it by skipping Obsidian (the entire vault lives in Obsidian), and do NOT downgrade to a partial install. A single framed Terminal step is the whole fix. Most users who followed the web guide already ran Homebrew in Terminal first, in which case the bootstrap finds it and this step never appears. On an Intel Mac there is no Terminal step, because Homebrew no longer supports Intel Macs: the bootstrap skips it with a warning, so help with the gaps it lists instead (git via `xcode-select --install`, Obsidian from obsidian.md).
-
-**The same Terminal relay applies when the HARNESS is what's blocking.** Claude Code's own command-safety layer sometimes declines to execute the bootstrap command, and that block can persist even after the user re-approves — retrying the same command in-chat is not the fix and you should not keep trying. Hand the user the same one-line Terminal path instead:
+**When Claude Code itself blocks the installer:** its command-safety layer sometimes declines to execute the bootstrap command, and that block can persist even after the user re-approves — retrying the same command in-chat is not the fix and you should not keep trying. Hand the user one Terminal line instead:
 
 > "Claude Code declined to run this step, so it is yours to run in Terminal — one line, takes a couple minutes. Open Terminal (`Cmd+Space`, type 'terminal', Return) and paste this:
 > `git clone --branch stable https://github.com/mycelium-hq/ai-brain-starter.git ~/.claude/skills/ai-brain-starter 2>/dev/null; bash ~/.claude/skills/ai-brain-starter/bootstrap.sh`
