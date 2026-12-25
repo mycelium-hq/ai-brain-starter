@@ -5,7 +5,7 @@ detect_type() used to return "decision" for any path with a "Decisions" part,
 so a note in a subfolder (for example Decisions/Analyses/x.md, a worked analysis
 with its own `type:`) was held to the decision schema and its write was denied.
 Nothing else in the kit treats those files as decisions: vault-schema-validator.py
-and aggregate-decisions.py both read Decisions/*.md only. The hook was the one
+and aggregate-decisions.py read Decisions/*.md, plus Archive/ in the log. The hook was the one
 place that disagreed, and it is the one that blocks writes.
 
 Covered:

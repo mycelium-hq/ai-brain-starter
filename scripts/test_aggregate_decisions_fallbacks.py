@@ -153,6 +153,15 @@ def main() -> int:
               ad.decision_date(ad.parse_frontmatter(odd.read_text(encoding="utf-8")), odd) == "")
 
     print()
+    print("A decision moved to Archive/ stays in the log (tickets#9284)")
+    with tempfile.TemporaryDirectory() as td:
+        ad.DECISIONS_DIR = Path(td)
+        (Path(td) / "Archive" / "2026-01").mkdir(parents=True)
+        for name in ("2026-03-01-new.md", "Archive/2026-02-01-done.md", "Archive/2026-01/2026-01-01-older.md"):
+            _write(Path(td), name, "---\ncreationDate: " + Path(name).name[:10] + "\n---\n# x\n")
+        names = [p.name[:10] for p in ad.gather_decision_files()]
+        check("active and archived, newest first", names == ["2026-03-01", "2026-02-01", "2026-01-01"], names)
+
     if FAILURES:
         print(f"FAILED ({len(FAILURES)}): " + ", ".join(FAILURES))
         return 1
