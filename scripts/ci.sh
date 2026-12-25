@@ -437,6 +437,13 @@ INTEGRATION_TESTS=(
   # matchers whose stored interpreter path drifted duplicated per matcher; proves owning
   # observe-tool-calls + the dedupe pass collapse the drift copy and never touch user hooks.
   test_installer_dedupes_owned_hooks
+  # Naive VAULT_ROOT read ban (MYC-2505): negative controls for the (e3) gate.
+  # Proves the guard trips on all four read forms (including one indirected
+  # through a module constant), that an exemption with no reason is itself a
+  # violation, that the hash ratchet bites on an EDITED pinned file and on a row
+  # left behind after its file went clean -- and that the guard has not gone
+  # blind (fleet scan still matches, sanctioned resolver names still exist,
+  # pinned rows are still real violations, guard still wired into both gates).
   test_vault_root_read_guard
   # SEV-A remediation (MYC-3529): the guard above froze 12 naive VAULT_ROOT reads
   # in hooks/; this proves they are FIXED. Every assertion points $VAULT_ROOT at a

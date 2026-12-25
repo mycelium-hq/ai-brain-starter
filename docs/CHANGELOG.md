@@ -9,6 +9,32 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-25: A new computer without git, or without administrator rights, no longer ends in red
+
+**Who this affects:** anyone installing on a new Mac or on Linux.
+
+- **Without git,** the installer reported about twenty failures and told Claude to stop before the setup interview. Now it says once that the humanizer skill and the extra plugin packs wait for git, and goes on. Run it again once git is there and they install.
+- **Without administrator rights,** the check before the install told you to use another Mac. Now you can install, in your own folder. Only git still needs an administrator, once.
+
+---
+
+## 2026-12-25: Setup asks each thing once
+
+**Who this affects:** anyone doing the setup interview.
+
+- **Your priorities and your apps are asked once,** not twice.
+- **One technical question is gone:** which files Claude should load for each topic. The answer was saved in a file nothing read. Setup now fills in the right one from what you already said, so your priorities come up when you name one of your projects.
+
+---
+
+## 2026-12-25: Finished decisions stay in your Decision Log
+
+**Who this affects:** anyone who keeps decisions.
+
+When a decision was finished and `/insights` moved it to the archive, it disappeared from your Decision Log the next time the log was rebuilt. Now archived decisions are kept in the log (older ones in Decision Log Archive). The notes themselves were never lost, so they come back on their own.
+
+---
+
 ## 2026-12-25: On a Mac, Obsidian installs without your password or a trip to Terminal
 
 **Who this affects:** anyone installing on a Mac that has no Homebrew, which is most new Macs.
@@ -16,6 +42,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 - **Before:** the installer couldn't get Obsidian, so it sent you to Terminal in the middle of setup to install Homebrew with your Mac password.
 - **Now:** it downloads Obsidian from Obsidian's own release page, checks that Obsidian signed it, and puts it in Applications. This works on Intel Macs too. If you already have Homebrew, it still uses it.
 - **If the download is blocked,** setup tells you so and walks you through getting it by hand. It used to say it was installed.
+- **One click is still yours:** a brand-new Mac has no git, so Claude opens Apple's installer for it. Click Install, then ask Claude to run the installer again.
 - **The corporate profile stays the same:** without Homebrew, Obsidian is left for you to install.
 
 ---
@@ -35,7 +62,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 **Who this affects:** everyone, and most of all people whose folders have Spanish names.
 
 - **Saying goodbye adds new to-dos to your to-do list.** If the list was in your home folder, which is where `/meeting-todos` creates it, they went into your priorities note instead.
-- **A meeting note saved in `Meetings` or `Reuniones` is read for to-dos on its own.** Setup suggests `Meetings`, and the automatic step only looked in `Meeting Notes`. If you set your own folder names, those still win.
+- **A meeting note saved in `Meetings` or `Reuniones` is read for to-dos on its own.** Setup suggests `Meetings`, and the automatic step only looked in `Meeting Notes`. If you set your own folder names, those still win. (On Windows, setup doesn't turn this step on yet: type `/meeting-todos`.)
 - **No second home folder.** In a Spanish setup the journal, meeting to-dos and your About Me note could each make a `🏠 Home` next to your `🏠 Casa`. They now use the one you have. Nothing already in your notes is moved.
 
 ---
