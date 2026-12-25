@@ -37,7 +37,7 @@ Read these in order at the start of every session:
 
 **`~/.claude/.vault-context-signals.json`** — Fill this in yourself from what they already told you. Don't ask them about it: it is a technical detail.
 
-Their priorities and open loops come in on their own when a question sounds strategic ("what should I focus on", "¿qué me falta?"). This file adds their own words, so they also come in when they name a project. If the file already exists, add to it and keep what is there.
+Their priorities and open loops come in on their own when a question sounds strategic ("what should I focus on", "¿qué sigue?"). This file adds their own words, so they also come in when they name a project. If the file already exists, add to it and keep what is there.
 
 ```json
 {
