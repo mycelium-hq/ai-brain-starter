@@ -1361,8 +1361,8 @@ if ! have_working_git; then
       # packs) and automatic updates wait for git and a second run.
       warn "$(t "git isn't on this Mac yet. Some skills and the automatic updates wait for it; everything else continues now." \
                 "git todavía no está en esta Mac. Algunas skills y las actualizaciones automáticas lo esperan; todo lo demás sigue ahora.")"
-      warn "$(t "  Claude can open Apple's installer for you (xcode-select --install). Click Install, and when it finishes run this installer again." \
-                "  Claude puede abrirte el instalador de Apple (xcode-select --install). Hacé clic en Instalar y, cuando termine, volvé a correr este instalador.")"
+      warn "$(t "  Claude can open Apple's installer for you (xcode-select --install). Click Install (it asks for an administrator's password), and when it finishes run this installer again." \
+                "  Claude puede abrirte el instalador de Apple (xcode-select --install). Hacé clic en Instalar (pide la contraseña de un administrador) y, cuando termine, volvé a correr este instalador.")"
       note_gap "git" "xcode-select --install, then run bootstrap.sh again"
     fi
   else
@@ -2121,7 +2121,7 @@ if [[ "${SKIP_VENDOR_SKILLS:-0}" != "1" ]]; then
   # Without the claude command nothing here can be added: say so once, and never
   # report a plugin as ready (tickets#8940).
   PLUGINS_OK=1
-  [[ "$GIT_WAITS" == "1" ]] && PLUGINS_OK=0
+  [[ "${GIT_WAITS:-0}" == "1" ]] && PLUGINS_OK=0
   if [[ $DRY_RUN -eq 0 ]] && ! have claude; then
     PLUGINS_OK=0
     warn "$(t "Extra plugin packs skipped: the claude command is not installed here. Install Claude Code, then run the installer again." \
@@ -2462,7 +2462,7 @@ done
 for sub in graphify cierre-de-llamada meeting-todos patterns insights deconstruct daily-journal rise repurpose-talk nano-banana humanizer ai-brain-starter diagnose second-brain-mapping setup-vault-types note-todos sunday-review coach coaching backfill-journal-body-context longitudinal resolver-query for-my-team health-context health-doctor health-setup ingest-github ingest-health ingest-youtube evolve instinct-export instinct-import interview-me doubt-driven-development secret-warn optimize-brain security-snapshot vault-system skillify-meta-loop; do
   if [[ -d "$HOME/.claude/skills/$sub" ]]; then
     ok "skill: $sub"
-  elif [[ "$sub" == "humanizer" && "$GIT_WAITS" == "1" ]]; then
+  elif [[ "$sub" == "humanizer" && "${GIT_WAITS:-0}" == "1" ]]; then
     log "$(t "skill waiting for git: humanizer" "skill esperando a git: humanizer")"
   else
     err "skill missing: $sub"

@@ -34,7 +34,7 @@ extract_fn() {
   fi
 }
 
-# stubs: uname (arch under test), curl (records a call instead of fetching)
+# stubs: id (administrator or not), uname (arch under test), curl (records a call instead of fetching)
 build_stubs() {
   local dir="$1" arch="$2"
   mkdir -p "$dir"
@@ -51,7 +51,8 @@ STUB
 echo "\$*" >> "$dir/curl-calls"
 exit 1
 STUB
-  chmod +x "$dir/uname" "$dir/curl"
+  printf '#!/usr/bin/env bash\necho "%s"\n' "${GROUPS_OF:-staff admin}" > "$dir/id"
+  chmod +x "$dir/uname" "$dir/curl" "$dir/id"
 }
 
 # harness: real helpers + the real Homebrew decision block + a reached-end marker
@@ -152,3 +153,9 @@ echo "PASS: Apple Silicon run by Claude skips Homebrew and goes on"
 run_case "arm-tty" arm64 0 1
 echo "$CURL_CALLS" | grep -q "Homebrew/install" || fail "control: Apple Silicon in Terminal never reached the Homebrew installer, so the Intel Terminal case proves nothing. Output: $OUT"
 echo "PASS: Apple Silicon Terminal control still reaches the Homebrew installer"
+
+# An account that is not an administrator's: Homebrew's installer refuses it, so it is not started (tickets#9284).
+GROUPS_OF="staff everyone" run_case "arm-tty-no-admin" arm64 0 1
+[ "$CODE" -eq 0 ] || fail "no administrator: harness exited $CODE. Output: $OUT"
+[ -z "$CURL_CALLS" ] || fail "no administrator: Homebrew's installer was started. Output: $OUT"
+echo "PASS: without administrator rights Homebrew's installer is not started"
