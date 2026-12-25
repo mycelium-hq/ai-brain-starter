@@ -10,15 +10,15 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/check-context-load.py "[VAULT_
 
 It simulates how Claude Code discovers CLAUDE.md (walking up from the launch folder) and reports one of:
 
-- **Exit 0 (`OK_WILL_LOAD`)** — the vault is set up so context loads. The script prints the EXACT launch command; use THAT in step 1 below, not a vague "your vault folder."
+- **Exit 0 (`OK_WILL_LOAD`)** — the vault is set up so context loads. The script prints the exact vault folder (and the Terminal command for it); use THAT folder in step 1 below, not a vague "your vault folder."
 - **Exit 1 (`FAIL_*`)** — context will NOT load on first run (no CLAUDE.md, or the template was never filled in). **Do not declare the install done.** Re-run Phase 4 to build/fill CLAUDE.md, then re-run the self-test until it passes.
 - **Exit 2 (`WARN_MISSING_CONTEXT`)** — loads, but a session-start file CLAUDE.md references is missing. Create it or fix the reference.
 
-Then hand off the manual confirmation, using the exact command the self-test printed:
+Then tell them how to come back tomorrow. Say only the way they use Claude:
 
-1. "Close this Claude session and reopen with `cd \"[VAULT_PATH]\" && claude` — launching anywhere else loads a generic answer, not you."
-2. "Ask me: 'What do you know about me?'"
-3. "I should answer from your CLAUDE.md without you explaining anything."
+1. **Claude desktop app** (most people; never send them to a terminal): "Tomorrow, open Claude, go to the **Code** tab, start a new session and pick your notes folder, **[folder name]**. If you see a box that says *worktree*, leave it unticked. In any other folder I won't know who you are."
+   **Terminal, only if that is where they are now:** "Close this and reopen with `cd \"[VAULT_PATH]\" && claude`."
+2. "Then ask me: 'What do you know about me?' I should answer without you explaining anything."
 
 If they want to keep going in this session:
 
@@ -543,13 +543,13 @@ Then go to Phase 24.5.
 
 After the handoff link, do a quick verbal pointer to how the close works. This is the last setup beat. Say in PRIMARY_LANGUAGE:
 
-**EN:** "One more thing. When you're done with a session, just say 'bye' or 'that's all for today' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. If you ever want to be explicit, type `/wrap-up` or `/close`. To roll back the most recent close, run `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. That's it."
+**EN:** "One more thing. When you're done with a session, just say 'bye' or 'that's all for today' and the system will save everything automatically — your decisions, journal seeds, to-dos, all of it. You don't need to type a special command. That's it."
 
-**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'eso es todo por hoy' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Si querés ser explícito, escribí `/cerrar` o `/wrap-up`. Para deshacer el último cierre: `python3 ~/.claude/skills/ai-brain-starter/scripts/undo-last-close.py`. Eso es todo."
+**ES:** "Una última cosa. Cuando termines una sesión, solo decí 'chao' o 'eso es todo por hoy' y el sistema guarda todo automáticamente — decisiones, semillas para el diario, to-dos, todo. No tenés que escribir un comando especial. Eso es todo."
 
 Why this phase matters: the close cascade is the most active piece of the setup, firing on every "bye". If users don't know it exists or don't trust it, they keep typing `/wrap-up` defensively (annoying) or skip closes entirely (lost context). One sentence pointing at the natural-language path is enough to flip default behavior to trust.
 
-Do NOT explain the layered architecture, the hooks, the language packs, the Haiku fallback. Those are documented in `docs/SESSION_CLOSE.md` for users who go looking. The verbal pointer is "natural language works, bye saves your work, undo if you regret it."
+Do NOT explain the layered architecture, the hooks, the language packs, the Haiku fallback. Those are documented in `docs/SESSION_CLOSE.md` for users who go looking. The verbal pointer is "natural language works, bye saves your work."
 
 ---
 
