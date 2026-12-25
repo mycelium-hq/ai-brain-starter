@@ -216,7 +216,7 @@ Then ask these ONE AT A TIME. Wait for each answer before moving on:
 
 ```bash
 # Mac
-[[ -d "/Applications/Obsidian.app" ]] && echo "OBSIDIAN_PRESENT" || echo "OBSIDIAN_MISSING"
+[[ -d "/Applications/Obsidian.app" || -d "$HOME/Applications/Obsidian.app" ]] && echo "OBSIDIAN_PRESENT" || echo "OBSIDIAN_MISSING"
 
 # Linux
 (command -v obsidian || [ -f "/var/lib/flatpak/exports/bin/md.obsidian.Obsidian" ] || [ -f "$HOME/.local/share/flatpak/exports/bin/md.obsidian.Obsidian" ] || [ -x "$HOME/.local/bin/obsidian" ]) && echo "OBSIDIAN_PRESENT" || echo "OBSIDIAN_MISSING"
@@ -230,7 +230,7 @@ if ($paths | Where-Object { Test-Path -LiteralPath $_ }) { "OBSIDIAN_PRESENT" } 
 
 **If `OBSIDIAN_PRESENT`:** Skip the question entirely. Go straight to step 7 with: *"Obsidian is already installed (the bootstrap took care of that for you). Let's create your vault now."*
 
-**If `OBSIDIAN_MISSING`** (the bootstrap was skipped or failed): re-run the bootstrap, which handles Obsidian install on Mac/Linux/Windows with all the platform fallbacks (brew, snap, flatpak, AppImage, winget):
+**If `OBSIDIAN_MISSING`** (the bootstrap was skipped or failed): re-run the bootstrap, which handles Obsidian install on Mac/Linux/Windows with all the platform fallbacks (brew, Obsidian's own download, snap, flatpak, AppImage, winget):
 
 ```bash
 # Mac/Linux
@@ -242,9 +242,9 @@ bash ~/.claude/skills/ai-brain-starter/bootstrap.sh
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\ai-brain-starter\bootstrap.ps1"
 ```
 
-Then say: *"I just installed Obsidian for you. Let's create your vault now."*
+Run the check again. If it now says `OBSIDIAN_PRESENT`, say: *"I just installed Obsidian for you. Let's create your vault now."*
 
-**Never** ask the user to "go download Obsidian" — that breaks the one-command promise and assumes they know what Obsidian is and how to install a desktop app.
+If it is still missing, the network or the company blocked the download. Do not say it is installed, and do not run the installer a third time. Help them get it by hand, one step at a time: *"Obsidian is the free app where your notes will live, and I couldn't download it from here. Open [obsidian.md/download](https://obsidian.md/download), choose your computer, and open the file it downloads. On a Mac, drag Obsidian into the Applications folder. Tell me when it opens."* On a company computer, IT may need to install it.
 
 7. "Now open Obsidian and choose 'Create new vault.' Name it whatever feels right — your name, 'Brain,' 'Notes,' whatever. The simplest spot is your home folder (like `~/Brain` or `~/Notes`) — **not** Desktop or Documents, because those are cloud-synced (iCloud on Mac, OneDrive on Windows) and a *raw* vault there melts the sync daemon. **If you want these notes on your iPhone**, that's supported too — pick Documents/Desktop and tell me, and I'll set up the safe sync mode that keeps the notes in iCloud while moving the machinery out (see `docs/CLOUD_SYNC.md`). Let me know when it's created."
 

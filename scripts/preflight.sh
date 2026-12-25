@@ -323,8 +323,8 @@ if have python3; then
   fi
 fi
 
-if [[ "$OS_KIND" == "Darwin" && -d "/Applications/Obsidian.app" ]]; then
-  info "$(t "Obsidian already installed at /Applications/Obsidian.app" "Obsidian ya instalado en /Applications/Obsidian.app")"
+if [[ "$OS_KIND" == "Darwin" ]] && [[ -d "/Applications/Obsidian.app" || -d "$HOME/Applications/Obsidian.app" ]]; then
+  info "$(t "Obsidian already installed" "Obsidian ya instalado")"
 fi
 
 # ─── 7. Existing ai-brain-starter clone ───────────────────────────────────────

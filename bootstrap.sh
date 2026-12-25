@@ -645,58 +645,6 @@ detect_lang() {
 LANG_CODE="$(detect_lang)"
 t() { [[ "$LANG_CODE" == "es" ]] && echo "$2" || echo "$1"; }
 
-# Print the "one Terminal step" recovery (Homebrew needs the Mac password, which
-# a non-interactive Claude Code shell can't type). Bilingual; uses $SKILL_DIR.
-# Factored out so it is unit-testable without running the whole installer. The
-# caller exits after this. (MYC-739)
-print_terminal_step() {
-  hdr "$(t "One Terminal step needed — Homebrew needs your Mac password" \
-          "Falta un paso en la Terminal — Homebrew necesita tu contraseña de Mac")"
-  if [[ "$LANG_CODE" == "es" ]]; then
-    cat <<EOF
-
-  ━━━ PASO EN LA TERMINAL ━━━
-
-  Homebrew todavía no está instalado y necesita tu contraseña de Mac, que no
-  puedo tipear desde acá. Es esperado, no es un error. Hacé esto una vez:
-
-    1. Abrí la Terminal  (Cmd+Espacio, escribí "terminal", Enter)
-    2. Pegá esta línea y presioná Enter:
-
-         bash "$SKILL_DIR/bootstrap.sh"
-
-    3. Tipeá tu contraseña de Mac cuando te la pida (la pantalla queda en blanco
-       mientras tipeás — es normal) y dejalo terminar (~2-3 min).
-    4. Volvé acá y decime "listo" — sigo con el setup desde ahí.
-
-  Ese comando instala Homebrew, Obsidian y el resto, y después continúa todo el
-  setup. Lo que ya esté instalado se saltea.
-
-EOF
-  else
-    cat <<EOF
-
-  ━━━ TERMINAL STEP NEEDED ━━━
-
-  Homebrew isn't installed yet, and it needs your Mac password — which I can't
-  type from here. This is expected, not an error. Do this once:
-
-    1. Open Terminal  (press Cmd+Space, type "terminal", press Return)
-    2. Paste this line and press Return:
-
-         bash "$SKILL_DIR/bootstrap.sh"
-
-    3. Type your Mac password when asked (the screen stays blank as you type —
-       that's normal), and let it finish (~2-3 min).
-    4. Come back here and tell me "done" — I'll pick up the setup from there.
-
-  That one command installs Homebrew, Obsidian, and the rest, then continues
-  the whole setup. Anything already in place is skipped.
-
-EOF
-  fi
-}
-
 # ───────────────────────────────────────────────────────────────────────────────
 # Claude Code minimum-version check
 # Older Claude Code versions error cryptically on the /quick-try plugin path.
@@ -1286,20 +1234,12 @@ elif is_mac && ! have brew && [[ "$CORPORATE_PROFILE" == "1" ]]; then
             "Instalá Homebrew por tu canal aprobado de IT + volvé a correr si querés python/node vía brew. Se continúa sin él.")"
 elif is_mac && ! have brew && [[ $DRY_RUN -eq 0 ]] && [[ ! -t 0 ]]; then
   # Non-interactive (the common case: the user pasted the install prompt into
-  # Claude Code, which runs this in a shell with no TTY to answer the Mac
-  # password prompt Homebrew's installer needs). Attempting it anyway is the
-  # exact MYC-739 cascade (2026-06-09 workshop): it fails on the unanswerable
-  # prompt and drags Obsidian, gh, node, pipx, and graphify down with it — a
-  # wall of red "failed" lines and no setup interview. Same fix as the
-  # corporate branch above: skip brew and keep going instead of stopping here.
-  # The user-space Python/Node fallbacks below don't need brew, and each
-  # brew-carried component note_gaps itself so the setup interview finishes
-  # it quietly. (MYC-739, MYC-4285)
-  warn "$(t "Homebrew needs your Mac password, which a non-interactive run can't type — skipping its install and continuing without it." \
-            "Homebrew necesita tu contraseña de Mac, que una corrida no interactiva no puede tipear — se omite su instalación y se continúa sin él.")"
-  print_terminal_step
-  log "$(t "That Terminal step is optional — only needed if you'd rather have Homebrew-managed installs. Everything below already continues without it." \
-           "Ese paso de Terminal es opcional — solo hace falta si preferís instalaciones vía Homebrew. Todo lo de abajo ya continúa sin él.")"
+  # Claude Code, whose shell can't answer the Mac password prompt Homebrew's
+  # installer needs). Trying anyway dragged everything after it down (MYC-739).
+  # Nothing below needs Homebrew: Python, Node and Obsidian come straight from
+  # their makers, and gh is optional.
+  log "$(t "Homebrew is not installed. That's fine: everything below installs without it, and without your Mac password." \
+          "Homebrew no está instalado. No pasa nada: todo lo de abajo se instala sin él y sin tu contraseña de Mac.")"
 elif is_mac && ! have brew; then
   # Homebrew is genuinely missing, and this IS an interactive terminal (or a
   # dry run) — its installer needs the Mac password at an interactive sudo
@@ -1591,38 +1531,75 @@ have gh && ok "gh $(gh --version 2>/dev/null | head -1 | awk '{print $3}')" || t
 
 # ───────────────────────────────────────────────────────────────────────────────
 # Obsidian — REQUIRED, the entire setup writes notes into an Obsidian vault.
-# Auto-install via brew --cask (Mac) / snap or flatpak (Linux). Never ask the
+# Auto-install via brew --cask or Obsidian's own download (Mac) / snap or flatpak (Linux). Never ask the
 # user to "go download" anything — that breaks the one-command promise and
 # assumes they know what Obsidian is and how to install a desktop app.
 # ───────────────────────────────────────────────────────────────────────────────
 
-if is_mac; then
-  if [[ ! -d "/Applications/Obsidian.app" ]] && [[ $DRY_RUN -eq 1 ]]; then
-    if ! have brew && [[ "$(uname -m)" != "arm64" ]]; then
-      dry "would: list Obsidian as a step for you (no Homebrew on Intel Macs): install it from https://obsidian.md"
+# Mac without Homebrew: the app from Obsidian's own release page, checked against
+# Obsidian's Apple signature before it is copied. No password: an admin user can
+# write to /Applications, anyone else gets it in their own Applications folder.
+install_obsidian_direct() {
+  local ver tmp dest="/Applications" rc=1
+  ver="$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/desktop-releases.json 2>/dev/null \
+    | sed -nE 's/^ *"latestVersion": *"([0-9]+(\.[0-9]+)+)".*/\1/p' | head -1)" || true
+  [[ -n "$ver" ]] || return 1
+  [[ -w "$dest" ]] || dest="$HOME/Applications"
+  tmp="$(mktemp -d)" || return 1
+  if mkdir -p "$dest" "$tmp/disk" \
+    && curl -fsSL --retry 3 --speed-limit 1000 --speed-time 60 -o "$tmp/Obsidian.dmg" \
+      "https://github.com/obsidianmd/obsidian-releases/releases/download/v$ver/Obsidian-$ver.dmg" \
+    && hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/disk" "$tmp/Obsidian.dmg"; then
+    if codesign --verify --deep --strict \
+        -R='anchor apple generic and identifier "md.obsidian" and certificate leaf[subject.OU] = "6JSW4SJWN9"' \
+        "$tmp/disk/Obsidian.app" 2>/dev/null; then
+      # Copy next to its final place, then rename, so a cut-short copy never looks installed.
+      rm -rf "$dest/.Obsidian.app.partial"
+      if ditto "$tmp/disk/Obsidian.app" "$dest/.Obsidian.app.partial" \
+        && mv "$dest/.Obsidian.app.partial" "$dest/Obsidian.app"; then
+        OBSIDIAN_APP="$dest/Obsidian.app"
+        rc=0
+      else
+        rm -rf "$dest/.Obsidian.app.partial"
+      fi
     else
-      dry "would: brew install --cask obsidian"
+      warn "$(t "The Obsidian download is not signed by Obsidian, so it was not installed." \
+                "La descarga de Obsidian no está firmada por Obsidian, así que no se instaló.")"
     fi
-  elif [[ ! -d "/Applications/Obsidian.app" ]] && have brew; then
+    hdiutil detach -quiet "$tmp/disk" 2>/dev/null || hdiutil detach -quiet -force "$tmp/disk" 2>/dev/null || true
+  fi
+  rm -rf "$tmp"
+  return $rc
+}
+
+if is_mac; then
+  OBSIDIAN_APP="/Applications/Obsidian.app"
+  [[ ! -d "$OBSIDIAN_APP" && -d "$HOME/Applications/Obsidian.app" ]] && OBSIDIAN_APP="$HOME/Applications/Obsidian.app"
+  if [[ ! -d "$OBSIDIAN_APP" ]] && ! have brew && [[ "$CORPORATE_PROFILE" == "1" ]]; then
+    note_gap "Obsidian" "install Obsidian yourself from https://obsidian.md, then re-run"
+  elif [[ ! -d "$OBSIDIAN_APP" ]] && [[ $DRY_RUN -eq 1 ]]; then
+    if have brew; then
+      dry "would: brew install --cask obsidian"
+    else
+      dry "would: download Obsidian from its own release page and put it in Applications"
+    fi
+  elif [[ ! -d "$OBSIDIAN_APP" ]]; then
     hdr "$(t "Installing Obsidian" "Instalando Obsidian")"
     log "$(t \
       "Obsidian is the note-taking app this whole setup writes into. Free, runs locally, no account." \
       "Obsidian es la app de notas en la que todo este setup escribe. Gratis, corre local, sin cuenta.")"
     log "$(t \
-      "Installing via Homebrew so you don't have to download anything yourself." \
-      "Instalando vía Homebrew para que no tengas que descargar nada manual.")"
-    brew install --cask obsidian \
+      "Downloading it for you (about 230 MB), so this one takes a few minutes." \
+      "La descargo por vos (unos 230 MB), así que esto tarda unos minutos.")"
+    { have brew && brew install --cask obsidian; } \
+      || { [[ "$CORPORATE_PROFILE" != "1" ]] && install_obsidian_direct; } \
       || err "$(t \
         "Obsidian install failed — install manually from https://obsidian.md and re-run this script" \
         "Falló la instalación de Obsidian — instalalo manual desde https://obsidian.md y volvé a correr este script")"
-  elif [[ ! -d "/Applications/Obsidian.app" ]]; then
-    # Brew-less Mac (same reasoning as the Homebrew section above): no brew
-    # to install it through.
-    note_gap "Obsidian" "install Obsidian yourself from https://obsidian.md, then re-run"
   fi
-  if [[ -d "/Applications/Obsidian.app" ]]; then
-    ok "$(t "Obsidian installed at /Applications/Obsidian.app" \
-            "Obsidian instalado en /Applications/Obsidian.app")"
+  if [[ -d "$OBSIDIAN_APP" ]]; then
+    ok "$(t "Obsidian installed at $OBSIDIAN_APP" \
+            "Obsidian instalado en $OBSIDIAN_APP")"
   fi
 else
   # Linux — try snap, then flatpak, then AppImage download. Never ask the user to
@@ -2422,7 +2399,7 @@ if is_mac && [[ "$CORPORATE_PROFILE" == "1" ]]; then
   log "$(t "Corporate profile: skipping the sudo /usr/local/bin Obsidian CLI symlink (user-space only)." \
           "Perfil corporativo: se omite el symlink sudo de Obsidian CLI en /usr/local/bin (solo espacio de usuario).")"
 elif is_mac; then
-  OBS_CLI="/Applications/Obsidian.app/Contents/MacOS/obsidian-cli"
+  OBS_CLI="$OBSIDIAN_APP/Contents/MacOS/obsidian-cli"
   LINK="/usr/local/bin/obsidian"
   if [[ -f "$OBS_CLI" ]] && [[ ! -e "$LINK" || "$(readlink "$LINK" 2>/dev/null)" != "$OBS_CLI" ]]; then
     hdr "Linking Obsidian CLI"

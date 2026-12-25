@@ -312,7 +312,7 @@ INTEGRATION_TESTS=(
   test_bootstrap_ps1_hermetic_git
   test_granola_connector_placement
   test_bootstrap_ps1_granola_connector
-  test_bootstrap_brew_terminal_step
+  test_bootstrap_obsidian_direct
   # tickets#8939: the optional Obsidian link never stops the install at a password.
   test_bootstrap_obsidian_link_no_password
   # tickets#8975: the last check looks at the notes folder, so a new Mac isn't told it is broken.
