@@ -947,22 +947,27 @@ def resolve_todo_files(vault_root: Path, meta_dir: Path) -> list[Path]:
                 if candidate.is_file():
                     found.append(candidate)
     if not found:
-        bases = [vault_root, meta_dir]
+        def exists(path: Path) -> bool:
+            try:
+                return path.is_file()
+            except OSError:
+                return False
+
         try:
-            bases += sorted(d for d in vault_root.iterdir() if d.is_dir()
-                            and re.sub(r"[^\w-]+", "", d.name).lower() in _TODO_FOLDERS)
+            homes = sorted((d for d in vault_root.iterdir()
+                            if re.sub(r"[^\w-]+", "", d.name).lower() in _TODO_FOLDERS),
+                           key=lambda d: (not re.search("home|casa|inicio", d.name.lower()), d.name))
         except OSError:
-            pass
-        for names in (("✅ Get to-do.md", "Get to-do.md", "✅ Por hacer.md", "Por hacer.md",
-                       "To do.md", "Team to-do.md"),
-                      ("Current Priorities.md", "Prioridades Actuales.md")):
-            for name in names:
-                for base in bases:
-                    candidate = base / name
-                    if candidate.is_file() and candidate not in found:
-                        found.append(candidate)
-            if found:
-                break
+            homes = []
+        bases = [*homes, vault_root, meta_dir]
+        # One personal list, the first there is, so nothing is filed twice.
+        mine = [b / n for n in ("✅ Get to-do.md", "Get to-do.md", "✅ Por hacer.md", "Por hacer.md",
+                                "To do.md", "TODO.md", "tasks.md") for b in bases]
+        found = [p for p in mine if exists(p)][:1]
+        found += [b / "Team to-do.md" for b in bases if exists(b / "Team to-do.md")][:1]
+        if not found:
+            found = [b / n for n in ("Current Priorities.md", "Prioridades Actuales.md")
+                     for b in (vault_root, meta_dir) if exists(b / n)]
     return found[:4]
 
 

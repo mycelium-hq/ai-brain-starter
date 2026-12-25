@@ -46,6 +46,8 @@ FOLDERS="${AI_BRAIN_MEETING_NOTES_DIR:-$DEFAULT_FOLDERS}"
 # multibyte characters in non-EN folder names pass through unchanged (so
 # `Réunions/` stays `réunions/` and matches a path containing `Réunions/`
 # after that path is also lowered). Fixed-string match — no regex needed.
+# Windows sends the path with backslashes, which would also break the JSON below.
+FILE_PATH="${FILE_PATH//\\//}"
 LOWER_PATH=$(echo "$FILE_PATH" | tr '[:upper:]' '[:lower:]')
 MATCHED=0
 IFS=':' read -ra FOLDER_ARRAY <<< "$FOLDERS"

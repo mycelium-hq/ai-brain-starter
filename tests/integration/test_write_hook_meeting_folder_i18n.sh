@@ -54,7 +54,7 @@ echo "$OUT" | grep -q "Meeting note saved" || \
     fail "EN default 'Meeting-Notes/' did not match. Got: $OUT"
 
 # 2b. The folder setup files the first meeting note in, and the Spanish one.
-for p in "/Users/x/vault/📝 Notes/Meetings/Acme.md" "/Users/x/vault/📝 Notas/Reuniones/Acme.md"; do
+for p in "/Users/x/vault/📝 Notes/Meetings/Acme.md" "/Users/x/vault/📝 Notas/Reuniones/Acme.md" 'C:\\Users\\x\\vault\\📝 Notes\\Meetings\\Acme.md'; do
     OUT=$(run_hook "$p")
     echo "$OUT" | grep -q "Meeting note saved" || fail "default did not match $p. Got: $OUT"
 done

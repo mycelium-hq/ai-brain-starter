@@ -20,7 +20,7 @@ After a meeting, pull action items from the transcript/notes and update your to-
 **Run this first, before searching for the meeting note.** A fresh-install vault may not have a to-do file yet, and you don't want to do all the extraction work only to discover at Step 5 that there's no destination.
 
 1. **Try the common paths first** (fastest — one `Glob` or `Read` per location, stop on the first hit):
-   - `✅ Get to-do.md` in the home folder this vault has: `🏠 Home`, `🏠 Casa` or `Home` (canonical layout)
+   - `🏠 Home/✅ Get to-do.md` (canonical layout), or the same file in the home folder this vault has (`🏠 Casa`, `Home`)
    - `Get to-do.md` in `✅ To-dos` or `To-dos` (the to-do system setup installs)
    - `✅ Get to-do.md` (vault root)
    - `Home/TODO.md` / `TODO.md` / `tasks.md`
