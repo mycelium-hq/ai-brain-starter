@@ -9,16 +9,6 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
-## 2026-12-25: Coming back the next day, without a terminal
-
-**Who this affects:** anyone who uses the Claude desktop app, and anyone who types `/journal`.
-
-- **Setup tells you how to come back in the app you use:** open Claude, go to the Code tab, start a new session and pick your notes folder. It used to give everyone a Terminal command.
-- **`/journal`, `/weekly` and `/monthly` are now real commands** and show up when you type `/`. Setup taught them, but in Terminal typing `/weekly` answered «Unknown command». If you already have the kit, ask Claude to run its installer again to get them: an automatic update doesn't add commands.
-- **Setup no longer ends by asking you to run a command** to undo what a goodbye saved.
-
----
-
 ## 2026-12-24: Connectors that run a program start only when a task needs them
 
 **Who this affects:** anyone with a WhatsApp, iMessage or Slack connector that runs a program on their computer.
