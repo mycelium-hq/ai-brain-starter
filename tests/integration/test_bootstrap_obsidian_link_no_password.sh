@@ -7,16 +7,15 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${BOOTSTRAP_UNDER_TEST:-$HERE/../../bootstrap.sh}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/bin" "$TMP/app"; : > "$TMP/app/obsidian-cli"
+mkdir -p "$TMP/bin" "$TMP/app/Contents/MacOS"; : > "$TMP/app/Contents/MacOS/obsidian-cli"
 fails=0
 check() { if eval "$1"; then echo "  ok   $2"; else echo "  FAIL $2"; sed 's/^/       /' "$TMP/out"; fails=$((fails+1)); fi; }
 
-# have_sudo and the whole link block, as shipped; only the two real paths are moved into TMP.
+# have_sudo and the whole link block, as shipped; only the link moves into TMP.
 {
   grep '^have_sudo()' "$SRC"
   awk '/^if is_mac && \[\[ "\$CORPORATE_PROFILE" == "1" \]\]; then$/{f=1} f{print} f&&/^fi$/{exit}' "$SRC"
-} | sed -e "s|/Applications/Obsidian.app/Contents/MacOS/obsidian-cli|$TMP/app/obsidian-cli|" \
-        -e "s|/usr/local/bin/obsidian|$TMP/link/obsidian|" > "$TMP/block.sh"
+} | sed -e "s|/usr/local/bin/obsidian|$TMP/link/obsidian|" > "$TMP/block.sh"
 grep -q 'ln -sf' "$TMP/block.sh" || { echo "FAIL: could not take the link block out of $SRC"; exit 1; }
 
 # A Mac where sudo needs a password: `sudo -n` refuses, a plain `sudo` would ask.
@@ -39,9 +38,9 @@ run() {
     is_mac() { true; }
     t() { printf "%s" "$1"; }
     hdr() { echo "$*"; }; log() { echo "$*"; }; ok() { echo "ok: $*"; }; warn() { echo "warn: $*"; }; dry() { echo "$*"; }
-    CORPORATE_PROFILE=0; DRY_RUN=0
+    CORPORATE_PROFILE=0; DRY_RUN=0; OBSIDIAN_APP="$2"
     source "$1"
-    echo THE-INSTALL-CONTINUED' _ "$TMP/block.sh" > "$TMP/out" 2>&1
+    echo THE-INSTALL-CONTINUED' _ "$TMP/block.sh" "$TMP/app" > "$TMP/out" 2>&1
 }
 
 echo "a Mac that needs a password for sudo:"

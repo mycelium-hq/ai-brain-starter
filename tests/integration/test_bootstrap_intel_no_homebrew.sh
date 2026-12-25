@@ -10,8 +10,8 @@
 # stubbed to Darwin/x86_64 and curl stubbed to record any call (the Homebrew
 # installer is fetched with curl), both as Claude Code runs it (no TTY) and as a
 # person runs it in Terminal (a pty: the interactive branch, the one that calls
-# the installer). Apple Silicon controls prove the existing behavior is untouched
-# and that the pty case really reaches that branch. No network; never writes
+# the installer). Apple Silicon controls prove
+# that the pty case really reaches that branch. No network; never writes
 # outside its tmpdir.
 
 set -euo pipefail
@@ -64,7 +64,6 @@ build_harness() {
     echo 't() { [ "$LANG_CODE" = es ] && echo "$2" || echo "$1"; }'
     for fn in log ok warn err hdr dry is_mac is_linux have; do extract_fn "$fn"; done
     echo 'SKILL_DIR="'"$TMP"'/home/.claude/skills/ai-brain-starter"'
-    extract_fn print_terminal_step
     awk '/^if is_mac && ! have brew && /,/^fi$/' "$BOOTSTRAP"
     echo 'echo "RESULT_REACHED_END=1"'
   } > "$out"
@@ -139,11 +138,13 @@ echo "$OUT" | grep -qi "Installing Homebrew" && fail "intel tty: started the Hom
 [ -z "$CURL_CALLS" ] || fail "intel tty: reached for the Homebrew installer: $CURL_CALLS"
 echo "PASS: Intel Mac in Terminal never reaches the Homebrew installer"
 
-# control: Apple Silicon behavior is unchanged (non-interactive prints the Terminal step)
+# Apple Silicon without brew, run by Claude: no Homebrew, no trip to Terminal, and the run goes on
 run_case "arm-dry0" arm64 0
-echo "$OUT" | grep -qi "TERMINAL STEP NEEDED" || fail "control: Apple Silicon no longer gets the Terminal step. Output: $OUT"
+echo "$OUT" | grep -q '^RESULT_REACHED_END=1$' || fail "arm: run did not continue past the Homebrew section. Output: $OUT"
+echo "$OUT" | grep -qi "TERMINAL STEP" && fail "arm: sent the person to a Terminal step. Output: $OUT"
+[ -z "$CURL_CALLS" ] || fail "arm: reached for the Homebrew installer without a terminal: $CURL_CALLS"
 echo "$OUT" | grep -qi "Intel" && fail "control: Apple Silicon got the Intel warning. Output: $OUT"
-echo "PASS: Apple Silicon control unchanged"
+echo "PASS: Apple Silicon run by Claude skips Homebrew and goes on"
 
 # control: the pty really reaches the interactive branch. Apple Silicon in
 # Terminal still fetches Homebrew's installer (the curl stub records it), so the
