@@ -347,6 +347,8 @@ class Journal(unittest.TestCase):
         said = self.type(SECOND)
         self.assertRegex(said.get("systemMessage", ""), r"(?i)not in your journal")
         self.assertRegex(said.get("systemMessage", ""), r"(?i)no está")
+        self.assertIn("this folder can't be written to: " + os.path.realpath(month), said["systemMessage"])
+        self.assertNotIn("Errno", said["systemMessage"])
         self.assertIn("tell them", said["hookSpecificOutput"]["additionalContext"].lower())
         os.chmod(month, 0o755)
         os.chmod(self.entries()[0], 0o644)

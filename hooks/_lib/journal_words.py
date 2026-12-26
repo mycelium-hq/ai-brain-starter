@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import hashlib
 import json
 import os
@@ -647,7 +648,14 @@ def _journal_names() -> tuple[str, ...]:
 
 
 def _why(error: Exception) -> str:
-    return str(error) if isinstance(error, NotSaved) else f"{type(error).__name__}: {error}"
+    """For the person, so in plain words."""
+    if isinstance(error, NotSaved):
+        return str(error)
+    code, where = getattr(error, "errno", None), getattr(error, "filename", None)
+    folder = f": {Path(where).parent}" if where else ""
+    if code in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return f"this folder can't be written to{folder}"
+    return "the disk is full" if code == errno.ENOSPC else f"{type(error).__name__}: {error}"
 
 
 # ── what the hooks and the AI call ───────────────────────────────────────────
