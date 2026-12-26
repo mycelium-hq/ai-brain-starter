@@ -587,6 +587,17 @@ class Journal(unittest.TestCase):
         self.type(THIRD)
         self.assertKept("/journal", SECOND, THIRD)
 
+    def test_a_cut_off_answer_is_still_said_after_a_busy_moment(self):
+        self.type(FIRST)
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.write_text("", encoding="utf-8")
+        self.type(SECOND)
+        lock.unlink()
+        self.assertRegex(self.type(THIRD)["systemMessage"], "put it back")
+        self.ask("restore")
+        self.assertKept(SECOND, THIRD, FIRST)  # what comes back goes at the end
+
     def test_another_day_while_another_chat_is_saving(self):
         self.type(FIRST)
         self.answered()
