@@ -52,6 +52,8 @@ _SKIP = re.compile(r"\A\s*__SKIP(?!\w)")
 _VERBATIM = re.compile(r"(?i)\A#{2,4} .*(verbatim|word for word|palabra por palabra|textual|palavra por palavra|mot pour mot|wörtlich)")
 _SECTION_END = re.compile(r"\A(?:#{1,6} |---\s*\Z|\*\*[^*\n]+:\*\*)")
 _PANEL = re.compile(r"\A## Panel\b")
+# Studio keeps an entry written on a phone in step with it, and rewrites it whole.
+_RELAYED = "<!-- mycelium-journal "
 _CREATED = re.compile(r"(?m)^creationDate:[ \t]*[\"']?(\d{4}-\d{2}-\d{2})")
 _TYPE = re.compile(r"(?m)^type:[ \t]*[\"']?([\w-]+)")
 _EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -190,9 +192,12 @@ def _front(text: str) -> str:
 def _is_entry(path: Path, day: str) -> bool:
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            front = _front(f.read(8000))
+            text = f.read()
     except OSError:
         return False
+    if _RELAYED in text:
+        return False
+    front = _front(text)
     created, kind = _CREATED.search(front), _TYPE.search(front)
     return bool(created) and created.group(1) == day and (kind is None or kind.group(1) == "journal")
 

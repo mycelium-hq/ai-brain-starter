@@ -328,6 +328,14 @@ class Journal(unittest.TestCase):
         self.type(FIRST)
         self.assertEqual(self.entries()[0].parent.name, "diciembre de 2026")
 
+    def test_an_entry_kept_in_step_with_a_phone_is_left_alone(self):
+        phone = self.journals / "Telefono.md"
+        text = "---\ntype: journal\ncreationDate: 2026-12-26T09:00\n---\n\nHola.\n<!-- mycelium-journal x v1 -->\n"
+        phone.write_text(text, encoding="utf-8")
+        self.type(FIRST)
+        self.assertEqual(phone.read_text(encoding="utf-8"), text)
+        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries() if p != phone], [[FIRST]])
+
     def test_the_ai_is_told_where_the_words_are(self):
         said = self.type(FIRST)["hookSpecificOutput"]
         self.assertEqual(said["hookEventName"], "UserPromptSubmit")
