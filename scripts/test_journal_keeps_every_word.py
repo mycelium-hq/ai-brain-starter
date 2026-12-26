@@ -29,6 +29,8 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "hooks"))
+from _lib.safe_read import safe_read_bytes  # noqa: E402
 HOOK = REPO / "hooks" / "keep-journal-words.py"
 STOP_HOOK = REPO / "hooks" / "coach-auto-prescribe-on-journal.py"
 
@@ -52,6 +54,12 @@ def quotes(text: str) -> list[str]:
         else:
             inside = False
     return ["\n".join(q) for q in out]
+
+
+def text_of(path: Path) -> str:
+    """A file as it is on disk, its line ends too."""
+    got = safe_read_bytes(path, max_bytes=32_000_000)
+    return got.data.decode("utf-8") if got.ok else ""
 
 
 class Journal(unittest.TestCase):
@@ -91,7 +99,7 @@ class Journal(unittest.TestCase):
     def record(self, **row) -> None:
         """One line of the chat's own record, which Claude Code writes."""
         with open(self.log(), "a", encoding="utf-8") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.write(json.dumps(row) + "\n")
 
     def log(self) -> Path:
         return self.logs / f"{self.session}.jsonl"
@@ -121,7 +129,7 @@ class Journal(unittest.TestCase):
         return self.entry().replace(block, "")
 
     def remembered(self) -> str:
-        return "".join(p.read_text(encoding="utf-8") for p in self.home.rglob("*") if p.is_file())
+        return "".join(text_of(p) for p in self.home.rglob("*") if p.is_file())
 
     def answered(self) -> dict:
         return self._run(STOP_HOOK, {"hook_event_name": "Stop", "transcript_path": str(self.log())})
@@ -136,8 +144,7 @@ class Journal(unittest.TestCase):
     def entry(self) -> str:
         found = self.entries()
         self.assertEqual(len(found), 1, f"one entry a day, found {[p.name for p in found]}")
-        with open(found[0], encoding="utf-8", newline="") as f:
-            return f.read()
+        return text_of(found[0])
 
     def assertKept(self, *typed: str) -> None:
         self.assertEqual(quotes(self.entry()), list(typed))
@@ -204,8 +211,12 @@ class Journal(unittest.TestCase):
     def test_the_ai_leaves_the_words_out_and_the_app_dies_before_the_turn_ends(self):
         self.type(FIRST)
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
-        self.type(SECOND)  # no Stop in between
-        self.assertKept(FIRST, SECOND)
+        said = self.type(SECOND)  # no Stop in between: who dropped it can't be known, so it is said
+        self.assertRegex(said["systemMessage"], r"(?s)no longer in .*put them back.*ponlos otra vez")
+        self.ask("restore")
+        self.assertKept(SECOND, FIRST)
+        self.answered()
+        self.assertNotIn("systemMessage", self.type(THIRD))
 
     def test_the_ai_renames_the_entry(self):
         self.type(FIRST)
@@ -252,9 +263,8 @@ class Journal(unittest.TestCase):
         self.type("  __SKIP solo esto gorrión-77")
         self.assertKept(FIRST, "una cosa\notra cosa")
         self.assertIn("__SKIP", json.dumps(said))
-        for p in self.tmp.rglob("*"):
-            if p.is_file() and self.logs not in p.parents:  # Claude Code's own record is not ours
-                self.assertNotIn("gorrión-77", p.read_text(encoding="utf-8"), p)
+        self.assertNotIn("gorrión-77", self.remembered())
+        self.assertNotIn("gorrión-77", self.entry())
 
     def test_the_same_word_twice_is_there_twice(self):
         for words in (FIRST, "sí", "sí"):
@@ -319,14 +329,14 @@ class Journal(unittest.TestCase):
         self.type(SECOND)
         self.assertRegex(self.ask("join"), "in the entry")
         self.type(THIRD)
-        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST], [SECOND, THIRD]])
+        self.assertEqual([quotes(text_of(p)) for p in self.entries()], [[FIRST], [SECOND, THIRD]])
 
     def test_the_command_on_another_day_in_the_same_chat_starts_that_day(self):
         self.type(FIRST)
         self.answered()
         self.now = "2026-12-27T21:00"
         self.type("/journal hoy sí")
-        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST], ["/journal hoy sí"]])
+        self.assertEqual([quotes(text_of(p)) for p in self.entries()], [[FIRST], ["/journal hoy sí"]])
 
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "folder permissions don't bind here")
     def test_a_save_that_fails_is_said_plainly_and_nothing_is_lost(self):
@@ -379,8 +389,8 @@ class Journal(unittest.TestCase):
         text = "---\ntype: journal\ncreationDate: 2026-12-26T09:00\n---\n\nHola.\n<!-- mycelium-journal x v1 -->\n"
         phone.write_text(text, encoding="utf-8")
         self.type(FIRST)
-        self.assertEqual(phone.read_text(encoding="utf-8"), text)
-        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries() if p != phone], [[FIRST]])
+        self.assertEqual(text_of(phone), text)
+        self.assertEqual([quotes(text_of(p)) for p in self.entries() if p != phone], [[FIRST]])
 
     # -- found by the independent review of this change ----------------------
     def test_an_entry_that_arrives_from_another_computer_keeps_its_words(self):
@@ -425,6 +435,102 @@ class Journal(unittest.TestCase):
         self.answered()
         self.assertKept(FIRST, "/journal desde el otro chat")
 
+    def test_edits_nobody_can_recognise_lose_nothing(self):
+        self.type(FIRST)
+        self.type(SECOND)
+        # A script of its own, another app's tool, a path spelled some other way: only the file shows it.
+        self.hand_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.answered()
+        self.assertKept(FIRST, SECOND)
+
+    def test_small_differences_do_not_double_a_message(self):
+        for words in (FIRST, SECOND, "sí", "sí"):
+            self.type(words)
+        text = self.entry().replace("\n", "\r\n") + "\nUna línea de otro programa.\n"  # mixed line ends
+        self.hand_writes(self.entries()[0], text.replace("zorzal-4471 ", "zorzal-4471"))
+        self.answered()
+        self.assertEqual(self.entry().count("zorzal"), 1)
+        self.assertEqual(self.entry().count("> sí"), 2)
+        self.assertEqual(self.entry().count("mangos"), 1)
+
+    def test_two_entries_on_one_day_and_the_one_in_use_is_renamed(self):
+        self.type(FIRST)
+        used = self.entries()[0]
+        self.answered()
+        other = used.with_name("Aparte.md")
+        self.hand_writes(used, self.entry() + "\nTexto.\n")
+        self.type(SECOND)
+        self.hand_writes(other, "---\ntype: journal\ncreationDate: 2026-12-26T09:00\n---\n\nOtra cosa.\n")
+        used.rename(used.with_name("Mercado.md"))
+        self.answered()
+        self.type(THIRD)
+        self.assertNotIn(">", text_of(other))
+        self.assertEqual(quotes(text_of(used.with_name("Mercado.md"))), [FIRST, SECOND, THIRD])
+
+    def test_an_entry_the_ai_dates_after_midnight_is_still_the_one(self):
+        self.type(FIRST)
+        self.ai_writes(self.entries()[0], self.entry().replace("2026-12-26T21:10", "2026-12-27T00:30"))
+        self.answered()
+        self.now = "2026-12-27T00:40"
+        self.type(SECOND)
+        self.assertKept(FIRST, SECOND)
+
+    def test_an_answer_cut_off_on_another_day_is_said(self):
+        self.type(FIRST)
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.now = "2026-12-27T21:00"
+        self.assertRegex(self.type("/journal hoy sí")["systemMessage"], "put them back")
+        self.ask("restore")
+        self.assertEqual([quotes(text_of(p)) for p in self.entries()], [[FIRST], ["/journal hoy sí"]])
+
+    def test_leaving_in_one_chat_while_the_other_answers(self):
+        self.type(FIRST)
+        self.session = "s-2"
+        self.type("/journal la hoja de cálculo")
+        self.session = "s-1"
+        self.type(SECOND)
+        self.session = "s-2"
+        self.type("<task-notification>\nlisto\n</task-notification>")
+        self.assertRegex(self.ask("leave"), "out of the journal")
+        self.session = "s-1"
+        self.answered()
+        self.assertKept(FIRST, SECOND)
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "folder permissions don't bind here")
+    def test_leaving_after_a_save_that_failed_leaves_nothing_waiting(self):
+        self.type("/journal")
+        os.chmod(self.journals, 0o555)
+        said = self.type("agrega a Esther Perel a mi panel")
+        self.assertIn("waiting", said["hookSpecificOutput"]["additionalContext"])
+        self.ask("leave")
+        os.chmod(self.journals, 0o755)
+        self.answered()
+        self.assertEqual(self.entries(), [])
+
+    def test_the_persons_own_vault_is_away(self):
+        (self.home / ".claude" / ".ai-brain-starter-vault").write_text(str(self.tmp / "disco" / "Notas") + "\n", encoding="utf-8")
+        self.journals.rmdir()  # this chat is in a team's vault, which has no journal
+        self.assertRegex(self.type(FIRST).get("systemMessage", ""), "can't be reached")
+        self.assertFalse(self.journals.exists())
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no such file here")
+    def test_a_file_that_never_answers_does_not_hold_up_the_words(self):
+        os.mkfifo(self.journals / "Atascado.md")  # reads like a note that is only in the cloud: for ever
+        self.type(FIRST)
+        used = next(p for p in self.entries() if p.name != "Atascado.md")
+        self.assertEqual(quotes(text_of(used)), [FIRST])
+        self.answered()
+        used.unlink()
+        os.mkfifo(used)
+        os.unlink(self.journals / "Atascado.md")
+        self.type(SECOND)  # the entry in use is gone, and what is there can't be read
+        self.assertIn("zorzal", self.remembered() + "".join(
+            text_of(p) for p in self.entries()))
+
+    def test_half_an_emoji_does_not_keep_the_rest_out(self):
+        self.type("/journal hola \ud83d fin 🌱")
+        self.assertKept("/journal hola \ufffd fin 🌱")
+
     def test_the_ai_goes_on_working_after_its_answer(self):
         self.type(FIRST)
         self.answered()
@@ -443,7 +549,15 @@ class Journal(unittest.TestCase):
         self.type(THIRD)
         self.answered()
         self.assertKept(FIRST, THIRD)
-        self.assertNotIn("zorzal", self.remembered())
+
+    def test_what_the_person_deletes_after_the_ai_edited_stays_out_too(self):
+        self.type(FIRST)
+        self.type(SECOND)
+        self.ai_writes(self.entries()[0], self.entry() + "\nTexto de la IA.\n")
+        self.hand_writes(self.entries()[0], self.without(SECOND))  # Esc, then by hand
+        self.type(THIRD)
+        self.answered()
+        self.assertKept(FIRST, THIRD)
 
     def test_words_taken_out_in_one_chat_stay_out_in_the_other(self):
         self.type(FIRST)
@@ -459,22 +573,12 @@ class Journal(unittest.TestCase):
         self.assertNotIn("alquiler.", self.entry())
         self.assertNotIn("zorzal", self.remembered())
 
-    def test_after_the_answer_no_copy_of_the_words_is_left(self):
+    def test_the_working_copy_of_the_words_is_cleared(self):
         self.type(FIRST)
-        self.answered()
-        self.assertNotIn("mangos", self.remembered())
-
-    def test_a_window_closed_before_the_answer_leaves_no_copy_for_long(self):
-        self.type(FIRST)
-        first = self.session
-        self.session, self.now = "s-2", "2026-12-27T08:00"
+        self.session, self.now = "s-2", "2026-12-27T10:00"
         self.type("arregla la hoja de cálculo")
         self.answered()
         self.assertNotIn("mangos", self.remembered())
-        self.session = first
-        self.ai_writes(self.entries()[0], self.without(FIRST))
-        self.answered()
-        self.assertKept(FIRST)  # still looked after, from the chat's own record
 
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "folder permissions don't bind here")
     def test_words_that_could_not_be_saved_go_in_from_any_chat_on_their_own_day(self):
@@ -489,7 +593,7 @@ class Journal(unittest.TestCase):
         os.chmod(month, 0o755)
         self.session, self.now = "s-2", "2026-12-28T21:00"
         self.type("/journal otro día")
-        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST, SECOND], ["/journal otro día"]])
+        self.assertEqual([quotes(text_of(p)) for p in self.entries()], [[FIRST, SECOND], ["/journal otro día"]])
         self.answered()
         self.assertNotIn("zorzal", self.remembered())
 
@@ -497,7 +601,7 @@ class Journal(unittest.TestCase):
         waiting = self.home / ".claude" / "journal-words" / "waiting"
         waiting.mkdir(parents=True)
         (self.journals / "November 2026").write_text("un archivo donde iría la carpeta", encoding="utf-8")
-        (waiting / "1.json").write_text(json.dumps({"day": "2026-11-02", "at": "21:00", "words": "vieja", "cwd": str(self.vault)}),
+        (waiting / "1.json").write_text(json.dumps({"day": "2026-11-02", "at": "21:00", "words": ["vieja"], "cwd": str(self.vault)}),
                                         encoding="utf-8")
         self.type(FIRST)
         self.assertKept(FIRST)
@@ -565,7 +669,7 @@ class Journal(unittest.TestCase):
         (self.journals / "Hoy.md").symlink_to(real)
         self.type(FIRST)
         self.assertTrue((self.journals / "Hoy.md").is_symlink())
-        self.assertEqual(quotes(real.read_text(encoding="utf-8")), [FIRST])
+        self.assertEqual(quotes(text_of(real)), [FIRST])
 
     def test_two_messages_at_the_same_moment(self):
         env = {k: v for k, v in os.environ.items() if k != "VAULT_ROOT"}

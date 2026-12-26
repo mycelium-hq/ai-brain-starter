@@ -15,11 +15,11 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 Your first message was saved right away, but the next ones waited until the AI got around to updating the entry. If you closed the window before that, your last message wasn't in it. Now each message goes into today's entry the moment you send it, exactly as you typed it, before the answer starts. It works the same on a hard night, when you come back later in the day, and with a very long paste.
 
-- **Nobody retypes your words.** A small program puts them there, and it only ever adds. If the AI drops one of your messages while it works on the entry, it goes back in when the AI finishes.
+- **Nobody retypes your words.** A small program puts them there, and it only ever adds. If one of your messages drops out while the AI works on the entry, it goes back in when the AI finishes. If the answer is cut off, you're told, and you choose.
 - **You're told if a save fails.** You see it on screen right away, and a copy waits on your computer until the entry can be written.
 - **You're still in charge.** Lines that start with `__SKIP` are never written. Ask for something to be taken out and it stays out. What you take out by hand between answers stays out too.
 
-While the AI answers, or when a save fails, a copy of your words waits in `.claude/journal-words` in your home folder, never in your vault. It is deleted once they are safe in the entry. In a chat you left open since another day, type `/journal` again to start that day's entry.
+To do this, it keeps a working copy of the day's words in `.claude/journal-words` in your home folder, never in your vault. That copy is cleared the first time Claude finishes an answer 12 hours or more after you last wrote. A message that couldn't be saved waits there until it can. In a chat you left open since another day, type `/journal` again to start that day's entry.
 
 ---
 

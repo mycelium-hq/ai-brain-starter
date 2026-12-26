@@ -11,15 +11,19 @@ three lines and quoted words were ever in it.
 
   keep    a message was typed (UserPromptSubmit), or the AI opened the journal without
           the command (PreToolUse on Skill)
-  check   the AI's turn ended (Stop): a message that was there before and that the AI's
-          own edits dropped goes back in. One the person took out by hand stays out.
+  check   the AI's turn ended (Stop): a message that was there before the turn and isn't now
+          goes back in, whatever dropped it.
   accept  the person asked for words to be taken out: they stay out, in every chat
+  restore put back what went missing during an answer that never ended
   leave   the last message was not for the journal: take it out, stop keeping
   join    they are journaling after all, from their last message on
 
+Who removed a message can't be told from the file, so this never guesses. Gone when an
+answer ends: put back. Gone between two answers: the person did it, it stays out. Gone
+after an answer that was interrupted: it could be either, so the person is told.
+
 What it remembers is in ~/.claude/journal-words/, never in the vault:
-  <chat>.json     which entry a chat is writing, and, only while the AI answers, the
-                  messages that entry held. After the answer only their fingerprints.
+  <chat>.json     which entry a chat is writing and the messages it held, for some hours
   waiting/*.json  a message that could not be saved. Any later message or answer, in any
                   chat, tries again, for the day it was typed. Kept until it is saved.
 """
@@ -34,18 +38,20 @@ import re
 import sys
 import tempfile
 import time
-import unicodedata
 from pathlib import Path
 
 _HERE = Path(__file__).resolve()
 sys.path.insert(0, str(_HERE.parent))
+sys.path.insert(0, str(_HERE.parent.parent))
 sys.path.insert(0, str(_HERE.parent.parent.parent / "scripts"))
+from _lib.safe_read import safe_read_bytes  # noqa: E402
 from vault_root import find_meta_vault_root  # noqa: E402
 from _meta_resolver import find_journal_dir  # noqa: E402
 
 DAY_BOUNDARY = datetime.timedelta(hours=3, minutes=45)  # a 2 AM entry belongs to the day before
 SAME_SITTING = datetime.timedelta(hours=4)  # writing on past the boundary is still that night's entry
 FORGET_AFTER = datetime.timedelta(days=14)
+FORGET_WORDS_AFTER = datetime.timedelta(hours=12)
 HEADING = "### My responses to the panel (verbatim, every message I typed back in this session)"
 
 # `/journal`, `/daily-journal`, with or without this plugin's own prefix. Mycelium
@@ -73,7 +79,7 @@ _CREATED = re.compile(r"(?m)^creationDate:[ \t]*[\"']?(\d{4}-\d{2}-\d{2})")
 _TYPE = re.compile(r"(?m)^type:[ \t]*[\"']?([\w-]+)")
 # Studio keeps an entry written on a phone in step with it, and rewrites it whole.
 _RELAYED = "<!-- mycelium-journal "
-_WRITERS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"}
+_CLOCK = re.compile(r"\A\*(\d\d:\d\d)\*\s*\Z")
 _EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
        "November", "December")
 _ES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
@@ -101,6 +107,8 @@ def _digest(text: str) -> str:
 
 def typed(prompt: str) -> tuple[str, int]:
     """The person's words, exactly, and how many `__SKIP` lines were left out of them."""
+    # Half of an emoji can't be written to any file; the rest of the message can.
+    prompt = prompt.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
     text = _PASTE_MARK.sub("", _IDE.sub("", prompt).replace("\r\n", "\n"))
     lines = text.split("\n")
     kept = [line for line in lines if not _SKIP.match(line)]
@@ -115,19 +123,17 @@ def opens_journal(tool_input: dict) -> bool:
     return str((tool_input or {}).get("skill", "")).lstrip("/") in _SKILLS
 
 
-def _rows(transcript: str | None, start: int = 0) -> list[dict]:
-    """The chat's own record from byte `start` on. Raises OSError when it can't be read."""
-    with open(transcript or "", "rb") as f:
-        f.seek(start)
-        data = f.read().decode("utf-8", "replace")
+def _rows(transcript: str | None) -> list[dict]:
+    """The chat's own record. Raises OSError when it can't be read."""
     rows = []
-    for line in data.split("\n"):
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and not row.get("isSidechain"):
-            rows.append(row)
+    with open(transcript or "", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and not row.get("isSidechain"):
+                rows.append(row)
     return rows
 
 
@@ -167,6 +173,9 @@ def _home() -> Path:
     return Path.home() / ".claude" / "journal-words"
 
 
+_WORDS = ("held", "newest", "lost")  # the parts of a chat's record that hold what was typed
+
+
 def _state_path(session: str) -> Path:
     return _home() / (_digest(session)[:32] + ".json")
 
@@ -203,20 +212,18 @@ def _others(day: str) -> list[tuple[Path, dict]]:
 
 
 def prune() -> None:
-    """Forget chats that ended two weeks ago, and within hours the words of one whose window
-    closed before the answer (the entry has them). Runs at the end of any chat's answer."""
-    old = (now() - FORGET_AFTER).isoformat()
-    over = (now() - SAME_SITTING).isoformat()
+    """Forget the words a chat was looking after some hours later, and the chat two weeks
+    later. Runs at the end of any chat's answer."""
+    old, over = ((now() - age).isoformat() for age in (FORGET_AFTER, FORGET_WORDS_AFTER))
     for path in _home().glob("*.json"):
         with contextlib.suppress(OSError):
             state = _json(path) or {}
             last = state.get("last")  # none in a damaged one: the file's own date
-            if last and last < over and (state.get("held") or state.get("newest")):
-                state["marks"] = [_digest(words) for words in state.get("held") or []]
-                state["held"] = state["newest"] = None
-                _write(path, json.dumps(state), 0o600)
             if (last or datetime.datetime.fromtimestamp(path.stat().st_mtime).isoformat()) < old:
                 path.unlink()
+            elif last and last < over and any(state.get(key) for key in _WORDS):
+                state.update(dict.fromkeys(_WORDS))
+                _write(path, json.dumps(state), 0o600)
 
 
 @contextlib.contextmanager
@@ -236,7 +243,9 @@ def _turn():
                     lock.unlink()
             time.sleep(0.05)
         except OSError:
-            break  # no folder to lock in: saving the words matters more
+            if os.name != "nt":  # there, a lock being removed this moment says "denied" too
+                break  # no folder to lock in: saving the words matters more
+            time.sleep(0.05)
     try:
         yield
     finally:
@@ -248,9 +257,12 @@ def _turn():
 # ── the entry ────────────────────────────────────────────────────────────────
 
 def _read(path: Path) -> tuple[str, bool]:
-    """The text with plain line ends, and whether the file has Windows ones."""
-    with open(path, encoding="utf-8", newline="") as f:
-        text = f.read()
+    """The text with plain line ends, and whether the file has Windows ones. A file that is
+    only in the cloud, or never answers, is given up on: the save is said to have failed."""
+    got = safe_read_bytes(os.path.realpath(path), timeout=3, max_bytes=32_000_000)
+    if not got.ok:
+        raise NotSaved(f"{path.name} can't be read now ({got.status})")
+    text = got.data.decode("utf-8")
     windows = "\r\n" in text and text.count("\n") == text.count("\r\n")
     return (text.replace("\r\n", "\n") if windows else text), windows
 
@@ -287,14 +299,15 @@ def _front(text: str) -> str:
     return text[3:end] if text.startswith("---") and end != -1 else ""
 
 
-def _is_entry(path: Path, day: str) -> bool:
+def _is_entry(path: Path, day: str | None) -> bool:
+    """A journal entry this may write, of `day` (None: of any day)."""
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        text = _read(path)[0]
+    except (NotSaved, ValueError):
         return False
     front = _front(text)
     created, kind = _CREATED.search(front), _TYPE.search(front)
-    return (created is not None and created.group(1) == day and (kind is None or kind.group(1) == "journal")
+    return (created is not None and day in (None, created.group(1)) and (kind is None or kind.group(1) == "journal")
             and _RELAYED not in text)
 
 
@@ -334,21 +347,22 @@ def _recorded_vault() -> Path | None:
 
 
 def _journals(cwd: str | None) -> Path:
-    """The journal folder: of the vault this chat is in, else of the person's own vault."""
+    """The journal folder: of the vault this chat is in, else of the person's own vault. One
+    is only ever made in the person's own: another vault this chat is in may be a team's."""
     env = os.environ.get("VAULT_ROOT")
-    asked = [find_meta_vault_root(Path(cwd)) if cwd else None, Path(env).expanduser() if env else None, _recorded_vault()]
-    vaults = []
-    for vault in asked:
-        with contextlib.suppress(OSError):
-            if vault is not None and vault.is_absolute() and vault.is_dir():
-                found = find_journal_dir(vault)
-                if found is not None:
-                    return Path(found)
-                if any(d.name.endswith("Meta") for d in vault.iterdir() if d.is_dir()):
-                    vaults.append(vault)
-    if not vaults:
+    own = Path(env).expanduser() if env else _recorded_vault()
+    here = find_meta_vault_root(Path(cwd)) if cwd else None
+    for vault in (here, own):
+        if vault is not None and vault.is_absolute() and vault.is_dir():
+            found = find_journal_dir(vault)
+            if found is not None:
+                return Path(found)
+    home = own or here
+    if home is None or not home.is_absolute():
         raise NotSaved("your notes folder was not found from here")
-    return vaults[-1] / "📓 Journals"  # the person's own, before the one this chat happens to be in
+    if not home.is_dir() or not any(d.name.endswith("Meta") for d in home.iterdir() if d.is_dir()):
+        raise NotSaved(f"your notes folder can't be reached now: {home}")
+    return home / "📓 Journals"
 
 
 # ── the words' section ───────────────────────────────────────────────────────
@@ -374,23 +388,31 @@ def _span(lines: list[str]) -> tuple[int, int] | None:
     return start, end
 
 
-def _blocks(lines: list[str]) -> list[tuple[int, int, str]]:
-    """Each quoted message in the section: its first line, the line after it, its words."""
+def _blocks(lines: list[str]) -> list[tuple[int, int, str, str]]:
+    """Each quoted message in the section: its first line, the line after it, the time above it, its words."""
     span = _span(lines)
-    found, start = [], None
+    found, start, clock = [], None, ""
     for i in range(span[0], span[1] + 1) if span else ():
         quoted = i < span[1] and lines[i].startswith(">")
         if quoted and start is None:
             start = i
         elif not quoted and start is not None:
             words = "\n".join(line[2:] if line.startswith("> ") else line[1:] for line in lines[start:i])
-            found.append((start, i, words))
-            start = None
+            found.append((start, i, clock, words))
+            start, clock = None, ""
+        elif not quoted and i < span[1] and _CLOCK.match(lines[i]):
+            clock = _CLOCK.match(lines[i]).group(1)
     return found
 
 
-def quotes(text: str) -> list[str]:
-    return [words for _, _, words in _blocks(text.split("\n"))]
+def quotes(text: str) -> list[list[str]]:
+    """[time, words] of every message in the section."""
+    return [[clock, words] for _, _, clock, words in _blocks(text.split("\n"))]
+
+
+def _same(words: str) -> str:
+    """How two copies of a message are compared: an editor may trim the end of a line."""
+    return "\n".join(line.rstrip() for line in words.split("\n")).strip("\n")
 
 
 def _added(text: str, words: str, at: str) -> str:
@@ -400,23 +422,23 @@ def _added(text: str, words: str, at: str) -> str:
         plain = _outside_code(lines)
         panel = next((i for i, line in enumerate(lines) if plain[i] and _PANEL.match(line)), None)
         if panel is None:
-            while lines and lines[-1] == "":
+            while lines and not lines[-1].strip():
                 lines.pop()
             lines += ["", HEADING, "", ""] if lines else [HEADING, "", ""]
         else:
             rule = next((i for i in range(panel - 1, -1, -1) if lines[i].strip()), panel)
             here = rule if lines[rule].strip() == "---" else panel
-            lines[here:here] = ([""] if here and lines[here - 1] else []) + [HEADING, ""]
+            lines[here:here] = ([""] if here and lines[here - 1].strip() else []) + [HEADING, ""]
     span = _span(lines) or (len(lines), len(lines))
     blocks = _blocks(lines)
     if blocks:
         here = blocks[-1][1]
     else:  # after the heading and anything written under it
         here = span[1]
-        while here > span[0] + 1 and lines[here - 1] == "":
+        while here > span[0] + 1 and not lines[here - 1].strip():
             here -= 1
     block = ["", f"*{at}*", *("> " + line for line in words.split("\n"))]
-    if here >= len(lines) or lines[here] != "":
+    if here >= len(lines) or lines[here].strip():
         block.append("")
     return "\n".join(lines[:here] + block + lines[here:])
 
@@ -424,25 +446,26 @@ def _added(text: str, words: str, at: str) -> str:
 def _without(text: str, words: str) -> str | None:
     """`text` without the last message that says exactly `words`, and its time. None: no such message."""
     lines = text.split("\n")
-    block = next((b for b in reversed(_blocks(lines)) if b[2] == words), None)
+    block = next((b for b in reversed(_blocks(lines)) if _same(b[3]) == _same(words)), None)
     if block is None:
         return None
     start, end = block[0], block[1]
     label = next((i for i in range(start - 1, -1, -1) if lines[i].strip()), None)
     if label is not None and _LABEL.match(lines[label]):
         start = label
-    if end < len(lines) and lines[end] == "":
+    if end < len(lines) and not lines[end].strip():
         end += 1
     return "\n".join(lines[:start] + lines[end:])
 
 
-def _missing(wanted: list[str], there: list[str]) -> list[str]:
-    left, out = list(there), []
-    for words in wanted:
-        if words in left:
-            left.remove(words)
+def _missing(wanted: list, there: list) -> list:
+    """The [time, words] of `wanted` that `there` doesn't hold, each as often as it is short."""
+    left, out = [_same(words) for _, words in there], []
+    for clock, words in wanted:
+        if _same(words) in left:
+            left.remove(_same(words))
         else:
-            out.append(words)
+            out.append([clock, words])
     return out
 
 
@@ -454,9 +477,22 @@ def _fresh(day: str, at: str) -> str:
     return f"---\ntype: journal\ncreationDate: {day}T{clock}\nentry_status: captured\n---\n"
 
 
-def _put(day: str, at: str, words: list[str], journals: Path, known: str | None = None) -> tuple[Path, bool]:
-    """The words into the day's entry, after what it holds. The entry, and whether it is new."""
-    path = Path(known) if known and _is_entry(Path(known), day) else next(iter(_day_entries(journals, day)), None)
+def _find(day: str, journals: Path, known: str | None, held: list) -> Path | None:
+    """The entry in use: where it was, else the day's file that holds its words (it was
+    renamed), else the day's newest."""
+    if known and Path(known).is_file():
+        _read(Path(known))  # in the cloud only, say: then it is told, not started again in a second file
+        if _is_entry(Path(known), None):
+            return Path(known)
+    found = _day_entries(journals, day)
+    if held and len(found) > 1:
+        found.sort(key=lambda path: len(_missing(held, quotes(_read(path)[0]))))
+    return next(iter(found), None)
+
+
+def _put(day: str, at: str, words: list, journals: Path, known: str | None = None, held: list = ()) -> tuple[Path, bool]:
+    """The [time, words] into the day's entry, after what it holds. The entry, and whether it is new."""
+    path = _find(day, journals, known, list(held))
     made = path is None
     if path is None:
         folder = _month_folder(journals, day)
@@ -466,18 +502,19 @@ def _put(day: str, at: str, words: list[str], journals: Path, known: str | None 
         text, windows = _fresh(day, at), False
     else:
         text, windows = _read(path)
-    for said in words:
-        text = _added(text, said, at)
+    for clock, said in words:
+        text = _added(text, said, clock or at)
     _write_entry(path, text, windows)
     return path, made
 
 
-def _wait(day: str, at: str, words: str, cwd: str | None) -> None:
+def _wait(day: str, at: str, words: list[str], cwd: str | None) -> Path:
     folder = _home() / "waiting"
     folder.mkdir(parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
-    note = {"day": day, "at": at, "words": words, "cwd": cwd, "since": time.time()}
-    _write(folder / f"{time.time_ns()}.json", json.dumps(note), 0o600)
+    path = folder / f"{time.time_ns()}.json"
+    _write(path, json.dumps({"day": day, "at": at, "words": words, "cwd": cwd}), 0o600)
+    return path
 
 
 def _waiting() -> list[tuple[Path, dict]]:
@@ -491,101 +528,67 @@ def _save_waiting() -> str | None:
     error = None
     for path, note in _waiting():
         try:
-            _put(note["day"], note["at"], [note["words"]], _journals(note.get("cwd")))
+            if not os.access(path.parent, os.W_OK):  # it could not be removed after, and would go in again and again
+                raise NotSaved(f"the folder with the copies can't be changed: {path.parent}")
+            _put(note["day"], note["at"], [[note["at"], words] for words in note["words"]], _journals(note.get("cwd")))
             path.unlink()
         except (OSError, ValueError, NotSaved) as why:
             error = error or _why(why)
     return error
 
 
-# ── the AI's turn ────────────────────────────────────────────────────────────
+# ── the entry before and after an answer ─────────────────────────────────────
 
-def _size(transcript: str | None) -> int:
-    try:
-        return os.path.getsize(transcript or "")
-    except OSError:
-        return 0
-
-
-def _snapshot(state: dict, answering: bool, text: str | None = None) -> None:
-    """What the entry holds now. The words themselves only while the AI is answering."""
-    try:
-        there = quotes(_read(Path(state["entry"]))[0] if text is None else text) if state.get("entry") else []
-    except (OSError, ValueError):
-        there = []
-    state["held"] = there if answering else None
-    state["marks"] = [_digest(words) for words in there]
-    state["read"] = _size(state.get("transcript"))
-    if not answering:
-        state["newest"] = None
+def _look(state: dict) -> None:
+    """Remember what the entry holds now."""
+    state["held"] = []
+    with contextlib.suppress(OSError, ValueError):
+        if state.get("entry"):
+            state["held"] = quotes(_read(Path(state["entry"]))[0])
 
 
-def _ai_wrote(state: dict) -> bool:
-    """Whether the AI's own tools worked on the entry since the last look. When the chat's
-    record can't tell, yes: a message that comes back is better than one that is lost."""
-    try:
-        rows = _rows(state.get("transcript"), int(state.get("read") or 0))
-    except OSError:
-        return True
-    entry = Path(state["entry"])
-    names = [unicodedata.normalize("NFC", name) for name in (entry.stem, entry.parent.name)]
-    for row in rows:
-        content = (row.get("message") or {}).get("content") if row.get("type") == "assistant" else None
-        for block in content if isinstance(content, list) else ():
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
-                continue
-            if block.get("name") in ("Task", "Agent"):
-                return True  # its own work is in another record
-            said = unicodedata.normalize("NFC", json.dumps(block.get("input"), ensure_ascii=False))
-            if block.get("name") in _WRITERS and any(name in said for name in names):
-                return True
-    return False
-
-
-def _tell_others(session: str, day: str, words: list[str]) -> None:
-    """A chat whose AI is working on the same entry now has these to look after too."""
+def _tell_others(session: str, day: str, came: list = (), went: str | None = None) -> None:
+    """Other chats look after the same entry: a message came into it, or was taken out."""
     for path, other in _others(day):
         if path != _state_path(session) and other.get("held") is not None:
-            other["held"] += words
+            other["held"] += came
+            if went is not None:
+                other["held"] = _missing(other["held"], [["", went]])
             with contextlib.suppress(OSError):
                 _write(path, json.dumps(other), 0o600)
 
 
-def _held(state: dict, there: list[str]) -> list[str]:
-    """The messages the entry held at the last look and doesn't hold now."""
-    if state.get("held") is not None:
-        return _missing(state["held"], there)
-    gone = _missing(state.get("marks") or [], [_digest(words) for words in there])
-    if not gone:
+def _gone(state: dict) -> list:
+    """What the entry held at the last look and doesn't now."""
+    held = state.get("held") or []
+    if not held:
         return []
-    try:  # after an answer only fingerprints are kept: the words are in the chat's record
-        said = [typed(words)[0] for words in map(_prompt_in, _rows(state.get("transcript"))) if words]
-    except OSError:
-        return []
-    return [words for words in said if _digest(words) in gone]
+    path = _find(state["day"], _journals_of(state), state["entry"], held)
+    return _missing(held, quotes(_read(path)[0]) if path else [])
+
+
+def _journals_of(state: dict) -> Path:
+    known = Path(state["entry"])
+    return next((p for p in known.parents if p.name.endswith(_journal_names())), known.parent.parent)
 
 
 def _mend(state: dict) -> None:
-    """Put back what the AI's edits dropped. What the person took out by hand stays out."""
-    entry = state.get("entry")
-    if not entry:
+    """The answer ended: every message the entry held before it is there again."""
+    if not state.get("entry"):
         return
-    known = Path(entry)
-    journals = next((p for p in known.parents if p.name.endswith(_journal_names())), known.parent.parent)
-    others = [p for p in _day_entries(journals, state["day"]) if p != known]
-    if others and state.get("made") and known.is_file() and _digest(_read(known)[0]) == state["made"]:
+    known, held, at = Path(state["entry"]), state.get("held") or [], now().strftime("%H:%M")
+    journals = _journals_of(state)
+    other = next((p for p in _day_entries(journals, state["day"]) if p != known), None)
+    if other and state.get("made") and known.is_file() and _digest(_read(known)[0]) == state["made"]:
         # The AI wrote its own file beside the one started here: the words are added there.
-        text, windows = _read(others[0])
-        for words in _missing(quotes(_read(known)[0]), quotes(text)):
-            text = _added(text, words, now().strftime("%H:%M"))
-        _write_entry(others[0], text, windows)
+        _put(state["day"], at, _missing(quotes(_read(known)[0]), quotes(_read(other)[0])), journals, str(other))
         known.unlink()
-        state["entry"], state["made"] = str(others[0]), None
+        state["entry"], state["made"] = str(other), None
         return
-    path = known if _is_entry(known, state["day"]) else next(iter(others), None)
-    gone = _held(state, quotes(_read(path)[0]) if path else [])
-    if gone and _ai_wrote(state):
-        path, _ = _put(state["day"], now().strftime("%H:%M"), gone, journals, str(path) if path else None)
+    path = _find(state["day"], journals, state["entry"], held)
+    gone = _missing(held, quotes(_read(path)[0]) if path else [])
+    if gone:
+        path, _ = _put(state["day"], at, gone, journals, str(path) if path else None)
     state["entry"] = str(path) if path else None
     if path is None or state.get("made") != _digest(_read(path)[0]):
         state["made"] = None
@@ -611,64 +614,57 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
         state = load(session)
         if not begin and (state is None or state.get("left")):
             return None
-        result: dict = {"path": None, "error": None, "copy": True, "skipped": 0, "first": False, "paused": False,
-                        "unread": False, "forgets": None}
+        result: dict = {"path": None, "error": None, "copy": None, "skipped": 0, "first": False, "paused": False,
+                        "unread": False, "forgets": None, "lost": 0}
         moment = now()
         fresh = state is None or bool(state.get("left"))
-        if state is None or fresh:
-            state = {"day": day_of(moment)}
+        state = {"day": day_of(moment)} if state is None or fresh else state
         state["cwd"], state["transcript"] = cwd, transcript or state.get("transcript")
-        if not begin and (not prompt.strip() or _NOT_TYPED.match(_IDE.sub("", prompt))):
+        if state.get("turn") and state.get("entry"):  # the last answer never ended
             with contextlib.suppress(OSError, ValueError, NotSaved):
-                _mend(state)
-                _snapshot(state, answering=True)
-                _save_state(session, state)
-            return None
-        if not fresh and day_of(moment) != state["day"] and (
+                gone = _gone(state)
+                if gone:
+                    state["lost"] = {"day": state["day"], "entry": state["entry"], "words": gone}
+                    result["lost"] = len(gone)
+        nobody = not begin and (not prompt.strip() or bool(_NOT_TYPED.match(_IDE.sub("", prompt))))
+        if not nobody and not fresh and day_of(moment) != state["day"] and (
                 moment - datetime.datetime.fromisoformat(state["last"]) > SAME_SITTING):
+            carried = {key: state.get(key) for key in ("cwd", "transcript", "lost")}
             if not begin:  # another day, in a chat left open: it may be about anything
-                state["left"] = True
-                _save_state(session, {key: state.get(key) for key in ("day", "last", "cwd", "transcript", "left")})
+                _save_state(session, {**carried, "day": state["day"], "last": moment.isoformat(), "left": True})
                 return {**result, "paused": True}
-            state, fresh = {"day": day_of(moment), "cwd": cwd, "transcript": state["transcript"]}, True
-        try:
-            _mend(state)
-        except (OSError, ValueError, NotSaved):
-            pass  # the same trouble is met, and said, just below
-        words, result["skipped"] = typed(prompt)
+            state, fresh = {**carried, "day": day_of(moment)}, True
+        words, result["skipped"] = ("", 0) if nobody else typed(prompt)
         at = moment.strftime("%H:%M")
-        said = state.get("before") or []
+        said = [*(state.get("before") or []), words]
         # `/journal` alone says nothing yet: it goes in with the first real words, so opening
         # the journal and closing it again leaves no entry behind.
         if words.strip() and _BARE.match(words) and not state.get("entry"):
-            state["before"] = [*said, words]
+            state["before"] = said
         elif words.strip():
             result["first"] = not state.get("entry")
             _save_waiting()  # first, so the order holds; one still waiting is said when the turn ends
             try:
-                path, made = _put(state["day"], at, [*said, words], _journals(cwd), state.get("entry"))
-                text = _read(path)[0]
+                came = [[at, one] for one in said]
+                path, made = _put(state["day"], at, came, _journals(cwd), state.get("entry"), state.get("held") or [])
                 untouched = made or bool(state.get("made"))
-                state.update(entry=str(path), made=_digest(text) if untouched else None, before=None, newest=words)
+                state.update(entry=str(path), made=_digest(_read(path)[0]) if untouched else None)
                 result["path"] = str(path)
-                _tell_others(session, state["day"], [*said, words])
+                _tell_others(session, state["day"], came)
             except (OSError, ValueError, NotSaved) as why:
                 result["error"] = _why(why)
-                try:
-                    for one in [*said, words]:
-                        _wait(state["day"], at, one, cwd)
-                    state["before"], state["newest"] = None, words
-                except OSError:
-                    result["copy"] = False
+                with contextlib.suppress(OSError):
+                    result["copy"] = str(_wait(state["day"], at, said, cwd))
+            state["before"], state["newest"] = None, words
         elif opening and not prompt.strip():
             result["unread"] = True
-        state["last"] = moment.isoformat()
-        _snapshot(state, answering=True)
+        _look(state)
+        state["last"], state["turn"] = moment.isoformat(), True
         try:
             _save_state(session, state)
         except OSError as why:
             result["forgets"] = _why(why)
-        return result
+        return None if nobody and not result["lost"] else result
 
 
 def check(session: str) -> str | None:
@@ -683,9 +679,11 @@ def check(session: str) -> str | None:
             return None  # it was said in the chat it happened in
         try:
             _mend(state)
-            _snapshot(state, answering=False)
         except (OSError, ValueError, NotSaved) as why:
             error = error or _why(why)
+        else:
+            _look(state)
+            state["turn"] = False
         with contextlib.suppress(OSError):  # said when the message was typed
             _save_state(session, state)
         return error
@@ -696,12 +694,30 @@ def accept(session: str) -> str:
         state = load(session)
         if state is None or not state.get("entry"):
             return "This chat has no entry."
-        for path, other in [*_others(state["day"]), (_state_path(session), state)]:
+        for path, other in _others(state["day"]):
             if other.get("entry"):
-                _snapshot(other, answering=other.get("held") is not None)
-                other["newest"] = None
+                _look(other)
+                other["lost"] = None
                 _write(path, json.dumps(other), 0o600)
-        return "The entry stays as it is now. If they took back a message that was not saved yet, say so: it still waits."
+        return "The entry stays as it is now."
+
+
+def restore(session: str) -> str:
+    with _turn():
+        state = load(session)
+        lost = (state or {}).get("lost")
+        if not lost:
+            raise NotSaved("nothing is remembered to put back; their words are still in the chat they typed them in")
+        journals = _journals_of(lost)
+        path = _find(lost["day"], journals, lost["entry"], [])
+        back = _missing(lost["words"], quotes(_read(path)[0]) if path else [])
+        path, _ = _put(lost["day"], now().strftime("%H:%M"), back, journals, str(path) if path else None)
+        _tell_others(session, lost["day"], back)
+        state["lost"] = None
+        if state.get("entry"):
+            _look(state)
+        _save_state(session, state)
+        return f"Back in the entry: {len(back)} message(s), in {path}"
 
 
 def leave(session: str) -> str:
@@ -710,7 +726,9 @@ def leave(session: str) -> str:
         if state is None or state.get("left"):
             return "This chat is not journaling."
         words, entry = state.get("newest"), Path(state["entry"]) if state.get("entry") else None
-        kept = next((path for path, note in reversed(_waiting()) if note["words"] == words), None) if words else None
+        if not words and entry is not None:
+            raise NotSaved("their last message is no longer remembered here; take it out of the entry by hand")
+        kept = next((path for path, note in reversed(_waiting()) if words and note["words"][-1] == words), None)
         if kept is not None:
             kept.unlink()
         elif words and entry is not None:
@@ -718,10 +736,11 @@ def leave(session: str) -> str:
             without = _without(text, words)
             if without is None:
                 raise NotSaved("their last message is not in the entry the way it was typed; take it out by hand")
-            if state.get("made") == _digest(text) and all(_BARE.match(left) for left in quotes(without)):
+            if state.get("made") == _digest(text) and all(_BARE.match(left) for _, left in quotes(without)):
                 entry.unlink()  # nothing else was ever in it
             else:
                 _write_entry(entry, without, windows)
+            _tell_others(session, state["day"], went=words)
         _save_state(session, {**{key: state.get(key) for key in ("day", "last", "cwd", "transcript")}, "left": True})
         return "That message is out of the journal, and nothing more from this chat goes in until they journal again."
 
