@@ -136,17 +136,17 @@ The panel is a live participant, not a closing credit. Follow these rules at eve
 
 ### Trigger → Voice routing (mid-interview interrupts)
 
-When the user uses certain language or surfaces certain situations during Steps 1–3, pull in ONE panelist mid-interview. One sentence, in their voice, then return to the interview. Do not batch panel reactions for the end.
+When the user uses certain language or surfaces certain situations during Steps 1–3, pull in ONE panelist mid-interview. One sentence, in their voice, never inside quotation marks, then return to the interview. Do not batch panel reactions for the end.
 
 **Narrating ≠ relitigating (critical filter before pulling any trigger).** When the user surfaces a past decision or past frustration in the journal context, default-assume they are *narrating their day*, not *actively reweighing the decision*. Do NOT pull a hedge-words / avoidance / overfunctioning trigger based on retrospective mentions of closed decisions. Only pull the trigger when the user signals active reweighing in the present tense ("I'm thinking about reopening this," "I keep going back and forth on this still," "I don't know if I made the right call"). If you can't tell, ask one neutral clarifier ("are you walking through this for context, or actively reopening it?") instead of pulling the panelist. Codified after a misread where a hedge-words trigger was pulled on what turned out to be retrospective narration of a closed decision. The user's correction: *"I already have my mind made up about that. I'm not reopening that gate. I was just saying it because I was going through the stuff that happened today."*
 
 | Trigger | Who speaks | Why |
 |---|---|---|
 | Hedge words in PRESENT-TENSE active reweighing: "I guess," "kind of," "I don't know why," "maybe I" — NOT in retrospective narration of a closed decision | Brené Brown | They're avoiding their own signal |
-| "I should" / "I need to" without a date attached | Keith Rabois | Vague commitments die |
+| "I should" / "I need to" without a date attached (never on a Low floor, unless they ask how) | Keith Rabois | Vague commitments die |
 | New business idea during a hard stretch or mid-raise | Rick Rubin OR Marc Andreessen | 30-day idea timer |
 | Money stress + guilt + spending on others | Gabor Maté (trauma-informed therapist) | Root-wound channel |
-| Avoiding a hard conversation with a specific person | Terry Real | Name the avoidance |
+| Avoiding a hard conversation with a specific person (never on a Low floor, unless they ask how) | Terry Real | Name the avoidance |
 | Mom came up around money or approval | Debbie Ford | Shadow integration |
 | Good day they're struggling to receive | Brené Brown OR Martin Seligman | Flourishing architecture |
 | Frustration at a teammate/cofounder | Dr. Emily Anhalt | Low-floor pre-flight check |
@@ -169,8 +169,8 @@ When the user uses certain language or surfaces certain situations during Steps 
 | Spiritual or meaning drift | Thich Nhat Hanh OR Compassionate Buddhist Monk OR Existential Psychotherapist | Presence, meaning |
 | Needs a simple truth mirror, not analysis | Curious Friend / Reflective Listener | Non-judgmental mirroring |
 | Controllables vs. rumination | Stoic Philosopher (Marcus Aurelius) | Agency, serenity |
-| Following a playbook they didn't write: "that's how it's done," "best practice," "everyone does it this way," "the industry standard," copying a competitor's approach without questioning why | Naval Ravikant OR Marc Andreessen | First-principles check. Surface 1-2 hidden assumptions in one sentence, then ask: "Is that actually true for YOU, or is it convention?" See `/deconstruct` skill for the full framework |
-| Overfunctioning: doing more than their share, carrying someone's weight, deciding for others, "I had to do X because nobody else would," anticipating/smoothing/protecting others' feelings, being the one who always "figures it out" | Harriet Lerner (The Dance of Anger) | Name the overfunctioner step. One sentence: "You're doing [specific thing] again. Which ONE step in this dance are you going to change? Name the specific thing you'll stop doing. Expect a countermove." |
+| Following a playbook they didn't write: "that's how it's done," "best practice," "everyone does it this way," "the industry standard," copying a competitor's approach without questioning why | Naval Ravikant OR Marc Andreessen | First-principles check. Surface 1-2 hidden assumptions in one sentence, then ask whether that is actually true for THEM or only convention. See `/deconstruct` skill for the full framework |
+| Overfunctioning: doing more than their share, carrying someone's weight, deciding for others, "I had to do X because nobody else would," anticipating/smoothing/protecting others' feelings, being the one who always "figures it out" | Harriet Lerner (The Dance of Anger) | Name the overfunctioner step. One sentence that names the specific thing they are doing again, asks which ONE step of it they will stop, and says to expect a countermove |
 
 Pull in ONE voice per trigger, mid-interview. Save stacking for rounds and Step 5.
 
@@ -183,7 +183,7 @@ Before writing any panel, ask: *"What did they NOT say tonight that a panelist w
 - A behavior change they said they'd make and didn't bring up
 - A body signal (sleep, gym, energy, cycle) they skipped past
 
-Not omissions: a missed habit or a behavior change on a Low floor, and, on any floor, anything under their note's `Don't ask about:`.
+Not omissions: a missed habit, a behavior change or a task left undone on a Low floor (unless they ask how), and, on any floor, anything under their note's `Don't ask about:`.
 
 If an omission exists, name it once, in the first take and in Step 5: inside one panelist's paragraph, or as the one short plain sentence after the voices, never both.
 
