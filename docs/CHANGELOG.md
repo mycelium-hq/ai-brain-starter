@@ -9,6 +9,14 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-26: Your panel never looks like a quote, and leaves your to-dos alone on a hard night
+
+**Who this affects:** anyone who uses `/journal`.
+
+Your panel's answers are written by AI from each person's published work, so they no longer appear inside quotation marks, as if the real person had said them. And on a Low floor, the voice that disagrees no longer pushes the task you left undone: it sees the night differently instead. If you want a first step, ask for one.
+
+---
+
 ## 2026-12-26: The journal always notes when a night turned into a crisis
 
 **Who this affects:** anyone who uses `/journal`.
