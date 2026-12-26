@@ -13,7 +13,7 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 **Who this affects:** people on a Mac who installed the scheduled jobs (daily vault upkeep, the disk check, and the like).
 
-The jobs ran fine, but a note inside five of the files broke a formatting rule, so scripts that check your scheduled jobs couldn't open them and skipped them. The notes are fixed. To refresh a job you already have, run its installer again.
+The jobs ran fine, but a note inside five of the files broke a formatting rule, so scripts that check your scheduled jobs couldn't open them and skipped them. The notes are fixed. To refresh a job you already have, run its installer again. If you copied the Granola job in by hand, copy the new file first.
 
 ---
 

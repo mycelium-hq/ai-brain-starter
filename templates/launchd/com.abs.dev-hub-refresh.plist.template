@@ -16,9 +16,10 @@
 
   scripts/install-dev-hub-refresh-daemon.sh does substitution + load in one step.
 
-  Placeholders:
-    {{REPO_ROOT}}   absolute path to the ai-brain-starter clone
-    {{LOG_DIR}}     absolute directory for stdout/stderr logs
+  Placeholders (each stands in double braces in the job below; not here, because
+  the installer fills in every one it finds):
+    REPO_ROOT   absolute path to the ai-brain-starter clone
+    LOG_DIR     absolute directory for stdout/stderr logs
 
   After the file lands at ~/Library/LaunchAgents/, run:
     launchctl load ~/Library/LaunchAgents/com.abs.dev-hub-refresh.plist

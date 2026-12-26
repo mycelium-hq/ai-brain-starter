@@ -2,8 +2,8 @@
 <!--
   com.abs.dev-build-reclaim.plist.template: the 30-minute disk-pressure check.
   Runs scripts/dev-build-reclaim.py in its auto-gc mode, which exits at once while
-  the disk has room. scripts/install-vault-daily-maintenance.sh fills in {{REPO_ROOT}} and
-  {{LOG_DIR}} and loads it beside the daily pass.
+  the disk has room. scripts/install-vault-daily-maintenance.sh fills in REPO_ROOT and
+  LOG_DIR and loads it beside the daily pass.
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">

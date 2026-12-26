@@ -13,10 +13,11 @@
   half: it turns injection records into exposures, promotes across a gate,
   applies staleness decay, and stamps provenance on every instinct.
 
-  Placeholders:
-    {{REPO_ROOT}}    absolute path to the ai-brain-starter clone
-    {{MEMORY_DIR}}   absolute path to the vault's "Agent Memory" directory
-    {{LOG_DIR}}      absolute directory for stdout/stderr logs
+  Placeholders (each stands in double braces in the job below; not here, because
+  the installer fills in every one it finds):
+    REPO_ROOT    absolute path to the ai-brain-starter clone
+    MEMORY_DIR   absolute path to the vault's "Agent Memory" directory
+    LOG_DIR      absolute directory for stdout/stderr logs
 
   After the file lands at ~/Library/LaunchAgents/, run:
     launchctl load ~/Library/LaunchAgents/com.abs.instinct-promote.plist

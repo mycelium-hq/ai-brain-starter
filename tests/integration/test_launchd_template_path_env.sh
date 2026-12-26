@@ -43,7 +43,8 @@
 #          raw template.
 #
 # Then every other plist the repo ships is parsed the same way, so a new one
-# is covered without being listed here.
+# is covered without being listed here, once as written and once filled in with
+# a folder whose name holds a double hyphen.
 #
 # Static file validation only -- no real launchctl load/bootstrap anywhere in
 # this file. Self-contained. Exit 0 = pass, exit 1 = fail.
@@ -179,22 +180,29 @@ done
 # --- every plist the repo ships is readable ----------------------------------
 if python3 - "$REPO_ROOT" <<'PY'
 import plistlib
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-names = subprocess.run(
+listed = subprocess.run(
     ["git", "-C", str(root), "ls-files", "-z", "--", "*.plist", "*.plist.template"],
-    capture_output=True, text=True, check=True,
-).stdout.split("\0")
-names = [n for n in names if n]
+    capture_output=True, text=True,
+)
+if listed.returncode:
+    sys.exit(f"FAIL: git could not list the plist files: {listed.stderr.strip()}")
+names = [n for n in listed.stdout.split("\0") if n]
 if len(names) < 5:
     sys.exit(f"FAIL: found only {len(names)} plist files, the search is broken")
 bad = 0
 for name in names:
+    text = (root / name).read_text(encoding="utf-8")
     try:
-        plistlib.loads((root / name).read_bytes())
+        plistlib.loads(text.encode("utf-8"))
+        # The installers fill in every placeholder, comments included, so a
+        # folder with a double hyphen in its name must not break the file.
+        plistlib.loads(re.sub(r"\{\{[A-Z_]+\}\}", "/Users/tester/My--Vault", text).encode("utf-8"))
     except Exception as exc:
         bad += 1
         print(f"FAIL: {name}: {exc} (a double hyphen inside a comment?)", file=sys.stderr)
@@ -204,7 +212,7 @@ PY
 then
   pass "every plist in the repo parses exactly as written"
 else
-  fail "a plist in the repo cannot be parsed -- see stderr above"
+  fail "a plist in the repo cannot be parsed, or could not be checked -- see stderr above"
 fi
 
 if [ "$FAILURES" -eq 0 ]; then
