@@ -368,7 +368,7 @@ def _recorded_vault() -> Path | None:
 def _journals(cwd: str | None) -> Path:
     """The journal folder: of the vault this chat is in, else of the person's own vault. One
     is only ever made in the person's own: another vault this chat is in may be a team's."""
-    # vault-root-ok: the fallback; the vault this chat is in (`here`) is looked at first
+    # vault-root-ok: looked at after the vault this chat is in; first only to make a journal, never in a team's vault
     env = os.environ.get("VAULT_ROOT")
     own = Path(env).expanduser() if env else _recorded_vault()
     here = find_meta_vault_root(Path(cwd)) if cwd else None
@@ -737,7 +737,8 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
             state["before"], state["newest"] = None, words
         elif opening and not prompt.strip():
             result["unread"] = True
-        if alone:  # else what a cut-off answer dropped wasn't looked for: the next message does
+        # An answer was cut off and what it dropped wasn't looked for: the next message does.
+        if alone or not state.get("turn"):
             _look(state)
         state["last"], state["turn"] = moment.isoformat(), True
         try:

@@ -598,6 +598,19 @@ class Journal(unittest.TestCase):
         self.ask("restore")
         self.assertKept(SECOND, THIRD, FIRST)  # what comes back goes at the end
 
+    def test_what_they_took_out_stays_out_after_a_busy_moment(self):
+        for words in (FIRST, SECOND):
+            self.type(words)
+            self.answered()
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        self.hand_writes(self.entries()[0], self.without(SECOND))
+        lock.write_text("", encoding="utf-8")
+        self.type(THIRD)
+        lock.unlink()
+        self.assertNotIn("systemMessage", self.type("sí"), "they took it out: nothing was lost")
+        self.answered()
+        self.assertKept(FIRST, THIRD, "sí")
+
     def test_another_day_while_another_chat_is_saving(self):
         self.type(FIRST)
         self.answered()
