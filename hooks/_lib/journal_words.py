@@ -543,7 +543,8 @@ def _waiting() -> list[tuple[Path, dict]]:
 
 
 def _deliver(waits: Path | None, note: dict, held: list = ()) -> tuple[Path, bool]:
-    """A message on its way, into its day's entry. The entry, and whether it is new."""
+    """A message on its way, into its day's entry. Every chat of that day looks after it from
+    then on, the one it was typed in too. The entry, and whether it is new."""
     if waits is not None and not os.access(waits.parent, os.W_OK):  # it could not be crossed off after
         raise NotSaved(f"the folder with the copies can't be changed: {waits.parent}")
     came, journals = [[note["at"], words] for words in note["words"]], _journals(note.get("cwd"))
@@ -559,6 +560,7 @@ def _deliver(waits: Path | None, note: dict, held: list = ()) -> tuple[Path, boo
         path, made = _put(note["day"], note["at"], came, journals, str(path) if path else None)
     if waits is not None:
         waits.unlink()
+    _tell_others("", note["day"], came, chat=note.get("chat"), entry=str(path))
     return path, made
 
 
@@ -582,11 +584,15 @@ def _look(state: dict) -> None:
         state["held"] = quotes(_read(Path(state["entry"]))[0]) if state.get("entry") else []
 
 
-def _tell_others(session: str, day: str, came: list = (), went: str | None = None) -> None:
-    """Other chats look after the same entry: a message came into it, or was taken out."""
+def _tell_others(session: str, day: str, came: list = (), went: str | None = None,
+                 chat: str | None = None, entry: str | None = None) -> None:
+    """Other chats look after the same entry: a message came into it, or was taken out. `chat`
+    typed it, and may not know its entry yet."""
     for path, other in _others(day):
         if path != _state_path(session) and other.get("held") is not None:
             other["held"] += came
+            if path.name == chat:
+                other["entry"] = other.get("entry") or entry
             if went is not None:
                 other["held"] = _missing(other["held"], [["", went]])
             with contextlib.suppress(OSError):
@@ -712,7 +718,8 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
             state["before"] = said
         elif words.strip():
             result["first"] = not state.get("entry")
-            note = {"day": state["day"], "at": at, "words": said, "cwd": cwd, "entry": state.get("entry")}
+            note = {"day": state["day"], "at": at, "words": said, "cwd": cwd, "entry": state.get("entry"),
+                    "chat": _state_path(session).name}
             waits = None
             with contextlib.suppress(OSError):
                 waits = _wait(note)
@@ -731,7 +738,6 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
                 untouched = text is not None and (made or bool(state.get("made")))
                 state.update(entry=str(path), made=_digest(text) if untouched else None, held=(state.get("held") or []) + came)
                 result["path"] = str(path)
-                _tell_others(session, state["day"], came)
             except (OSError, ValueError, NotSaved) as why:
                 result["error"], result["copy"] = _why(why), str(waits) if waits else None
             state["before"], state["newest"] = None, words

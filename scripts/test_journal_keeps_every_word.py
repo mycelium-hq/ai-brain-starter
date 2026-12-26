@@ -587,6 +587,29 @@ class Journal(unittest.TestCase):
         self.type(THIRD)
         self.assertKept("/journal", SECOND, THIRD)
 
+    def test_words_that_waited_are_looked_after_once_another_chat_puts_them_in(self):
+        blank = "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n"
+        for first in (True, False):  # the chat's first words, and later ones
+            with self.subTest(first=first):
+                self.setUp()
+                lock = self.home / ".claude" / "journal-words" / ".lock"
+                lock.parent.mkdir()
+                if not first:
+                    self.type(FIRST)
+                    self.answered()
+                lock.write_text("", encoding="utf-8")
+                self.type("/journal " + SECOND)
+                lock.unlink()
+                self.session = "s-2"
+                self.type("/journal desde el otro chat")
+                self.session = "s-1"
+                self.ai_writes(self.entries()[0], blank)  # its answer never saw them in the entry
+                self.answered()
+                kept = [*([] if first else [FIRST]), "/journal " + SECOND, "/journal desde el otro chat"]
+                self.assertCountEqual(quotes(self.entry()), kept)
+                self.answered()
+                self.assertCountEqual(quotes(self.entry()), kept)
+
     def test_a_cut_off_answer_is_still_said_after_a_busy_moment(self):
         self.type(FIRST)
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
