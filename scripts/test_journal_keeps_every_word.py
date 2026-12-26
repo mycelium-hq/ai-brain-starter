@@ -592,11 +592,31 @@ class Journal(unittest.TestCase):
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
         lock = self.home / ".claude" / "journal-words" / ".lock"
         lock.write_text("", encoding="utf-8")
-        self.type(SECOND)
+        self.assertRegex(self.type(SECOND)["systemMessage"], "(?s)A copy is kept.*put it back")
         lock.unlink()
-        self.assertRegex(self.type(THIRD)["systemMessage"], "put it back")
+        self.assertNotIn("systemMessage", self.type(THIRD), "said once")
         self.ask("restore")
         self.assertKept(SECOND, THIRD, FIRST)  # what comes back goes at the end
+
+    def test_a_cut_off_answer_is_still_said_on_a_busy_next_day(self):
+        self.type(FIRST)
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.now = "2026-12-27T21:00"
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.write_text("", encoding="utf-8")
+        self.assertRegex(self.type("/journal hoy sí")["systemMessage"], "put it back")
+
+    def test_what_they_took_out_of_a_cut_off_answer_does_not_come_back_unasked(self):
+        self.type(FIRST)
+        self.answered()
+        self.type(SECOND)  # its answer is cut off
+        self.hand_writes(self.entries()[0], self.without(SECOND))
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.write_text("", encoding="utf-8")
+        self.assertRegex(self.type(THIRD)["systemMessage"], "If you took that out, there is nothing to do")
+        lock.unlink()
+        self.answered()
+        self.assertKept(FIRST, THIRD)
 
     def test_what_they_took_out_stays_out_after_a_busy_moment(self):
         for words in (FIRST, SECOND):

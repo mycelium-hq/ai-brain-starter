@@ -612,12 +612,12 @@ def _cut_off(state: dict) -> list:
         return []
 
 
-def _find_lost(session: str, state: dict) -> list[str]:
+def _find_lost(session: str, state: dict, alone: bool) -> list[str]:
     """Collect what went missing in cut-off answers, this chat's and those of chats that have
-    been quiet for a while (one that is not may be in the middle of its answer). When there is
-    news, every message `restore` would put back."""
+    been quiet for a while (one that is not may be in the middle of its answer), looked at only
+    when nobody else is saving. When there is news, every message `restore` would put back."""
     quiet, found = (now() - ANSWER_TAKES).isoformat(), False
-    others = [(path, _json(path) or {}) for path in _home().glob("*.json") if path != _state_path(session)]
+    others = [(path, _json(path) or {}) for path in _home().glob("*.json") if alone and path != _state_path(session)]
     for path, chat in [(None, state), *((path, other) for path, other in others if other.get("last", "~") < quiet)]:
         gone = _cut_off(chat)
         if gone:
@@ -692,7 +692,7 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
         fresh = state is None or bool(state.get("left"))
         state = {"day": day_of(moment), "lost": (state or {}).get("lost")} if fresh else state
         state["cwd"], state["transcript"] = cwd, transcript or state.get("transcript")
-        result["lost"] = _find_lost(session, state) if alone else []
+        result["lost"] = _find_lost(session, state, alone)
         nobody = not begin and (not prompt.strip() or bool(_NOT_TYPED.match(_IDE.sub("", prompt))))
         if not nobody and not fresh and day_of(moment) != state["day"] and (
                 moment - datetime.datetime.fromisoformat(state["last"]) > SAME_SITTING):
@@ -737,9 +737,7 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
             state["before"], state["newest"] = None, words
         elif opening and not prompt.strip():
             result["unread"] = True
-        # An answer was cut off and what it dropped wasn't looked for: the next message does.
-        if alone or not state.get("turn"):
-            _look(state)
+        _look(state)
         state["last"], state["turn"] = moment.isoformat(), True
         try:
             _save_state(session, state)
