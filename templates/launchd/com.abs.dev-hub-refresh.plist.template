@@ -6,7 +6,7 @@
   the PREVENTION half of STALE-BARE-CHECKOUT-READ (pairs with the read-time guard
   hooks/warn-stale-dev-checkout.py, which DETECTS a stale bare hub).
 
-  Runs scripts/dev-hub-refresh.py --apply every 6h (and once at load): FETCH-FIRST,
+  Runs scripts/dev-hub-refresh.py in apply mode every 6h (and once at load): FETCH-FIRST,
   then fast-forward any hub that is CLEAN, on its default branch, behind, with no
   local commits (a GUARANTEED fast-forward, reflog-reversible), and SURFACE the rest
   (dirty / feature-branch / detached / diverged) into
@@ -16,9 +16,10 @@
 
   scripts/install-dev-hub-refresh-daemon.sh does substitution + load in one step.
 
-  Placeholders:
-    {{REPO_ROOT}}   absolute path to the ai-brain-starter clone
-    {{LOG_DIR}}     absolute directory for stdout/stderr logs
+  Placeholders (each stands in double braces in the job below; not here, because
+  the installer fills in every one it finds):
+    REPO_ROOT   absolute path to the ai-brain-starter clone
+    LOG_DIR     absolute directory for stdout/stderr logs
 
   After the file lands at ~/Library/LaunchAgents/, run:
     launchctl load ~/Library/LaunchAgents/com.abs.dev-hub-refresh.plist

@@ -9,12 +9,13 @@
   `launchctl load`. The install script at scripts/install-closed-loop-daemon.sh
   does both substitution and load in one step.
 
-  Placeholders:
-    {{REPO_ROOT}}    absolute path to the ai-brain-starter clone
+  Placeholders (each stands in double braces in the job below; not here, because
+  the installer fills in every one it finds):
+    REPO_ROOT    absolute path to the ai-brain-starter clone
                      example: /Users/me/Desktop/ai-brain-starter
-    {{VAULT_ROOT}}   absolute path to the operator's vault
+    VAULT_ROOT   absolute path to the operator's vault
                      example: /Users/me/Desktop/MyVault
-    {{LOG_DIR}}      absolute directory for stdout/stderr logs
+    LOG_DIR      absolute directory for stdout/stderr logs
                      example: /Users/me/.local/state/ai-brain-starter
 
   After the file lands at ~/Library/LaunchAgents/, run:
