@@ -277,7 +277,36 @@ def _maybe_sync_wearables(db, today: date) -> list[str]:
     return parts
 
 
+def _keep_journal_words() -> bool:
+    """The turn just ended: whatever the AI dropped or changed of the person's own words
+    goes back into the entry (hooks/_lib/journal_words.py). True when it had to say that a
+    save failed. Runs here because this is the Stop hook a journal already has, and the
+    Stop budget is full. No bypass: it is the person's own writing."""
+    try:
+        session = str(json.load(sys.stdin).get("session_id") or "")
+    except (ValueError, AttributeError):
+        return False
+    if not session:
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "_lib"))
+    try:
+        import journal_words
+        result = journal_words.check(session)
+        error = result and result["error"]
+    except Exception as why:  # noqa: BLE001 - said, not swallowed
+        error = f"{type(why).__name__}: {why}"
+    if not error:
+        return False
+    print(json.dumps({"continue": True, "systemMessage": (
+        f"Your journal entry could not be checked ({error}). Your words are kept on this computer and go back in with your "
+        "next message.\nNo se pudo revisar tu entrada del diario. Tus palabras quedan guardadas en este computador y "
+        "vuelven a entrar con tu próximo mensaje.")}))
+    return True
+
+
 def main() -> int:
+    if _keep_journal_words():
+        return 0
     if os.environ.get("COACH_AUTO_PRESCRIBE_BYPASS") == "1":
         _emit_silent()
         return 0
