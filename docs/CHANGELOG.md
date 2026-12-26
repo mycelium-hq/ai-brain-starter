@@ -9,6 +9,20 @@ description: What's new in AI Brain Starter — plain English, no jargon
 
 ---
 
+## 2026-12-26: Every word you type in your journal is saved as you send it
+
+**Who this affects:** anyone who uses `/journal`.
+
+Your first message was saved right away, but the next ones waited until the AI got around to updating the entry. If you closed the window before that, your last message wasn't in it. Now each message goes into today's entry the moment you send it, exactly as you typed it, before the answer starts. It works the same on a hard night, when you come back later in the day, and with a very long paste.
+
+- **Nobody retypes your words.** A small program puts them there, and it only ever adds. If one of your messages drops out while the AI works on the entry, it goes back in when the AI finishes. If an answer is cut off and a message went missing, you're told the next time you journal, and you choose.
+- **You're told if a save fails.** You see it on screen right away, and a copy waits on your computer until the entry can be written.
+- **You're still in charge.** Lines that start with `__SKIP` are never written. Ask for something to be taken out and it stays out. What you take out by hand between answers stays out too.
+
+To do this, it keeps a working copy of the day's words in `.claude/journal-words` in your home folder, never in your vault. That copy is cleared the first time Claude finishes an answer 12 hours or more after you last wrote. A message that couldn't be saved waits there until it can. If something went missing and you haven't been told yet, it stays for up to two weeks. In a chat you left open since another day, type `/journal` again to start that day's entry.
+
+---
+
 ## 2026-12-26: Background jobs that every check can read
 
 **Who this affects:** people on a Mac who installed the scheduled jobs (daily vault upkeep, the disk check, and the like).

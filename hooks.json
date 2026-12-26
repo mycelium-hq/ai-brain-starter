@@ -10,6 +10,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "[PYTHON] ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py 2>/dev/null || echo '{\"continue\":true,\"suppressOutput\":true}'",
+            "statusMessage": "Keeping your words, if you're journaling..."
+          },
+          {
+            "type": "command",
             "command": "[PYTHON] '[VAULT_PATH]/.claude/skills/ai-brain-starter/hooks/detect-closing-signal.py' 2>/dev/null || [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/detect-closing-signal.py 2>/dev/null || echo '{\"continue\":true,\"suppressOutput\":true}'",
             "statusMessage": "Checking for session close..."
           },
@@ -239,6 +244,16 @@
           {
             "type": "command",
             "command": "[PYTHON] ~/.claude/skills/ai-brain-starter/hooks/warn-stale-dev-checkout.py 2>/dev/null || echo '{\"continue\":true,\"suppressOutput\":true}'"
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py; fi",
+            "statusMessage": "Keeping your words, if you're journaling..."
           }
         ]
       },
