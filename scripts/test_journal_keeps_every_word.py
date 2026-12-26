@@ -575,6 +575,31 @@ class Journal(unittest.TestCase):
         self.answered()
         self.assertKept(FIRST, SECOND)
 
+    def test_a_journal_that_opens_while_another_chat_is_saving(self):
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.parent.mkdir()
+        lock.write_text("", encoding="utf-8")
+        said = self.type("/journal")
+        self.assertIn("[journal words]", said["hookSpecificOutput"]["additionalContext"])
+        self.assertRegex(self.type(SECOND)["systemMessage"], "A copy is kept")
+        self.assertRegex(self.ask("leave", fails=True), "run this again")
+        lock.unlink()
+        self.type(THIRD)
+        self.assertKept("/journal", SECOND, THIRD)
+
+    def test_another_day_while_another_chat_is_saving(self):
+        self.type(FIRST)
+        self.answered()
+        self.now = "2026-12-28T10:00"
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.write_text("", encoding="utf-8")
+        said = self.type("arregla la hoja de cálculo del trabajo")
+        self.assertIn("NOT put in the journal", said["hookSpecificOutput"]["additionalContext"])
+        self.type("/journal hoy sí")
+        lock.unlink()
+        self.answered()
+        self.assertEqual([quotes(text_of(p)) for p in self.entries()], [[FIRST], ["/journal hoy sí"]])
+
     def test_leaving_in_one_chat_while_the_other_answers(self):
         self.type(FIRST)
         self.session = "s-2"

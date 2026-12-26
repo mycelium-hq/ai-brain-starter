@@ -43,6 +43,12 @@ import tempfile
 import time
 from pathlib import Path
 
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
+
 _HERE = Path(__file__).resolve()
 sys.path.insert(0, str(_HERE.parent))
 sys.path.insert(0, str(_HERE.parent.parent))
@@ -90,12 +96,11 @@ _ES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
        "noviembre", "diciembre")
 
 
+_BUSY = "another chat is saving at this moment"
+
+
 class NotSaved(Exception):
     """The words are not in the entry. `args[0]` says why."""
-
-
-class Busy(NotSaved):
-    """Another chat's hook is still writing."""
 
 
 def now() -> datetime.datetime:
@@ -236,8 +241,8 @@ def prune() -> None:
 
 @contextlib.contextmanager
 def _turn():
-    """One hook at a time: two chats can send at the same moment. Never goes on beside
-    another one, which could put the same waiting message in twice."""
+    """One hook at a time: two chats can send at the same moment. Gives whether
+    this one may write entries: beside another one, a waiting message could go in twice."""
     lock = _home() / ".lock"
     held = busy = False
     for _ in range(100):
@@ -256,10 +261,8 @@ def _turn():
             if os.name != "nt":  # there, a lock being removed this moment says "denied" too
                 break  # no folder to lock in: saving the words matters more
             time.sleep(0.05)
-    if busy and not held:
-        raise Busy("another chat is saving at this moment")
     try:
-        yield
+        yield held or not busy
     finally:
         if held:
             with contextlib.suppress(OSError):
@@ -678,22 +681,7 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
     begin = opening or starts(prompt)
     if not begin and not _state_path(session).exists():
         return None
-    try:
-        return _keep(session, prompt, cwd, transcript, opening, begin)
-    except Busy as why:
-        state, moment, (words, skipped) = load(session) or {}, now(), typed(prompt)
-        if (not begin and state.get("left")) or not words.strip() or _BARE.match(words) or _NOT_TYPED.match(_IDE.sub("", prompt)):
-            return None
-        waits = None
-        with contextlib.suppress(OSError):
-            waits = str(_wait({"day": state.get("day") or day_of(moment), "at": moment.strftime("%H:%M"), "words": [words],
-                               "cwd": cwd, "entry": state.get("entry")}))
-        return {"path": None, "error": str(why), "copy": waits, "skipped": skipped, "first": False, "paused": False,
-                "unread": False, "forgets": None, "lost": []}
-
-
-def _keep(session: str, prompt: str, cwd: str | None, transcript: str | None, opening: bool, begin: bool) -> dict | None:
-    with _turn():
+    with _turn() as alone:
         state = load(session)
         if not begin and (state is None or state.get("left")):
             return None
@@ -703,7 +691,7 @@ def _keep(session: str, prompt: str, cwd: str | None, transcript: str | None, op
         fresh = state is None or bool(state.get("left"))
         state = {"day": day_of(moment), "lost": (state or {}).get("lost")} if fresh else state
         state["cwd"], state["transcript"] = cwd, transcript or state.get("transcript")
-        result["lost"] = _find_lost(session, state)
+        result["lost"] = _find_lost(session, state) if alone else []
         nobody = not begin and (not prompt.strip() or bool(_NOT_TYPED.match(_IDE.sub("", prompt))))
         if not nobody and not fresh and day_of(moment) != state["day"] and (
                 moment - datetime.datetime.fromisoformat(state["last"]) > SAME_SITTING):
@@ -727,11 +715,13 @@ def _keep(session: str, prompt: str, cwd: str | None, transcript: str | None, op
             waits = None
             with contextlib.suppress(OSError):
                 waits = _wait(note)
-            for path, older in _waiting():  # in the order they were typed
+            for path, older in _waiting() if alone else ():  # in the order they were typed
                 if path != waits:
                     with contextlib.suppress(OSError, ValueError, NotSaved):
                         _deliver(path, older)
             try:
+                if not alone:
+                    raise NotSaved(_BUSY)
                 path, made = _deliver(waits, note, state.get("held") or [])
                 came = [[at, one] for one in said]
                 text = None
@@ -759,14 +749,9 @@ def check(session: str) -> str | None:
     """After the AI's turn. Why something of theirs is not in the journal, when it isn't."""
     if not _home().is_dir():
         return None
-    try:
-        return _check(session)
-    except Busy:
-        return None  # what waits, waits for the next answer
-
-
-def _check(session: str) -> str | None:
-    with _turn():
+    with _turn() as alone:
+        if not alone:
+            return None  # what waits, waits for the next answer
         prune()
         error = _save_waiting()
         state = load(session)
@@ -784,8 +769,14 @@ def _check(session: str) -> str | None:
         return error
 
 
+def _only(alone: bool) -> None:
+    if not alone:
+        raise NotSaved(_BUSY + "; run this again")
+
+
 def accept(session: str) -> str:
-    with _turn():
+    with _turn() as alone:
+        _only(alone)
         state = load(session)
         if state is None or not state.get("entry"):
             return "This chat has no entry."
@@ -798,7 +789,8 @@ def accept(session: str) -> str:
 
 
 def restore(session: str) -> str:
-    with _turn():
+    with _turn() as alone:
+        _only(alone)
         state = load(session)
         if state is None or not state.get("lost"):
             raise NotSaved("nothing is remembered to put back; their words are still in the chat they typed them in")
@@ -819,7 +811,8 @@ def restore(session: str) -> str:
 
 
 def leave(session: str) -> str:
-    with _turn():
+    with _turn() as alone:
+        _only(alone)
         state = load(session)
         if state is None or state.get("left"):
             return "This chat is not journaling."
