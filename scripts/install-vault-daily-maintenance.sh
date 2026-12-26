@@ -22,8 +22,9 @@
 # replace the account's real job. There the plist is still written, and one line
 # says that loading was skipped.
 #
-# Requires: macOS, launchctl, /bin/bash. Linux users: add a cron line instead
-# (see the comment block in templates/launchd/com.abs.vault-daily-maintenance.plist.template).
+# Requires: macOS, launchctl, /bin/bash. Linux users: add this cron line instead,
+# with your own absolute paths:
+#   30 4 * * *  /bin/bash REPO_ROOT/scripts/vault-daily-maintenance.sh --vault-root VAULT_ROOT >> LOG_DIR/vault-daily-maintenance.out.log 2>&1
 set -euo pipefail
 
 VAULT_ROOT=""

@@ -19,21 +19,17 @@
 #   - plutil -lint: Apple's own tool (macOS only), the closest thing to "does
 #     launchd itself accept this file". Skipped, not failed, off macOS.
 #   - Python's plistlib: portable, so this control has REAL teeth on the
-#     canonical ubuntu-latest CI gate, not just on a developer's Mac. Each
-#     template's leading documentation comment is stripped before parsing:
-#     two of the three templates' PRE-EXISTING header prose contain a literal
-#     "--" inside a CLI-flag example (e.g. "--apply"), which XML forbids
-#     inside comment text -- plutil tolerates it (confirmed: `plutil -lint`
-#     reports OK on all three, unmodified), Python's strict expat parser does
-#     not. Comments carry zero plist DATA, so stripping them before parsing
-#     changes nothing about what a rendered, installed copy actually
-#     contains -- this is normalization for the test, not a workaround for
-#     anything the fix itself touches.
+#     canonical ubuntu-latest CI gate, not just on a developer's Mac. The
+#     file is parsed exactly as written, comments included: XML forbids a
+#     double hyphen inside a comment, plutil and launchd accept it anyway, and
+#     Python's parser rejects the WHOLE file. A header that quotes a flag such
+#     as "--apply" therefore gives a job that runs but that no Python script
+#     can read, so a check over ~/Library/LaunchAgents cannot see it.
 #
 # Per template, two assertions:
 #   1. plutil -lint accepts it (macOS only; SKIP elsewhere, noted above)
 #   2. one Python check covering all of:
-#      (a) plistlib parses the raw template (comments stripped)
+#      (a) plistlib parses the raw template, comments included
 #      (b) EnvironmentVariables/PATH exists and matches the required value
 #          exactly -- Homebrew locations ahead of the launchd-default system
 #          directories, in the specified order
@@ -45,6 +41,9 @@
 #          the PATH key intact and zero leftover {{...}} tokens. This proves
 #          the fix survives the actual installer rendering path, not just the
 #          raw template.
+#
+# Then every other plist the repo ships is parsed the same way, so a new one
+# is covered without being listed here.
 #
 # Static file validation only -- no real launchctl load/bootstrap anywhere in
 # this file. Self-contained. Exit 0 = pass, exit 1 = fail.
@@ -102,7 +101,6 @@ while [ "$i" -lt "${#TEMPLATE_NAMES[@]}" ]; do
   # --- assertion 2: parse + PATH content + placeholders + real-render ------
   if python3 - "$path" "$placeholders" "$EXPECTED_PATH" <<'PY'
 import plistlib
-import re
 import sys
 from pathlib import Path
 
@@ -110,15 +108,14 @@ template_path = Path(sys.argv[1])
 placeholders = sys.argv[2].split()
 expected_path = sys.argv[3]
 
-COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 raw = template_path.read_text(encoding="utf-8")
 errors = []
 
-# (a) + (b): raw template parses (comments stripped) and PATH is correct.
+# (a) + (b): raw template parses and PATH is correct.
 try:
-    data = plistlib.loads(COMMENT_RE.sub("", raw).encode("utf-8"))
+    data = plistlib.loads(raw.encode("utf-8"))
 except Exception as exc:
-    print(f"FAIL: {template_path.name}: does not parse as plist (comments stripped): {exc}", file=sys.stderr)
+    print(f"FAIL: {template_path.name}: does not parse as plist: {exc}", file=sys.stderr)
     sys.exit(1)
 
 env = data.get("EnvironmentVariables")
@@ -128,7 +125,7 @@ elif env["PATH"] != expected_path:
     errors.append(f"PATH = {env['PATH']!r}, expected {expected_path!r}")
 
 # (c): every placeholder this template is supposed to carry is still there,
-# verbatim, in the RAW (unstripped) text -- the installers' sed step depends
+# verbatim, in the RAW text -- the installers' sed step depends
 # on these tokens surviving byte-for-byte.
 for ph in placeholders:
     token = "{{%s}}" % ph
@@ -152,7 +149,7 @@ if "{{" in rendered:
     errors.append("a {{...}} token survives after simulated sed substitution")
 
 try:
-    rendered_data = plistlib.loads(COMMENT_RE.sub("", rendered).encode("utf-8"))
+    rendered_data = plistlib.loads(rendered.encode("utf-8"))
 except Exception as exc:
     errors.append(f"rendered (post-substitution) file does not parse as plist: {exc}")
 else:
@@ -173,11 +170,42 @@ if errors:
 print(f"{template_path.name}: parses, PATH correct, placeholders intact, survives real substitution")
 PY
   then
-    pass "$name: parses (comments stripped) + PATH exact + placeholders survive real sed substitution"
+    pass "$name: parses + PATH exact + placeholders survive real sed substitution"
   else
     fail "$name: one or more plist/PATH/placeholder/render checks failed -- see stderr above"
   fi
 done
+
+# --- every plist the repo ships is readable ----------------------------------
+if python3 - "$REPO_ROOT" <<'PY'
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+names = subprocess.run(
+    ["git", "-C", str(root), "ls-files", "-z", "--", "*.plist", "*.plist.template"],
+    capture_output=True, text=True, check=True,
+).stdout.split("\0")
+names = [n for n in names if n]
+if len(names) < 5:
+    sys.exit(f"FAIL: found only {len(names)} plist files, the search is broken")
+bad = 0
+for name in names:
+    try:
+        plistlib.loads((root / name).read_bytes())
+    except Exception as exc:
+        bad += 1
+        print(f"FAIL: {name}: {exc} (a double hyphen inside a comment?)", file=sys.stderr)
+print(f"{len(names)} plist files read, {bad} unreadable")
+sys.exit(1 if bad else 0)
+PY
+then
+  pass "every plist in the repo parses exactly as written"
+else
+  fail "a plist in the repo cannot be parsed -- see stderr above"
+fi
 
 if [ "$FAILURES" -eq 0 ]; then
   echo "All assertions passed. Launchd template PATH env holds across all three templates."

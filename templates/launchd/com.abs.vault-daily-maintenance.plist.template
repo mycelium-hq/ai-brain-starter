@@ -29,8 +29,10 @@
   Stop with:
     launchctl unload ~/Library/LaunchAgents/com.abs.vault-daily-maintenance.plist
 
-  Linux users: there is no launchd. Use cron instead -
-    30 4 * * *  /bin/bash {{REPO_ROOT}}/scripts/vault-daily-maintenance.sh --vault-root {{VAULT_ROOT}} >> {{LOG_DIR}}/vault-daily-maintenance.out.log 2>&1
+  Linux users: there is no launchd. Use cron instead; the line to add is in the
+  header of scripts/install-vault-daily-maintenance.sh. (It can't be quoted here:
+  XML forbids a double hyphen inside a comment, and one makes the whole file
+  unreadable to every strict parser.)
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
