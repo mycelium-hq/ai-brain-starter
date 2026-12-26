@@ -73,17 +73,19 @@ def note(result: dict, session: str) -> tuple[str, str | None]:
                  f"\nNot for the journal (setting up their panel, a journal setting, other work)? Run: {me} leave {who} "
                  "(and the same with join if they come back to it without the command).")
     if result["lost"]:
-        one = result["lost"] == 1
+        one, n = len(result["lost"]) == 1, len(result["lost"])
+        starts = [" ".join(words.split()) for words in result["lost"]]
+        which = ", ".join(f"«{words[:40]}{'…' if len(words) > 40 else ''}»" for words in starts)
         shown.append(
-            ("One of your earlier messages is" if one else f"{result['lost']} of your earlier messages are")
-            + " no longer in the journal entry. If you took that out, there is nothing to do. If you didn't, say "
+            ("One of your earlier messages is" if one else f"{n} of your earlier messages are")
+            + f" no longer in the journal entry: {which}. If you took that out, there is nothing to do. If you didn't, say "
             + ("«put it back».\n" if one else "«put them back».\n")
-            + ("Uno de tus mensajes anteriores ya no está" if one else f"{result['lost']} de tus mensajes anteriores ya no están")
-            + " en la entrada del diario. Si fuiste tú, no tienes que hacer nada. Si no, di "
+            + ("Uno de tus mensajes anteriores ya no está" if one else f"{n} de tus mensajes anteriores ya no están")
+            + f" en la entrada del diario: {which}. Si fuiste tú, no tienes que hacer nada. Si no, di "
             + ("«ponlo otra vez»." if one else "«ponlos otra vez»."))
-        told += (f"\n{result['lost']} earlier message(s) of theirs are no longer in an entry, and an answer was cut off, so nobody "
+        told += (f"\n{n} earlier message(s) of theirs are no longer in an entry ({which}), and an answer was cut off, so nobody "
                  "can tell whether they took them out. They were told on screen. Don't put anything back by yourself: wait until "
-                 f"they ask, then run: {me} restore {who}")
+                 f"they ask, then run: {me} restore {who} (it puts back all of them; take out again any they don't want, then accept)")
     if result["forgets"]:
         shown.append(
                  f"This computer won't let the journal remember this chat ({result['forgets']}), so your next messages are "
@@ -135,7 +137,7 @@ def main() -> int:
         except Exception as why:  # noqa: BLE001 - a bug here must be said, not swallowed
             if journaling:
                 result = {"error": f"{type(why).__name__}: {why}", "copy": None, "path": None, "first": False,
-                          "skipped": 0, "paused": False, "unread": False, "forgets": None, "lost": 0}
+                          "skipped": 0, "paused": False, "unread": False, "forgets": None, "lost": []}
     if result is None:
         print(json.dumps(QUIET))
         return 0

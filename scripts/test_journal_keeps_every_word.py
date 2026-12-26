@@ -212,7 +212,7 @@ class Journal(unittest.TestCase):
         self.type(FIRST)
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
         said = self.type(SECOND)  # no Stop in between: who dropped it can't be known, so it is said
-        self.assertRegex(said["systemMessage"], r"(?s)One of your earlier .*put it back.*ya no está .*ponlo otra vez")
+        self.assertRegex(said["systemMessage"], r"(?s)One of your earlier .*«/daily-journal Hoy fui al mercado con Ma…».*put it back.*ya no está .*ponlo otra vez")
         self.ask("restore")
         self.assertKept(SECOND, FIRST)
         self.answered()
@@ -552,6 +552,28 @@ class Journal(unittest.TestCase):
         os.chmod(self.journals, 0o555)
         said = self.type(FIRST)["systemMessage"]
         self.assertRegex(said, "(?s)NOT in your journal yet.*no other copy.*won't let the journal remember")
+
+    def test_a_vault_that_moved_is_not_started_again_at_its_old_place(self):
+        self.type(FIRST)
+        self.vault.rename(self.tmp / "otro nombre")
+        self.assertNotIn("no longer in", json.dumps(self.type(SECOND)), "nobody can tell what is in it now")
+        self.assertRegex(self.answered().get("systemMessage", ""), "may not be in your journal")
+        self.assertFalse(self.vault.exists())
+        (self.tmp / "otro nombre").rename(self.vault)
+        self.answered()
+        self.assertKept(FIRST, SECOND)
+
+    def test_a_hook_that_takes_too_long_is_not_overtaken(self):
+        self.type(FIRST)
+        self.answered()
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.write_text("", encoding="utf-8")
+        said = self.type(SECOND)
+        self.assertRegex(said["systemMessage"], "(?s)NOT in your journal yet.*another chat is saving.*A copy is kept")
+        self.assertKept(FIRST)
+        lock.unlink()
+        self.answered()
+        self.assertKept(FIRST, SECOND)
 
     def test_leaving_in_one_chat_while_the_other_answers(self):
         self.type(FIRST)

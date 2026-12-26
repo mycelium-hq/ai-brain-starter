@@ -94,6 +94,10 @@ class NotSaved(Exception):
     """The words are not in the entry. `args[0]` says why."""
 
 
+class Busy(NotSaved):
+    """Another chat's hook is still writing."""
+
+
 def now() -> datetime.datetime:
     fixed = os.environ.get("JOURNAL_WORDS_NOW")  # tests
     return datetime.datetime.fromisoformat(fixed) if fixed else datetime.datetime.now().replace(microsecond=0)
@@ -232,16 +236,18 @@ def prune() -> None:
 
 @contextlib.contextmanager
 def _turn():
-    """One hook at a time: two chats can send at the same moment."""
+    """One hook at a time: two chats can send at the same moment. Never goes on beside
+    another one, which could put the same waiting message in twice."""
     lock = _home() / ".lock"
-    held = False
-    for _ in range(60):
+    held = busy = False
+    for _ in range(100):
         try:
             _home().mkdir(parents=True, exist_ok=True)
             os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
             held = True
             break
         except FileExistsError:
+            busy = lock.parent.is_dir()
             with contextlib.suppress(OSError):
                 if time.time() - lock.stat().st_mtime > 20:  # its hook was killed
                     lock.unlink()
@@ -250,6 +256,8 @@ def _turn():
             if os.name != "nt":  # there, a lock being removed this moment says "denied" too
                 break  # no folder to lock in: saving the words matters more
             time.sleep(0.05)
+    if busy and not held:
+        raise Busy("another chat is saving at this moment")
     try:
         yield
     finally:
@@ -265,7 +273,8 @@ def _read(path: Path) -> tuple[str, bool]:
     only in the cloud, or never answers, is given up on: the save is said to have failed."""
     got = safe_read_bytes(os.path.realpath(path), timeout=3, max_bytes=32_000_000)
     if not got.ok:
-        raise NotSaved(f"{path.name} can't be read now ({got.status})")
+        why = {"offline-placeholder": "it is only in the cloud", "timeout": "it did not answer in time"}.get(got.status)
+        raise NotSaved(f"{path.name} can't be read now" + (f": {why}" if why else ""))
     text = got.data.decode("utf-8")
     windows = "\r\n" in text and text.count("\n") == text.count("\r\n")
     return (text.replace("\r\n", "\n") if windows else text), windows
@@ -599,25 +608,29 @@ def _cut_off(state: dict) -> list:
         return []
 
 
-def _find_lost(session: str, state: dict) -> int:
+def _find_lost(session: str, state: dict) -> list[str]:
     """Collect what went missing in cut-off answers, this chat's and those of chats that have
-    been quiet for a while (one that is not may be in the middle of its answer)."""
-    quiet, found = (now() - ANSWER_TAKES).isoformat(), 0
+    been quiet for a while (one that is not may be in the middle of its answer). When there is
+    news, every message `restore` would put back."""
+    quiet, found = (now() - ANSWER_TAKES).isoformat(), False
     others = [(path, _json(path) or {}) for path in _home().glob("*.json") if path != _state_path(session)]
     for path, chat in [(None, state), *((path, other) for path, other in others if other.get("last", "~") < quiet)]:
         gone = _cut_off(chat)
         if gone:
             state["lost"] = [*(state.get("lost") or []), {"day": chat["day"], "entry": chat["entry"], "words": gone}]
-            found += len(gone)
+            found = True
             if path is not None:
                 with contextlib.suppress(OSError):
                     _write(path, json.dumps({**chat, "turn": False, "held": None}), 0o600)
-    return found
+    return [words for lost in state["lost"] for _, words in lost["words"]] if found else []
 
 
 def _journals_of(state: dict) -> Path:
     known = Path(state["entry"])
-    return next((p for p in known.parents if p.name.endswith(_journal_names())), known.parent.parent)
+    journals = next((p for p in known.parents if p.name.endswith(_journal_names())), known.parent.parent)
+    if not journals.is_dir():  # moved, or on a disk that is away: never started again at its old place
+        raise NotSaved(f"your journal is not where it was: {journals}")
+    return journals
 
 
 def _mend(state: dict) -> None:
@@ -655,7 +668,7 @@ def _why(error: Exception) -> str:
     folder = f": {Path(where).parent}" if where else ""
     if code in (errno.EACCES, errno.EPERM, errno.EROFS):
         return f"this folder can't be written to{folder}"
-    return "the disk is full" if code == errno.ENOSPC else f"{type(error).__name__}: {error}"
+    return "the disk is full" if code == errno.ENOSPC else f"{getattr(error, 'strerror', None) or error}{folder}"
 
 
 # ── what the hooks and the AI call ───────────────────────────────────────────
@@ -665,12 +678,27 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
     begin = opening or starts(prompt)
     if not begin and not _state_path(session).exists():
         return None
+    try:
+        return _keep(session, prompt, cwd, transcript, opening, begin)
+    except Busy as why:
+        state, moment, (words, skipped) = load(session) or {}, now(), typed(prompt)
+        if (not begin and state.get("left")) or not words.strip() or _BARE.match(words) or _NOT_TYPED.match(_IDE.sub("", prompt)):
+            return None
+        waits = None
+        with contextlib.suppress(OSError):
+            waits = str(_wait({"day": state.get("day") or day_of(moment), "at": moment.strftime("%H:%M"), "words": [words],
+                               "cwd": cwd, "entry": state.get("entry")}))
+        return {"path": None, "error": str(why), "copy": waits, "skipped": skipped, "first": False, "paused": False,
+                "unread": False, "forgets": None, "lost": []}
+
+
+def _keep(session: str, prompt: str, cwd: str | None, transcript: str | None, opening: bool, begin: bool) -> dict | None:
     with _turn():
         state = load(session)
         if not begin and (state is None or state.get("left")):
             return None
         result: dict = {"path": None, "error": None, "copy": None, "skipped": 0, "first": False, "paused": False,
-                        "unread": False, "forgets": None, "lost": 0}
+                        "unread": False, "forgets": None, "lost": []}
         moment = now()
         fresh = state is None or bool(state.get("left"))
         state = {"day": day_of(moment), "lost": (state or {}).get("lost")} if fresh else state
@@ -731,6 +759,13 @@ def check(session: str) -> str | None:
     """After the AI's turn. Why something of theirs is not in the journal, when it isn't."""
     if not _home().is_dir():
         return None
+    try:
+        return _check(session)
+    except Busy:
+        return None  # what waits, waits for the next answer
+
+
+def _check(session: str) -> str | None:
     with _turn():
         prune()
         error = _save_waiting()
