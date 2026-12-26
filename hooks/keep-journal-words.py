@@ -37,7 +37,7 @@ def note(result: dict, session: str) -> tuple[str, str | None]:
     """What the AI is told, and what the person sees (only when something went wrong)."""
     me = f"{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))}"
     who = f"--session {shlex.quote(session)}"
-    shown = None
+    shown = []
     if result["paused"]:
         told = ("[journal words] They journaled in this chat on another day, so this message was NOT put in the journal. "
                 f"If it is for the journal, first run: {me} join {who}")
@@ -46,7 +46,8 @@ def note(result: dict, session: str) -> tuple[str, str | None]:
                 else "There is no other copy: keep this window open, or copy your words somewhere safe.")
         copia = ("Queda una copia en este computador y entra apenas se pueda escribir la entrada." if result["copy"]
                  else "No hay otra copia: deja esta ventana abierta o copia tus palabras en otro lado.")
-        shown = (f"Your last message is NOT in your journal yet ({result['error']}). {copy}\n"
+        shown.append(
+                 f"Your last message is NOT in your journal yet ({result['error']}). {copy}\n"
                  f"Tu último mensaje todavía NO está en tu diario. {copia}")
         told = (f"[journal words] NOT SAVED: {result['error']}. Tell them so plainly, first thing in your answer, in "
                 f"their language, and never say «saved». {copy} If you can fix the cause, do.")
@@ -65,28 +66,33 @@ def note(result: dict, session: str) -> tuple[str, str | None]:
         if result["first"]:
             told += (
                 "\nEvery message goes in this way, before you answer it, so the section with their words is not yours to "
-                "write: add everything else around it with small edits to this file, never by writing the whole file "
+                "write or rename: add everything else around it with small edits to this file, never by writing the whole file "
                 "again. If the entry holds only that section, you are starting it, not resuming a day: complete its "
                 "frontmatter and body here, and rename it if their filename rule asks for a title.")
         told += (f"\nThey asked for words to be taken out? Take them out, then run: {me} accept {who}"
                  f"\nNot for the journal (setting up their panel, a journal setting, other work)? Run: {me} leave {who} "
                  "(and the same with join if they come back to it without the command).")
     if result["lost"]:
-        n = result["lost"]
-        shown = (f"Your last answer was cut off, and {n} of your earlier message(s) are no longer in that day's journal entry. If you "
-                 "took them out, all good. If not, say «put them back».\n"
-                 f"Tu última respuesta se cortó y {n} de tus mensajes anteriores ya no están en la entrada de ese día. Si los "
-                 "quitaste, todo bien. Si no, di «ponlos otra vez».")
-        told += (f"\nThe last answer never ended, and {n} earlier message(s) of theirs are not in the entry any more. They were "
-                 f"told on screen. Unless they took them out themselves, put them back: {me} restore {who}")
+        one = result["lost"] == 1
+        shown.append(
+            ("One of your earlier messages is" if one else f"{result['lost']} of your earlier messages are")
+            + " no longer in the journal entry. If you took that out, there is nothing to do. If you didn't, say "
+            + ("«put it back».\n" if one else "«put them back».\n")
+            + ("Uno de tus mensajes anteriores ya no está" if one else f"{result['lost']} de tus mensajes anteriores ya no están")
+            + " en la entrada del diario. Si fuiste tú, no tienes que hacer nada. Si no, di "
+            + ("«ponlo otra vez»." if one else "«ponlos otra vez»."))
+        told += (f"\n{result['lost']} earlier message(s) of theirs are no longer in an entry, and an answer was cut off, so nobody "
+                 "can tell whether they took them out. They were told on screen. Don't put anything back by yourself: wait until "
+                 f"they ask, then run: {me} restore {who}")
     if result["forgets"]:
-        shown = (f"This computer won't let the journal remember this chat ({result['forgets']}), so your next messages are "
+        shown.append(
+                 f"This computer won't let the journal remember this chat ({result['forgets']}), so your next messages are "
                  "saved by the AI and not at once.\nEste computador no deja que el diario recuerde este chat, así que tus "
                  "próximos mensajes los guarda la IA y no al instante.")
         told += "\nFrom the next message on there may be no such note: then add each message yourself, before you answer it."
     if result["skipped"]:
         told += f"\n{result['skipped']} __SKIP line(s) were left out. Confirm each one as the journal's instructions say."
-    return told, shown
+    return told, "\n\n".join(shown) or None
 
 
 def command(name: str, session: str) -> int:

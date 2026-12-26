@@ -212,7 +212,7 @@ class Journal(unittest.TestCase):
         self.type(FIRST)
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
         said = self.type(SECOND)  # no Stop in between: who dropped it can't be known, so it is said
-        self.assertRegex(said["systemMessage"], r"(?s)no longer in .*put them back.*ponlos otra vez")
+        self.assertRegex(said["systemMessage"], r"(?s)One of your earlier .*put it back.*ya no está .*ponlo otra vez")
         self.ask("restore")
         self.assertKept(SECOND, FIRST)
         self.answered()
@@ -241,7 +241,7 @@ class Journal(unittest.TestCase):
         path = self.entries()[0]
         text = self.entry()
         path.write_text(text.replace("\n".join(("> " + x) for x in SECOND.split("\n")), "> (lo quité)"), encoding="utf-8")
-        self.type(THIRD)
+        self.assertNotIn("systemMessage", self.type(THIRD), "their own edit is no news to them")
         self.answered()
         self.assertKept(FIRST, "(lo quité)", THIRD)
 
@@ -479,9 +479,77 @@ class Journal(unittest.TestCase):
         self.type(FIRST)
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
         self.now = "2026-12-27T21:00"
-        self.assertRegex(self.type("/journal hoy sí")["systemMessage"], "put them back")
+        self.assertRegex(self.type("/journal hoy sí")["systemMessage"], "put it back")
         self.ask("restore")
         self.assertEqual([quotes(text_of(p)) for p in self.entries()], [[FIRST], ["/journal hoy sí"]])
+
+    def test_a_cut_off_answer_is_said_in_whichever_chat_comes_next(self):
+        self.type(FIRST)
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.session, self.now = "s-3", "2026-12-26T21:12"
+        self.assertNotIn("systemMessage", self.type("/journal rápido"), "the other chat may still be answering")
+        self.answered()
+        self.session, self.now = "s-2", "2026-12-27T18:00"
+        self.type("arregla la hoja de cálculo")
+        self.answered()  # clears old copies, not this one
+        self.assertRegex(self.type("/journal ya volví")["systemMessage"], "One of your earlier")
+        self.ask("restore")
+        self.assertEqual(sorted(quotes(text_of(p)) for p in self.entries()), [["/journal rápido", FIRST], ["/journal ya volví"]])
+        self.answered()
+        self.session = "s-4"
+        self.assertNotIn("systemMessage", self.type("/journal otro"), "said once")
+
+    def test_two_cut_off_answers_and_a_later_day(self):
+        gone = "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n"
+        self.type(FIRST)
+        self.type(SECOND)
+        self.ai_writes(self.entries()[0], gone)
+        self.assertRegex(self.type("sí")["systemMessage"], "(?s)2 of your .*put them back.*ya no están.*ponlos")
+        self.ai_writes(self.entries()[0], gone)
+        self.now = "2026-12-28T10:00"
+        self.type("y otra cosa")
+        self.ask("join")
+        self.ask("restore")
+        self.assertEqual(sorted(quotes(text_of(p)) for p in self.entries()), [[FIRST, SECOND, "sí"], ["y otra cosa"]])
+
+    def test_a_hook_killed_halfway_loses_and_doubles_nothing(self):
+        self.type(FIRST)
+        self.answered()
+        waiting = self.home / ".claude" / "journal-words" / "waiting"
+        note = {"day": "2026-12-26", "at": "21:11", "cwd": str(self.vault), "entry": str(self.entries()[0])}
+        (waiting / "1.json").write_text(json.dumps({**note, "words": ["sin llegar"]}), encoding="utf-8")  # before the entry
+        (waiting / "2.json").write_text(json.dumps({**note, "words": [FIRST], "over": []}), encoding="utf-8")  # after it
+        self.type(SECOND)
+        self.assertKept(FIRST, "sin llegar", SECOND)
+        self.assertEqual(list(waiting.iterdir()), [])
+
+    def test_leaving_after_a_message_that_was_all_skip_takes_out_nothing(self):
+        self.type("/journal esto importa")
+        self.type("__SKIP nada de esto")
+        self.ask("leave")
+        self.assertKept("/journal esto importa")
+
+    def test_leaving_puts_back_what_the_ai_dropped_first(self):
+        self.type(FIRST)
+        self.type("la hoja de cálculo")
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.ask("leave")
+        self.assertKept(FIRST)
+
+    def test_a_section_the_ai_put_in_spanish_is_still_the_section(self):
+        self.type(FIRST)
+        text = self.entry().replace("### My responses to the panel (verbatim, every message I typed back in this session)",
+                                    "### Mis respuestas al panel (literales, cada mensaje de esta sesión)")
+        self.ai_writes(self.entries()[0], text)
+        self.answered()
+        self.assertEqual(self.entry(), text)
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "folder permissions don't bind here")
+    def test_when_nothing_can_be_written_both_things_are_said(self):
+        (self.home / ".claude" / "journal-words").write_text("no es una carpeta", encoding="utf-8")
+        os.chmod(self.journals, 0o555)
+        said = self.type(FIRST)["systemMessage"]
+        self.assertRegex(said, "(?s)NOT in your journal yet.*no other copy.*won't let the journal remember")
 
     def test_leaving_in_one_chat_while_the_other_answers(self):
         self.type(FIRST)
@@ -651,7 +719,9 @@ class Journal(unittest.TestCase):
         self.assertRegex(self.ask("leave"), "out of the journal")
         self.assertKept(FIRST)
         self.type("/journal otra")
-        self.ai_writes(self.entries()[0], self.entry().replace("> /journal otra", "> /journal otra, cambiada"))
+        self.answered()
+        self.hand_writes(self.entries()[0], self.entry().replace("> /journal otra", "> /journal otra, cambiada"))
+        self.type("<task-notification>\nlisto\n</task-notification>")
         self.assertRegex(self.ask("leave", fails=True), "Not done")
 
     def test_headings_that_only_look_like_the_section(self):

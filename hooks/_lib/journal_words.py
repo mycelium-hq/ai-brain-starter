@@ -20,12 +20,14 @@ three lines and quoted words were ever in it.
 
 Who removed a message can't be told from the file, so this never guesses. Gone when an
 answer ends: put back. Gone between two answers: the person did it, it stays out. Gone
-after an answer that was interrupted: it could be either, so the person is told.
+after an answer that was interrupted: it could be either, so the person is told, in
+whichever chat they journal next.
 
 What it remembers is in ~/.claude/journal-words/, never in the vault:
   <chat>.json     which entry a chat is writing and the messages it held, for some hours
-  waiting/*.json  a message that could not be saved. Any later message or answer, in any
-                  chat, tries again, for the day it was typed. Kept until it is saved.
+  waiting/*.json  a message on its way in. It is written here first, so a hook that is
+                  killed halfway loses nothing: any later message or answer, in any chat,
+                  takes it to the entry of the day it was typed. Gone once it is there.
 """
 from __future__ import annotations
 
@@ -51,6 +53,7 @@ from _meta_resolver import find_journal_dir  # noqa: E402
 DAY_BOUNDARY = datetime.timedelta(hours=3, minutes=45)  # a 2 AM entry belongs to the day before
 SAME_SITTING = datetime.timedelta(hours=4)  # writing on past the boundary is still that night's entry
 FORGET_AFTER = datetime.timedelta(days=14)
+ANSWER_TAKES = datetime.timedelta(minutes=30)
 FORGET_WORDS_AFTER = datetime.timedelta(hours=12)
 HEADING = "### My responses to the panel (verbatim, every message I typed back in this session)"
 
@@ -70,7 +73,7 @@ _IDE = re.compile(r"(?s)\A(?:\s*<(ide_\w+)>.*?</\1>)+\n?")
 _PASTE_MARK = re.compile(r'(?m)^</?pasted_content id="[^"\n]*">(?:\n|\Z)')
 _SKIP = re.compile(r"\A\s*__SKIP(?!\w)")
 _VERBATIM = re.compile(
-    r"(?i)\A#{2,4} .*\b(verbatim|word for word|palabra por palabra|textual|palavra por palavra|mot pour mot|wörtlich)\b")
+    r"(?i)\A#{2,4} .*\b(verbatim|word for word|palabra por palabra|textual|textuales|literal|literales|palavra por palavra|mot pour mot|wörtlich)\b")
 _SECTION_END = re.compile(r"\A(?:#{1,6} |---\s*\Z|\*\*[^*\n]+:\*\*)")
 _PANEL = re.compile(r"\A## Panel\b")
 _FENCE = re.compile(r"\A {0,3}(```|~~~)")
@@ -221,7 +224,7 @@ def prune() -> None:
             last = state.get("last")  # none in a damaged one: the file's own date
             if (last or datetime.datetime.fromtimestamp(path.stat().st_mtime).isoformat()) < old:
                 path.unlink()
-            elif last and last < over and any(state.get(key) for key in _WORDS):
+            elif last and last < over and any(state.get(key) for key in _WORDS) and not _cut_off(state):
                 state.update(dict.fromkeys(_WORDS))
                 _write(path, json.dumps(state), 0o600)
 
@@ -287,9 +290,12 @@ def _write(path: Path, text: str, mode: int | None = None) -> None:
 
 
 def _write_entry(path: Path, text: str, windows: bool) -> None:
-    whole = text.replace("\n", "\r\n") if windows else text
-    _write(path, whole)
-    if _read(path)[0] != text:
+    _write(path, text.replace("\n", "\r\n") if windows else text)
+    try:
+        there = _read(path)[0]
+    except (NotSaved, ValueError):
+        return  # it was written whole; a sync app has hold of it this moment
+    if there != text and _missing(quotes(text), quotes(there)):
         raise NotSaved("the entry did not hold what was written to it")
 
 
@@ -508,12 +514,12 @@ def _put(day: str, at: str, words: list, journals: Path, known: str | None = Non
     return path, made
 
 
-def _wait(day: str, at: str, words: list[str], cwd: str | None) -> Path:
+def _wait(note: dict) -> Path:
     folder = _home() / "waiting"
     folder.mkdir(parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
     path = folder / f"{time.time_ns()}.json"
-    _write(path, json.dumps({"day": day, "at": at, "words": words, "cwd": cwd}), 0o600)
+    _write(path, json.dumps(note), 0o600)
     return path
 
 
@@ -522,16 +528,33 @@ def _waiting() -> list[tuple[Path, dict]]:
             if note and {"day", "at", "words"} <= note.keys()]
 
 
+def _deliver(waits: Path | None, note: dict, held: list = ()) -> tuple[Path, bool]:
+    """A message on its way, into its day's entry. The entry, and whether it is new."""
+    if waits is not None and not os.access(waits.parent, os.W_OK):  # it could not be crossed off after
+        raise NotSaved(f"the folder with the copies can't be changed: {waits.parent}")
+    came, journals = [[note["at"], words] for words in note["words"]], _journals(note.get("cwd"))
+    path = _find(note["day"], journals, note.get("entry"), list(held))
+    there = quotes(_read(path)[0]) if path else []
+    # Killed between writing the entry and crossing this off: it is in already.
+    if path and note.get("over") is not None and not _missing(note["over"] + came, there):
+        made = False
+    else:
+        if waits is not None:
+            _write(waits, json.dumps({**note, "over": [one for one in there if _same(one[1]) in
+                                                       {_same(words) for words in note["words"]}]}), 0o600)
+        path, made = _put(note["day"], note["at"], came, journals, str(path) if path else None)
+    if waits is not None:
+        waits.unlink()
+    return path, made
+
+
 def _save_waiting() -> str | None:
     """Every message still waiting, into the entry of the day it was typed. Why not, if not.
     One that can't go in never holds up the others."""
     error = None
     for path, note in _waiting():
         try:
-            if not os.access(path.parent, os.W_OK):  # it could not be removed after, and would go in again and again
-                raise NotSaved(f"the folder with the copies can't be changed: {path.parent}")
-            _put(note["day"], note["at"], [[note["at"], words] for words in note["words"]], _journals(note.get("cwd")))
-            path.unlink()
+            _deliver(path, note)
         except (OSError, ValueError, NotSaved) as why:
             error = error or _why(why)
     return error
@@ -540,11 +563,9 @@ def _save_waiting() -> str | None:
 # ── the entry before and after an answer ─────────────────────────────────────
 
 def _look(state: dict) -> None:
-    """Remember what the entry holds now."""
-    state["held"] = []
-    with contextlib.suppress(OSError, ValueError):
-        if state.get("entry"):
-            state["held"] = quotes(_read(Path(state["entry"]))[0])
+    """Remember what the entry holds now. When it can't be read now, what it held stays."""
+    with contextlib.suppress(OSError, ValueError, NotSaved):
+        state["held"] = quotes(_read(Path(state["entry"]))[0]) if state.get("entry") else []
 
 
 def _tell_others(session: str, day: str, came: list = (), went: str | None = None) -> None:
@@ -565,6 +586,32 @@ def _gone(state: dict) -> list:
         return []
     path = _find(state["day"], _journals_of(state), state["entry"], held)
     return _missing(held, quotes(_read(path)[0]) if path else [])
+
+
+def _cut_off(state: dict) -> list:
+    """What went missing during an answer that never ended."""
+    if not state.get("turn") or not state.get("entry"):
+        return []
+    try:
+        return _gone(state)
+    except (OSError, ValueError, NotSaved):
+        return []
+
+
+def _find_lost(session: str, state: dict) -> int:
+    """Collect what went missing in cut-off answers, this chat's and those of chats that have
+    been quiet for a while (one that is not may be in the middle of its answer)."""
+    quiet, found = (now() - ANSWER_TAKES).isoformat(), 0
+    others = [(path, _json(path) or {}) for path in _home().glob("*.json") if path != _state_path(session)]
+    for path, chat in [(None, state), *((path, other) for path, other in others if other.get("last", "~") < quiet)]:
+        gone = _cut_off(chat)
+        if gone:
+            state["lost"] = [*(state.get("lost") or []), {"day": chat["day"], "entry": chat["entry"], "words": gone}]
+            found += len(gone)
+            if path is not None:
+                with contextlib.suppress(OSError):
+                    _write(path, json.dumps({**chat, "turn": False, "held": None}), 0o600)
+    return found
 
 
 def _journals_of(state: dict) -> Path:
@@ -618,14 +665,9 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
                         "unread": False, "forgets": None, "lost": 0}
         moment = now()
         fresh = state is None or bool(state.get("left"))
-        state = {"day": day_of(moment)} if state is None or fresh else state
+        state = {"day": day_of(moment), "lost": (state or {}).get("lost")} if fresh else state
         state["cwd"], state["transcript"] = cwd, transcript or state.get("transcript")
-        if state.get("turn") and state.get("entry"):  # the last answer never ended
-            with contextlib.suppress(OSError, ValueError, NotSaved):
-                gone = _gone(state)
-                if gone:
-                    state["lost"] = {"day": state["day"], "entry": state["entry"], "words": gone}
-                    result["lost"] = len(gone)
+        result["lost"] = _find_lost(session, state)
         nobody = not begin and (not prompt.strip() or bool(_NOT_TYPED.match(_IDE.sub("", prompt))))
         if not nobody and not fresh and day_of(moment) != state["day"] and (
                 moment - datetime.datetime.fromisoformat(state["last"]) > SAME_SITTING):
@@ -637,24 +679,34 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
         words, result["skipped"] = ("", 0) if nobody else typed(prompt)
         at = moment.strftime("%H:%M")
         said = [*(state.get("before") or []), words]
+        if not nobody:
+            state["newest"] = ""
         # `/journal` alone says nothing yet: it goes in with the first real words, so opening
         # the journal and closing it again leaves no entry behind.
         if words.strip() and _BARE.match(words) and not state.get("entry"):
             state["before"] = said
         elif words.strip():
             result["first"] = not state.get("entry")
-            _save_waiting()  # first, so the order holds; one still waiting is said when the turn ends
+            note = {"day": state["day"], "at": at, "words": said, "cwd": cwd, "entry": state.get("entry")}
+            waits = None
+            with contextlib.suppress(OSError):
+                waits = _wait(note)
+            for path, older in _waiting():  # in the order they were typed
+                if path != waits:
+                    with contextlib.suppress(OSError, ValueError, NotSaved):
+                        _deliver(path, older)
             try:
+                path, made = _deliver(waits, note, state.get("held") or [])
                 came = [[at, one] for one in said]
-                path, made = _put(state["day"], at, came, _journals(cwd), state.get("entry"), state.get("held") or [])
-                untouched = made or bool(state.get("made"))
-                state.update(entry=str(path), made=_digest(_read(path)[0]) if untouched else None)
+                text = None
+                with contextlib.suppress(OSError, ValueError, NotSaved):
+                    text = _read(path)[0]
+                untouched = text is not None and (made or bool(state.get("made")))
+                state.update(entry=str(path), made=_digest(text) if untouched else None, held=(state.get("held") or []) + came)
                 result["path"] = str(path)
                 _tell_others(session, state["day"], came)
             except (OSError, ValueError, NotSaved) as why:
-                result["error"] = _why(why)
-                with contextlib.suppress(OSError):
-                    result["copy"] = str(_wait(state["day"], at, said, cwd))
+                result["error"], result["copy"] = _why(why), str(waits) if waits else None
             state["before"], state["newest"] = None, words
         elif opening and not prompt.strip():
             result["unread"] = True
@@ -705,19 +757,22 @@ def accept(session: str) -> str:
 def restore(session: str) -> str:
     with _turn():
         state = load(session)
-        lost = (state or {}).get("lost")
-        if not lost:
+        if state is None or not state.get("lost"):
             raise NotSaved("nothing is remembered to put back; their words are still in the chat they typed them in")
-        journals = _journals_of(lost)
-        path = _find(lost["day"], journals, lost["entry"], [])
-        back = _missing(lost["words"], quotes(_read(path)[0]) if path else [])
-        path, _ = _put(lost["day"], now().strftime("%H:%M"), back, journals, str(path) if path else None)
-        _tell_others(session, lost["day"], back)
-        state["lost"] = None
-        if state.get("entry"):
+        done = []
+        while state["lost"]:
+            lost = state["lost"][0]
+            journals = _journals_of(lost)
+            path = _find(lost["day"], journals, lost["entry"], [])
+            back = _missing(lost["words"], quotes(_read(path)[0]) if path else [])
+            if back:
+                path, _ = _put(lost["day"], now().strftime("%H:%M"), back, journals, str(path) if path else None)
+                _tell_others(session, lost["day"], back)
+            state["lost"].pop(0)
             _look(state)
-        _save_state(session, state)
-        return f"Back in the entry: {len(back)} message(s), in {path}"
+            _save_state(session, state)
+            done.append(f"{len(back)} message(s) in {path}")
+        return "Back in the entry: " + "; ".join(done)
 
 
 def leave(session: str) -> str:
@@ -725,10 +780,13 @@ def leave(session: str) -> str:
         state = load(session)
         if state is None or state.get("left"):
             return "This chat is not journaling."
-        words, entry = state.get("newest"), Path(state["entry"]) if state.get("entry") else None
-        if not words and entry is not None:
-            raise NotSaved("their last message is no longer remembered here; take it out of the entry by hand")
+        words = state.get("newest")
         kept = next((path for path, note in reversed(_waiting()) if words and note["words"][-1] == words), None)
+        if kept is None:
+            _mend(state)  # nobody looks after the rest of this chat's words from here on
+        entry = Path(state["entry"]) if state.get("entry") else None
+        if words is None and entry is not None:
+            raise NotSaved("their last message is no longer remembered here; take it out of the entry by hand")
         if kept is not None:
             kept.unlink()
         elif words and entry is not None:
@@ -741,7 +799,7 @@ def leave(session: str) -> str:
             else:
                 _write_entry(entry, without, windows)
             _tell_others(session, state["day"], went=words)
-        _save_state(session, {**{key: state.get(key) for key in ("day", "last", "cwd", "transcript")}, "left": True})
+        _save_state(session, {**{key: state.get(key) for key in ("day", "last", "cwd", "transcript", "lost")}, "left": True})
         return "That message is out of the journal, and nothing more from this chat goes in until they journal again."
 
 
