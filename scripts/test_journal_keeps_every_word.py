@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -67,6 +68,8 @@ class Journal(unittest.TestCase):
         self.journals.mkdir()
         self.now = "2026-12-26T21:10"
         self.session = "s-1"
+        self.logs = self.tmp / "logs"
+        self.logs.mkdir()
 
     def _clean(self) -> None:
         for p in [self.tmp, *self.tmp.rglob("*")]:
@@ -75,24 +78,56 @@ class Journal(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     # -- Claude Code's side -------------------------------------------------
-    def _run(self, script: Path, payload: dict, *args: str) -> dict:
+    def _run(self, script: Path, payload: dict, *args: str, code: int = 0) -> dict:
         env = {k: v for k, v in os.environ.items() if k not in ("VAULT_ROOT", "COACH_AUTO_PRESCRIBE_BYPASS")}
         env.update(HOME=str(self.home), USERPROFILE=str(self.home), JOURNAL_WORDS_NOW=self.now)
         body = {"session_id": self.session, "cwd": str(self.vault), **payload}
         done = subprocess.run([sys.executable, str(script), *args], input=json.dumps(body).encode("utf-8"),
                               capture_output=True, env=env, timeout=60)
-        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(done.returncode, code, (done.stdout + done.stderr).decode("utf-8", "replace"))
         out = done.stdout.decode("utf-8").strip()
         return json.loads(out) if out.startswith("{") else {"text": out}
 
+    def record(self, **row) -> None:
+        """One line of the chat's own record, which Claude Code writes."""
+        with open(self.log(), "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    def log(self) -> Path:
+        return self.logs / f"{self.session}.jsonl"
+
     def type(self, prompt: str, **more) -> dict:
-        return self._run(HOOK, {"hook_event_name": "UserPromptSubmit", "prompt": prompt, **more})
+        said = self._run(HOOK, {"hook_event_name": "UserPromptSubmit", "prompt": prompt,
+                                "transcript_path": str(self.log()), **more})
+        self.record(type="user", message={"role": "user", "content": prompt})
+        return said
+
+    def opens(self, skill: str = "daily-journal", **more) -> dict:
+        return self._run(HOOK, {"hook_event_name": "PreToolUse", "tool_name": "Skill", "tool_input": {"skill": skill},
+                                "transcript_path": str(self.log()), **more})
+
+    def ai_writes(self, path: Path, text: str) -> None:
+        self.record(type="assistant", message={"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Write", "input": {"file_path": str(path), "content": text}}]})
+        self.hand_writes(path, text)
+
+    def hand_writes(self, path: Path, text: str) -> None:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+
+    def without(self, words: str) -> str:
+        block = "\n".join("> " + line for line in words.split("\n")) + "\n"
+        self.assertIn(block, self.entry())
+        return self.entry().replace(block, "")
+
+    def remembered(self) -> str:
+        return "".join(p.read_text(encoding="utf-8") for p in self.home.rglob("*") if p.is_file())
 
     def answered(self) -> dict:
-        return self._run(STOP_HOOK, {"hook_event_name": "Stop"})
+        return self._run(STOP_HOOK, {"hook_event_name": "Stop", "transcript_path": str(self.log())})
 
-    def ask(self, *args: str) -> str:
-        return self._run(HOOK, {}, *args, "--session", self.session).get("text", "")
+    def ask(self, name: str, fails: bool = False) -> str:
+        return self._run(HOOK, {}, name, "--session", self.session, code=int(fails)).get("text", "")
 
     # -- the vault's side ---------------------------------------------------
     def entries(self) -> list[Path]:
@@ -156,19 +191,19 @@ class Journal(unittest.TestCase):
         self.type(FIRST)
         self.type(SECOND)
         path = self.entries()[0]
-        path.write_text("---\ntype: journal\ncreationDate: 2026-12-26T21:10\nfloor: Fear\nentry_status: enriched\n---\n\n"
-                        "## Journal — Lucía's voice\nUn día de mercado.\n\n### My responses to the panel (verbatim, every message I typed "
-                        "back in this session)\n\n*Al empezar:*\n> Hoy fui al mercado con Marta.\n\n---\n\n## Panel dialogue\nUna voz.\n",
-                        encoding="utf-8")
+        self.ai_writes(path, "---\ntype: journal\ncreationDate: 2026-12-26T21:10\nfloor: Fear\nentry_status: enriched\n---\n\n"
+                       "## Journal — Lucía's voice\nUn día de mercado.\n\n### My responses to the panel (verbatim, every message I typed "
+                       "back in this session)\n\n*Al empezar:*\n> Hoy fui al mercado con Marta.\n\n---\n\n## Panel dialogue\nUna voz.\n")
         self.answered()
-        self.assertKept(FIRST, SECOND)
+        # The AI's own line stays (this can't know whose it is); every message typed is back.
+        self.assertKept("Hoy fui al mercado con Marta.", FIRST, SECOND)
         self.assertIn("Un día de mercado.", self.entry())
         self.assertIn("floor: Fear", self.entry())
         self.assertLess(self.entry().index("> /daily-journal"), self.entry().index("## Panel dialogue"))
 
     def test_the_ai_leaves_the_words_out_and_the_app_dies_before_the_turn_ends(self):
         self.type(FIRST)
-        self.entries()[0].write_text("---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n", encoding="utf-8")
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
         self.type(SECOND)  # no Stop in between
         self.assertKept(FIRST, SECOND)
 
@@ -204,12 +239,11 @@ class Journal(unittest.TestCase):
         self.type(SECOND)
         self.answered()
         self.type("quita lo del alquiler")
-        path = self.entries()[0]
-        path.write_text(self.entry().replace("\n".join(("> " + x) for x in SECOND.split("\n")) + "\n", ""), encoding="utf-8")
+        self.ai_writes(self.entries()[0], self.without(SECOND))
         self.ask("accept")
         self.answered()
         self.assertNotIn("alquiler.", self.entry())
-        self.assertNotIn("zorzal", "".join(p.read_text(encoding="utf-8") for p in self.home.rglob("*") if p.is_file()))
+        self.assertNotIn("zorzal", self.remembered())
 
     def test_a_skip_line_is_never_written_anywhere(self):
         self.type(FIRST)
@@ -219,7 +253,7 @@ class Journal(unittest.TestCase):
         self.assertKept(FIRST, "una cosa\notra cosa")
         self.assertIn("__SKIP", json.dumps(said))
         for p in self.tmp.rglob("*"):
-            if p.is_file():
+            if p.is_file() and self.logs not in p.parents:  # Claude Code's own record is not ours
                 self.assertNotIn("gorrión-77", p.read_text(encoding="utf-8"), p)
 
     def test_the_same_word_twice_is_there_twice(self):
@@ -236,15 +270,14 @@ class Journal(unittest.TestCase):
         self.assertKept("/journal", SECOND)
 
     def test_a_journal_that_starts_without_the_command(self):
-        log = self.tmp / "log.jsonl"
-        log.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in (
+        for row in (
             {"type": "user", "message": {"role": "user", "content": "quiero escribir en mi diario: " + SECOND}},
             {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "name": "Read"}]}},
             {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "x"}]}},
             {"type": "user", "isMeta": True, "message": {"role": "user", "content": "nota de la app"}},
-        )) + "\n", encoding="utf-8")
-        out = self._run(HOOK, {"hook_event_name": "PreToolUse", "tool_name": "Skill",
-                               "tool_input": {"skill": "daily-journal"}, "transcript_path": str(log)})
+        ):
+            self.record(**row)
+        out = self.opens()
         self.assertNotIn("permissionDecision", json.dumps(out))
         self.type(THIRD)
         self.assertKept("quiero escribir en mi diario: " + SECOND, THIRD)
@@ -275,12 +308,25 @@ class Journal(unittest.TestCase):
         self.type("/journal ya volví")
         self.assertKept(FIRST, "/journal ya volví")
 
-    def test_the_next_evening_in_the_same_chat_is_a_new_entry(self):
+    def test_another_day_in_a_chat_left_open(self):
+        self.type(FIRST)
+        self.answered()
+        self.now = "2026-12-28T10:00"
+        said = self.type("arregla la hoja de cálculo del trabajo")
+        self.answered()
+        self.assertKept(FIRST)  # it may be about anything, so it is not put in a diary
+        self.assertIn("NOT put in the journal", said["hookSpecificOutput"]["additionalContext"])
+        self.type(SECOND)
+        self.assertRegex(self.ask("join"), "in the entry")
+        self.type(THIRD)
+        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST], [SECOND, THIRD]])
+
+    def test_the_command_on_another_day_in_the_same_chat_starts_that_day(self):
         self.type(FIRST)
         self.answered()
         self.now = "2026-12-27T21:00"
-        self.type(SECOND)
-        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST], [SECOND]])
+        self.type("/journal hoy sí")
+        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST], ["/journal hoy sí"]])
 
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "folder permissions don't bind here")
     def test_a_save_that_fails_is_said_plainly_and_nothing_is_lost(self):
@@ -300,26 +346,26 @@ class Journal(unittest.TestCase):
     def test_no_notes_folder_is_said_plainly(self):
         self.vault = self.tmp / "elsewhere"
         self.vault.mkdir()
-        said = self._run(HOOK, {"hook_event_name": "UserPromptSubmit", "prompt": FIRST}, "--vault", str(self.home))
+        said = self.type(FIRST)
         self.assertRegex(said.get("systemMessage", ""), r"(?i)not in your journal")
         self.assertEqual([p.name for p in self.home.iterdir()], [".claude"], "no journal made in the home folder")
 
     def test_a_chat_opened_somewhere_else_finds_the_vault_setup_recorded(self):
         elsewhere = self.tmp / "elsewhere"
         elsewhere.mkdir()
-        self._run(HOOK, {"hook_event_name": "UserPromptSubmit", "prompt": FIRST, "cwd": str(elsewhere)}, "--vault", str(self.vault))
+        (self.home / ".claude" / ".ai-brain-starter-vault").write_text(str(self.vault) + "\n", encoding="utf-8")
+        self.type(FIRST, cwd=str(elsewhere))
         self.assertKept(FIRST)
 
     def test_panel_setup_first_and_the_journal_after(self):
-        log = self.tmp / "log.jsonl"
-        self.type("/journal agrega a Esther Perel a mi panel", transcript_path=str(log))
+        self.type("/journal")
+        self.type("agrega a Esther Perel a mi panel")
         self.ask("leave")
         self.answered()
         self.assertEqual(self.entries(), [])
-        self.type(SECOND, transcript_path=str(log))
-        log.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": SECOND}}) + "\n", encoding="utf-8")
+        self.type(SECOND)
         self.ask("join")
-        self.type(THIRD, transcript_path=str(log))
+        self.type(THIRD)
         self.assertKept(SECOND, THIRD)
 
     def test_a_journal_in_spanish_keeps_its_folder(self):
@@ -335,6 +381,225 @@ class Journal(unittest.TestCase):
         self.type(FIRST)
         self.assertEqual(phone.read_text(encoding="utf-8"), text)
         self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries() if p != phone], [[FIRST]])
+
+    # -- found by the independent review of this change ----------------------
+    def test_an_entry_that_arrives_from_another_computer_keeps_its_words(self):
+        self.type(FIRST)
+        self.hand_writes(self.entries()[0].parent / "Mañana.md",
+                         "---\ntype: journal\ncreationDate: 2026-12-26T08:00\n---\n\n### My responses to the panel (verbatim)\n\n"
+                         "*08:00*\n> palabras de la mañana\n")
+        self.answered()
+        self.assertKept("palabras de la mañana", FIRST)
+
+    def test_two_chats_on_one_day(self):
+        self.type(FIRST)
+        self.session = "s-2"
+        self.type("/journal desde el otro chat")
+        self.session = "s-1"
+        path = self.entries()[0]
+        self.ai_writes(path, self.entry().replace("\n", "\r\n"))  # as Python on Windows writes it
+        self.answered()
+        self.session = "s-2"
+        self.type(SECOND)
+        self.assertEqual(quotes(self.entry().replace("\r\n", "\n")), [FIRST, "/journal desde el otro chat", SECOND])
+        self.assertNotRegex(self.entry(), r"[^\r]\n", "the file keeps its own line ends")
+
+    def test_the_ai_drops_the_other_chats_words(self):
+        self.type(FIRST)
+        self.answered()
+        self.session = "s-2"
+        self.type("/journal desde el otro chat")
+        self.session = "s-1"
+        self.type(SECOND)
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.answered()
+        self.assertKept(FIRST, "/journal desde el otro chat", SECOND)
+
+    def test_the_other_chat_writes_while_this_one_is_being_answered(self):
+        self.type(FIRST)
+        self.session = "s-2"
+        self.type("/journal desde el otro chat")
+        self.answered()
+        self.session = "s-1"
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.answered()
+        self.assertKept(FIRST, "/journal desde el otro chat")
+
+    def test_the_ai_goes_on_working_after_its_answer(self):
+        self.type(FIRST)
+        self.answered()
+        self.type("<task-notification>\nlisto\n</task-notification>")
+        self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")
+        self.answered()
+        self.assertKept(FIRST)
+        self.ai_writes(self.entries()[0], self.without(FIRST))  # another Stop hook sent it back to work
+        self.answered()
+        self.assertKept(FIRST)
+
+    def test_what_the_person_deletes_by_hand_stays_out(self):
+        self.type(FIRST)
+        self.type(SECOND)  # the window closed: no Stop
+        self.hand_writes(self.entries()[0], self.without(SECOND))
+        self.type(THIRD)
+        self.answered()
+        self.assertKept(FIRST, THIRD)
+        self.assertNotIn("zorzal", self.remembered())
+
+    def test_words_taken_out_in_one_chat_stay_out_in_the_other(self):
+        self.type(FIRST)
+        self.type(SECOND)  # this chat is still being answered
+        self.session = "s-2"
+        self.type("/journal quita lo del alquiler")
+        self.ai_writes(self.entries()[0], self.without(SECOND))
+        self.ask("accept")
+        self.answered()
+        self.session = "s-1"
+        self.ai_writes(self.entries()[0], self.entry() + "\nMás texto.\n")
+        self.type(THIRD)
+        self.assertNotIn("alquiler.", self.entry())
+        self.assertNotIn("zorzal", self.remembered())
+
+    def test_after_the_answer_no_copy_of_the_words_is_left(self):
+        self.type(FIRST)
+        self.answered()
+        self.assertNotIn("mangos", self.remembered())
+
+    def test_a_window_closed_before_the_answer_leaves_no_copy_for_long(self):
+        self.type(FIRST)
+        first = self.session
+        self.session, self.now = "s-2", "2026-12-27T08:00"
+        self.type("arregla la hoja de cálculo")
+        self.answered()
+        self.assertNotIn("mangos", self.remembered())
+        self.session = first
+        self.ai_writes(self.entries()[0], self.without(FIRST))
+        self.answered()
+        self.assertKept(FIRST)  # still looked after, from the chat's own record
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "folder permissions don't bind here")
+    def test_words_that_could_not_be_saved_go_in_from_any_chat_on_their_own_day(self):
+        self.type(FIRST)
+        self.answered()
+        month = self.entries()[0].parent
+        os.chmod(month, 0o555)
+        self.type(SECOND)
+        self.ask("accept")
+        self.assertIn("zorzal", self.remembered(), "still waiting, not forgotten")
+        self.assertRegex(self.answered().get("systemMessage", ""), "may not be in your journal")
+        os.chmod(month, 0o755)
+        self.session, self.now = "s-2", "2026-12-28T21:00"
+        self.type("/journal otro día")
+        self.assertEqual([quotes(p.read_text(encoding="utf-8")) for p in self.entries()], [[FIRST, SECOND], ["/journal otro día"]])
+        self.answered()
+        self.assertNotIn("zorzal", self.remembered())
+
+    def test_one_message_that_can_never_go_in_does_not_hold_up_the_rest(self):
+        waiting = self.home / ".claude" / "journal-words" / "waiting"
+        waiting.mkdir(parents=True)
+        (self.journals / "November 2026").write_text("un archivo donde iría la carpeta", encoding="utf-8")
+        (waiting / "1.json").write_text(json.dumps({"day": "2026-11-02", "at": "21:00", "words": "vieja", "cwd": str(self.vault)}),
+                                        encoding="utf-8")
+        self.type(FIRST)
+        self.assertKept(FIRST)
+        self.assertIn("vieja", self.remembered())
+
+    def test_a_computer_that_cannot_remember_says_so(self):
+        (self.home / ".claude" / "journal-words").write_text("no es una carpeta", encoding="utf-8")
+        said = self.type(FIRST)
+        self.assertKept(FIRST)
+        self.assertRegex(said.get("systemMessage", ""), r"(?i)won't let the journal remember")
+
+    def test_a_damaged_memory_does_not_stop_the_journal(self):
+        self.type(FIRST)
+        self.answered()
+        for state in (self.home / ".claude" / "journal-words").glob("*.json"):
+            state.write_text("{rot", encoding="utf-8")
+        self.answered()
+        self.type(SECOND)
+        self.assertKept(FIRST, SECOND)
+
+    def test_an_opening_message_that_cannot_be_read_is_handed_to_the_ai(self):
+        said = self.opens()
+        self.assertIn("add it to the entry yourself", said["hookSpecificOutput"]["additionalContext"])
+        self.type(SECOND)
+        self.assertKept(SECOND)
+
+    def test_what_an_editor_adds_to_the_message_is_not_theirs(self):
+        opened = "<ide_opened_file>The user opened /Users/x/notas.md in the IDE.</ide_opened_file>\n"
+        self.type(opened + FIRST)
+        self.type(opened + SECOND)
+        self.assertKept(FIRST, SECOND)
+
+    def test_a_journal_opened_by_the_ai_saves_only_the_message_it_is_answering(self):
+        self.record(type="user", message={"role": "user", "content": "arregla la hoja de cálculo del trabajo"})
+        self.record(type="user", message={"role": "user", "content":
+                    "<command-message>rise</command-message>\n<command-name>/rise</command-name>\n<command-args>hoy me siento rara</command-args>"})
+        self.record(type="user", isCompactSummary=True, message={"role": "user", "content": "This session is being continued"})
+        self.opens(agent_id="a-1")  # a helper's own call opens nothing
+        self.assertEqual(self.entries(), [])
+        self.opens()
+        self.assertKept("/rise hoy me siento rara")
+
+    def test_leaving_never_says_done_when_the_message_is_still_there(self):
+        self.type(FIRST)
+        self.type("la hoja de cálculo")
+        self.ai_writes(self.entries()[0], self.entry().replace("*21:10*\n> la hoja", "*Sobre el trabajo:*\n\n> la hoja"))
+        self.assertRegex(self.ask("leave"), "out of the journal")
+        self.assertKept(FIRST)
+        self.type("/journal otra")
+        self.ai_writes(self.entries()[0], self.entry().replace("> /journal otra", "> /journal otra, cambiada"))
+        self.assertRegex(self.ask("leave", fails=True), "Not done")
+
+    def test_headings_that_only_look_like_the_section(self):
+        self.hand_writes(self.journals / "Hoy.md", "---\ntype: journal\ncreationDate: 2026-12-26T09:00\n---\n\n## Contextual notes\nx\n\n"
+                         "```\n## Panel\n```\n\nFin.\n")
+        before = self.entry()
+        self.type(FIRST)
+        self.assertTrue(self.entry().startswith(before), "added after what was there, not inside it")
+        self.assertKept(FIRST)
+
+    @unittest.skipIf(os.name == "nt", "links need rights on Windows")
+    def test_an_entry_that_is_a_link_stays_one(self):
+        real = self.tmp / "real.md"
+        self.hand_writes(real, "\ufeff---\ntype: journal\ncreationDate: 2026-12-26T09:00\n---\n\nHola.\n")
+        (self.journals / "Hoy.md").symlink_to(real)
+        self.type(FIRST)
+        self.assertTrue((self.journals / "Hoy.md").is_symlink())
+        self.assertEqual(quotes(real.read_text(encoding="utf-8")), [FIRST])
+
+    def test_two_messages_at_the_same_moment(self):
+        env = {k: v for k, v in os.environ.items() if k != "VAULT_ROOT"}
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), JOURNAL_WORDS_NOW=self.now)
+        running = []
+        for i in range(8):
+            body = {"session_id": f"c-{i}", "cwd": str(self.vault), "hook_event_name": "UserPromptSubmit", "prompt": f"/journal voz {i}"}
+            one = subprocess.Popen([sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+            one.stdin.write(json.dumps(body).encode("utf-8"))
+            one.stdin.close()
+            running.append(one)
+        for one in running:
+            one.stdout.read()
+            one.stdout.close()
+            self.assertEqual(one.wait(60), 0)
+        self.assertEqual(sorted(quotes(self.entry())), [f"/journal voz {i}" for i in range(8)])
+
+    def test_a_second_message_waits_for_the_first_to_be_written(self):
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.parent.mkdir()
+        lock.write_text("", encoding="utf-8")  # another chat's hook is writing now
+        seen: list[int] = []
+
+        def other_chat_finishes():
+            seen.append(len(self.entries()))
+            lock.unlink()
+
+        timer = threading.Timer(1.5, other_chat_finishes)
+        timer.start()
+        self.type(FIRST)
+        timer.join()
+        self.assertEqual(seen, [0], "it wrote while another chat was writing")
+        self.assertKept(FIRST)
+        self.assertFalse(lock.exists())
 
     def test_the_ai_is_told_where_the_words_are(self):
         said = self.type(FIRST)["hookSpecificOutput"]
@@ -354,6 +619,9 @@ class Wired(unittest.TestCase):
 
         self.assertTrue(any("keep-journal-words.py" in c for c in commands("UserPromptSubmit")))
         self.assertTrue(any("keep-journal-words.py" in c for c in commands("PreToolUse", "Skill")))
+        for command in commands("UserPromptSubmit") + commands("PreToolUse", "Skill"):
+            if "keep-journal-words.py" in command:  # a path here breaks on Windows, and on an apostrophe
+                self.assertNotIn("VAULT_PATH", command)
         self.assertGreaterEqual((REPO / "scripts/install-hooks-user-level.py").read_text(encoding="utf-8").count("keep-journal-words.py"), 2)
 
     def test_the_instructions_say_it(self):

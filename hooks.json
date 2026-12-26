@@ -10,7 +10,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[PYTHON] ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py --vault '[VAULT_PATH]' 2>/dev/null || echo '{\"continue\":true,\"suppressOutput\":true}'",
+            "command": "[PYTHON] ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py 2>/dev/null || echo '{\"continue\":true,\"suppressOutput\":true}'",
             "statusMessage": "Keeping your words, if you're journaling..."
           },
           {
@@ -252,7 +252,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py --vault '[VAULT_PATH]'; fi",
+            "command": "if [ -f ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py ] && [ -r ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py ]; then [PYTHON] ~/.claude/skills/ai-brain-starter/hooks/keep-journal-words.py; fi",
             "statusMessage": "Keeping your words, if you're journaling..."
           }
         ]

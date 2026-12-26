@@ -278,9 +278,9 @@ def _maybe_sync_wearables(db, today: date) -> list[str]:
 
 
 def _keep_journal_words() -> bool:
-    """The turn just ended: whatever the AI dropped or changed of the person's own words
-    goes back into the entry (hooks/_lib/journal_words.py). True when it had to say that a
-    save failed. Runs here because this is the Stop hook a journal already has, and the
+    """The turn just ended: a message the AI's edits dropped goes back into the entry, and one
+    that could not be saved is tried again (hooks/_lib/journal_words.py). True when it had to
+    say that something is not in the journal. Runs here because this is the Stop hook a journal already has, and the
     Stop budget is full. No bypass: it is the person's own writing."""
     try:
         session = str(json.load(sys.stdin).get("session_id") or "")
@@ -291,16 +291,15 @@ def _keep_journal_words() -> bool:
     sys.path.insert(0, str(Path(__file__).resolve().parent / "_lib"))
     try:
         import journal_words
-        result = journal_words.check(session)
-        error = result and result["error"]
+        error = journal_words.check(session)
     except Exception as why:  # noqa: BLE001 - said, not swallowed
         error = f"{type(why).__name__}: {why}"
     if not error:
         return False
     print(json.dumps({"continue": True, "systemMessage": (
-        f"Your journal entry could not be checked ({error}). Your words are kept on this computer and go back in with your "
-        "next message.\nNo se pudo revisar tu entrada del diario. Tus palabras quedan guardadas en este computador y "
-        "vuelven a entrar con tu próximo mensaje.")}))
+        f"Something you wrote may not be in your journal yet ({error}). It is still in this chat, and it is tried again with "
+        "your next message.\nPuede que algo de lo que escribiste todavía no esté en tu diario. Sigue en este chat, y se "
+        "vuelve a intentar con tu próximo mensaje.")}))
     return True
 
 

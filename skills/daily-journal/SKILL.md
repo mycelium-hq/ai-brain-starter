@@ -217,8 +217,8 @@ This includes:
 
 **How to store it:**
 - The narrative body (`## Journal — [user]'s voice`) still synthesizes their day in their voice, written as flowing prose. This is the readable reflection.
-- Immediately after the narrative body, add a section: `### My responses to the panel (verbatim, every message I typed back in this session)`. Under it, list every message they typed during the journal session in chronological order, each prefixed with a short italic context label (e.g. `*On the topic they raised:*`) followed by the message quoted verbatim in a blockquote.
-- Screenshots or pasted images: log the image reference and the caption they gave it, verbatim.
+- Immediately after the narrative body, add a section: `### My responses to the panel (verbatim, every message I typed back in this session)`. Under it, list every message they typed during the journal session in chronological order, each one a blockquote under a short italic line (the time it was typed, or what it was about). With a `[journal words]` note, code writes this section ("Every message, before you answer it").
+- Screenshots or pasted images: log the image reference in the narrative body; the caption they typed is in the verbatim section like any message.
 - Do NOT truncate. Do NOT fix typos. Do NOT clean up. Their raw words are the archive.
 
 **Why:** A journal that silently paraphrases what the user said breaks trust. If the user suspects their words went missing, they stop using the journal. If you find yourself choosing between "elegant summary" and "verbatim record," choose verbatim every time. The narrative is nice-to-have; the verbatim appendix is the contract.
