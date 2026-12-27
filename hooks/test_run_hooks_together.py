@@ -337,6 +337,24 @@ class Installer(unittest.TestCase):
             self.assertNotIn("not active", behind.stdout)
             with open(settings) as f:
                 self.assertEqual(f.read(), switched_text)
+
+            # The same repair when one of its two registrations really is gone: only that one comes back.
+            damaged = json.loads(switched_text)
+            damaged["hooks"]["PreToolUse"] = [g for g in damaged["hooks"]["PreToolUse"] if not (
+                "Write" in g.get("matcher", "") and any("journal-saved" in h["command"] for h in g["hooks"]))]
+            with open(settings, "w") as f:
+                json.dump(damaged, f)
+            healed = subprocess.run([PY, os.path.join(hooks_dir, "scripts", "heal-journal-guard.py"), "--heal-now"],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=200)
+            self.assertEqual(healed.returncode, 0, healed.stderr)
+            with open(settings) as f:
+                after = json.load(f)["hooks"]["PreToolUse"]
+            lines = [(g.get("matcher"), h["command"]) for g in after for h in g["hooks"]]
+            self.assertEqual(len([c for _, c in lines if "run-hooks-together.py" in c]), 1, lines)
+            self.assertFalse([c for m, c in lines if m == "Bash" and "journal-saved" in c], lines)
+            self.assertTrue([c for m, c in lines if m and "Write" in m and "journal-saved" in c], lines)
+            with open(settings, "w") as f:
+                f.write(switched_text)
             listed = os.path.join(root, ".claude", "hooks-together.json")
             os.rename(listed, listed + ".away")
             self.assertEqual(install().returncode, 2)  # an update must not rebuild from a list that is gone

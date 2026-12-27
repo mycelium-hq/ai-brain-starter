@@ -72,18 +72,14 @@ def _starts_as(exe):
         return ""
 
 
-def _child(plan, fds):
+def _child(plan, fds, held):
     """Inside the fork: become the script, as `python3 script` would."""
     for target, fd in enumerate(fds):
         os.dup2(fd, target)
-    # Every other check's pipes came along with the fork. Held open, one check never sees the end of another's
-    # input until this one exits, and a hang here would take that check's answer down with it.
-    for name in os.listdir("/dev/fd"):
-        if int(name) > 2:
-            try:
-                os.close(int(name))
-            except OSError:
-                pass
+    # This check's own parent ends and every earlier check's pipes came along with the fork. Held open, one
+    # check never sees the end of another's input until this one exits, and a hang here would take its answer too.
+    for fd in held:
+        os.close(fd)
     code = 0
     try:
         enc, err = sys.__stdin__.encoding, sys.__stdin__.errors
@@ -119,7 +115,7 @@ def _child(plan, fds):
 
 
 class Check:
-    def __init__(self, entry, payload, started):
+    def __init__(self, entry, payload, started, held=()):
         self.command = entry["command"]
         self.limit = float(entry.get("timeout") or DEFAULT_TIMEOUT)
         self.deadline = started + self.limit
@@ -138,7 +134,7 @@ class Check:
             sys.stdout.flush()
             self.pid = os.fork()
             if self.pid == 0:
-                _child(self.plan, (in_r, out_w, err_w))
+                _child(self.plan, (in_r, out_w, err_w), (*held, in_w, out_r, err_r))
             for fd in (in_r, out_w, err_w):
                 os.close(fd)
             self.stdin, self.stdout, self.stderr = in_w, out_r, err_r
@@ -206,7 +202,10 @@ class Check:
 
 def run_all(entries, payload):
     started = time.monotonic()
-    checks = [Check(e, payload, started) for e in entries]
+    checks = []
+    for e in entries:
+        held = [fd for c in checks for fd in (c.stdin, c.stdout, c.stderr) if fd is not None]
+        checks.append(Check(e, payload, started, held))
     sel = selectors.DefaultSelector()
     open_fds = {}
     for c in checks:
@@ -278,7 +277,9 @@ def combine(event, checks):
         specific = specific if isinstance(specific, dict) else {}
         for holder in (data, specific):  # texts that are not text would break the joining
             for k in ("reason", "stopReason", "systemMessage", "additionalContext", "permissionDecisionReason", "permissionDecision", "decision"):
-                if k in holder and not isinstance(holder[k], str):
+                if holder.get(k) is None:
+                    holder.pop(k, None)
+                elif not isinstance(holder[k], str):
                     holder[k] = json.dumps(holder[k], ensure_ascii=False)
         if c.code == 2:
             blocking.append(err or specific.get("permissionDecisionReason") or data.get("reason") or f"{script} blocked this")
@@ -375,10 +376,8 @@ def _entry_command(event, list_path, commands):
     where = "" if os.path.realpath(list_path) == os.path.realpath(LIST) else f" --list '{list_path}'"
     py = next((p["py"] for p in map(parse, commands) if p), None) or sys.executable  # the checks' own Python
     undo = "To undo: restore the newest settings.json.before-hooks-together copy."
-    # The kit's own scripts look for a check by its script's name in these lines (is it wired? put it back?).
-    names = " ".join(dict.fromkeys(w for c in commands for w in re.findall(r"[^\s\"';|&()\[\]]+\.py\b", c)))
     return (f"{py} {me} run {event}{where}; s=$?; [ $s -eq 0 ] || [ $s -eq 2 ] || "
-            f"{{ echo 'The checks could not run, so this was stopped. {undo}' >&2; s=2; }}; exit $s  # runs: {names}")
+            f"{{ echo 'The checks could not run, so this was stopped. {undo}' >&2; s=2; }}; exit $s")
 
 
 def switched(settings, listed, list_path, starts_as=_starts_as):
