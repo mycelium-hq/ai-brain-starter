@@ -231,7 +231,8 @@ your backup folder, in `restic-store-<name>`. Old nights are dropped by `--keep`
 their files leave the folder later, once what replaced them has uploaded (iCloud)
 or after a week (other folders). Run the trial yourself: on a Mac the nightly job
 may not list iCloud Drive, so it cannot restore-check there.
-A night on which any file could not be read does not count, as today.
+A night on which any file could not be read does not count, as today. If the
+store loses files, the run stops and tells you to put them back from the folder.
 Your passphrase is the same one, so keep it somewhere that survives this computer,
 and use plain letters and numbers: macOS hands accents to restic in another form.
 

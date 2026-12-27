@@ -42,7 +42,7 @@ class Restic(unittest.TestCase):
             json.dump({"vaults": {self.vault: {"dest": self.dest, "encrypt": True, "keep": 2, "keychain_account": "t",
                                                "store_kind": f"file:{passfile}", "excludes": ["Big Folder"],
                                                "exclude_exts": ["mp4"]}}}, f)
-        self.env = dict(os.environ, HOME=self.tmp, VAULT_BACKUP_CONF=self.conf, VAULT_BACKUP_STORE_DIR=self.stores,
+        self.env = dict(os.environ, HOME=self.tmp, USERPROFILE=self.tmp, VAULT_BACKUP_CONF=self.conf, VAULT_BACKUP_STORE_DIR=self.stores,
                         VAULT_BACKUP_MARKER=os.path.join(self.tmp, "marker"))
         self.copy, self.store = os.path.join(self.dest, "restic-store-t"), os.path.join(self.stores, "t")
         time.sleep(2.5)  # so the files are clearly older than the first night
@@ -95,7 +95,7 @@ class Restic(unittest.TestCase):
         """For calling the module directly: it finds the excludes and HOME where the script would."""
         before = dict(os.environ)
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(before)))
-        os.environ["HOME"] = self.tmp
+        os.environ.update(HOME=self.tmp, USERPROFILE=self.tmp)
 
     def proven(self):
         self.sh("use", "trial")
@@ -235,6 +235,46 @@ class Restic(unittest.TestCase):
         self.assertEqual(vbr.store_files(self.copy), kept)  # the store is ahead of the copy: nothing is removed
         self.night()
         self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), self.read(self.vault, "Photos/big.jpg"))
+
+    def test_a_store_that_lost_files_never_takes_them_out_of_the_copy(self):
+        self.proven()
+        self.write("Notes/more.md", b"x")
+        self.night()
+        self.as_the_script_would()
+        full = vbr.store_files(self.copy)
+
+        def stops_and_costs_nothing():
+            done = self.sh("run", ok=False)
+            self.assertNotEqual(done.returncode, 0, done.stdout)
+            self.assertIn("is missing", done.stderr)
+            self.drop(later=8 * 86400, ask=lambda copy, paths: paths)
+            self.assertEqual(vbr.store_files(self.copy), full)
+
+        piece = next(r for r in full if r.startswith("data/"))
+        os.remove(os.path.join(self.store, piece))
+        stops_and_costs_nothing()
+        shutil.rmtree(self.store)  # then the store is gone, and putting it back stops half way
+        for rel in ["config", piece] + [r for r in full if r.startswith("keys/")]:
+            os.makedirs(os.path.dirname(os.path.join(self.store, rel)), exist_ok=True)
+            shutil.copyfile(os.path.join(self.copy, rel), os.path.join(self.store, rel))
+        stops_and_costs_nothing()
+        shutil.rmtree(self.store)
+        shutil.copytree(self.copy, self.store)  # all of it
+        self.night()
+        self.sh("verify")
+
+    def test_a_night_stopped_while_restic_was_removing_is_settled_by_the_next(self):
+        self.proven()
+        self.write("Photos/big.jpg", os.urandom(3_000_000))
+        self.night()
+        self.as_the_script_would()
+        with open(self.store + ".sent.json.pruning", "w", encoding="utf-8") as f:
+            json.dump(sorted(vbr.store_files(self.store)), f)
+        vbr.restic(self.store, self.command, "forget", "--keep-last", "1", "--prune", capture=True)  # then it died
+        self.night()
+        self.drop(later=8 * 86400, ask=lambda copy, paths: paths)
+        self.assertEqual(vbr.store_files(self.copy), vbr.store_files(self.store))
+        self.sh("verify")
 
     def test_a_damaged_piece_is_reported_and_a_lost_one_is_sent_again(self):
         self.proven()

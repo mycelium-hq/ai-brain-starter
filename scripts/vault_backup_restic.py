@@ -3,8 +3,8 @@
 
 The store restic writes to stays on this computer, outside every synced folder. Only its new files are copied to the
 backup folder, by exact path, so a normal night sends about what changed and the folder alone is a complete restic
-repository. What restic dropped leaves the folder on a later night, once everything that replaced it is there (and, in
-iCloud, uploaded; in other folders, a week later):
+repository. What restic itself was seen to drop leaves the folder on a later night, once everything that replaced it is
+there (and, in iCloud, uploaded; in other folders, a week later). A file the store merely lost stops the run:
 
     restic -r "<backup folder>/restic-store-<name>" restore latest:<vault path> --target <empty folder>
 
@@ -17,7 +17,9 @@ vault-backup.sh calls this. It never reads the passphrase: restic runs --passwor
 """
 # exit-contract: ENFORCING
 import argparse
+import contextlib
 import datetime
+import filecmp
 import fnmatch
 import glob
 import json
@@ -33,6 +35,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
 from _lib.safe_read import safe_read_bytes, safe_read_text  # noqa: E402
 HOLD_DAYS = 7  # where the folder cannot be asked what it has uploaded
+BIG = 64_000_000  # above this, a file and its restored copy are not both held in memory
 HOST = "vault-backup"  # one name for every night: a Mac changes its name, and old nights are counted per name
 SYNCED = ("/Library/Mobile Documents/", "/Library/CloudStorage/", "/Dropbox/", "/OneDrive", "/Google Drive/")
 # A restic repository is these. Copied in this order and removed in the reverse one, so the copy is whole at every
@@ -105,7 +108,7 @@ def _order(rel):
 def _load(path):
     read = safe_read_text(path, max_bytes=100_000_000, timeout=60)
     if not read.ok and read.status != "missing":  # taken as empty, everything would be sent again
-        raise Stop(f"could not read {path}: {read.status}")
+        raise Stop(f"could not read {path}: {read.status}. If that file is damaged, delete it and run again.")
     try:
         return json.loads(read.text or "{}")
     except ValueError:
@@ -150,23 +153,42 @@ def mirror(store, copy, listed_at, copy_file=shutil.copyfile):
     return added, added_bytes
 
 
+def note_dropped(store, listed_at):
+    """Add to the dropped list what restic itself removed since `.pruning` was written.
+
+    Only those names may ever leave the copy."""
+    before = _load(listed_at + ".pruning")
+    if not before:
+        return
+    have, sent = store_files(store), _load(listed_at)
+    dropped, now = _load(listed_at + ".dropped"), time.time()
+    for rel in before:
+        if rel in sent and rel not in have:
+            dropped.setdefault(rel, now)
+    _save(listed_at + ".dropped", dropped)
+    os.remove(listed_at + ".pruning")
+
+
+def lost(store, listed_at):
+    """Files the copy was given that the store no longer has, though restic did not remove them."""
+    have, dropped = store_files(store), _load(listed_at + ".dropped")
+    return [r for r in _load(listed_at) if r not in have and r not in dropped]
+
+
 def drop_old(store, copy, listed_at, ask=None, now=None):
     """Remove from `copy` what restic dropped from `store`, only once the copy can do without it.
 
     Called before tonight's backup, while the store is as the last night left it. Nothing goes unless every file the
     store holds is in the copy and, in iCloud, uploaded: uploads arrive in any order and a removal is quick. Where the
     folder cannot be asked, a dropped file also stays HOLD_DAYS. Returns what could not be removed."""
-    have, sent = store_files(store), _load(listed_at)
-    gone = sorted((r for r in sent if r not in have), key=_order, reverse=True)  # snapshots, then index, then data
-    now = time.time() if now is None else now
-    since = _load(listed_at + ".dropped")
-    since = {r: since.get(r, now) for r in gone}
-    _save(listed_at + ".dropped", since)
+    have, sent, dropped = store_files(store), _load(listed_at), _load(listed_at + ".dropped")
+    gone = sorted((r for r in dropped if r in sent and r not in have), key=_order, reverse=True)  # snapshots first
     if not gone or any(sent.get(r) != size or _size(os.path.join(copy, r)) != size for r, size in have.items()):
         return []
+    now = time.time() if now is None else now
     up = (ask or uploaded)(copy, [os.path.join(copy, r) for r in have])
     if up is None:
-        gone = [r for r in gone if now - since[r] >= HOLD_DAYS * 86400]
+        gone = [r for r in gone if now - dropped[r] >= HOLD_DAYS * 86400]
     elif len(up) < len(have):
         return []
     for rel in gone:
@@ -176,8 +198,9 @@ def drop_old(store, copy, listed_at, ask=None, now=None):
             pass
         except OSError as problem:  # stop here: what it depends on has to stay with it
             return [f"{rel}: {problem.strerror}"]
-        del sent[rel]
+        del sent[rel], dropped[rel]
         _save(listed_at, sent)
+        _save(listed_at + ".dropped", dropped)
     return []
 
 
@@ -237,11 +260,25 @@ def run(vault, store, copy, keep, command, excludes):
     if not os.path.isfile(os.path.join(store, "config")):
         if any(os.path.exists(os.path.join(copy, name)) for name in ("config", ".config.icloud")):
             raise Stop(f"the store on this computer is gone but its copy exists. Put it back first:  cp -R \"{copy}/.\" \"{store}\"")
+        for kind in ("", ".dropped", ".pruning"):  # notes about a store and a copy that are both gone
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(listed_at + kind)
         os.makedirs(store, mode=0o700, exist_ok=True)
         restic(store, command, "init", capture=True)
     else:
+        if os.path.isfile(listed_at + ".pruning"):  # cut short while restic was removing
+            restic(store, command, "unlock", capture=True)
+            restic(store, command, "check", capture=True)
+            note_dropped(store, listed_at)
+        missing = lost(store, listed_at)
+        if missing:
+            raise Stop(f"the store on this computer is missing {len(missing)} files its copy has, so nothing was changed."
+                       f" Put them back first:  cp -R \"{copy}/.\" \"{store}\"")
         for line in drop_old(store, copy, listed_at):
             print(f"WARN could not remove from the backup folder, will try again: {line}")
+        waiting = [t for t in _load(listed_at + ".dropped").values() if time.time() - t > 14 * 86400]
+        if waiting:
+            print(f"WARN {len(waiting)} old files have waited over two weeks to leave the backup folder (is it uploading?)")
     restic(store, command, "unlock", capture=True)  # a night cut short leaves its lock behind
     done = restic(store, command, "backup", "--json", "--host", HOST, *restic_excludes(vault, excludes), vault,
                   ok=(0, 3), capture=True)
@@ -251,8 +288,10 @@ def run(vault, store, copy, keep, command, excludes):
             restic(store, command, "forget", summary["snapshot_id"], capture=True)  # or it would push a good one out
         raise Stop("some files could not be read, so no night was saved or dropped: "
                    + " ".join(done.stderr.split())[-300:])
+    _save(listed_at + ".pruning", sorted(store_files(store)))
     restic(store, command, "forget", "--group-by", "paths", "--keep-last", str(keep), "--prune",
            "--max-unused", "20%", capture=True)  # repacking more often would send old pieces again
+    note_dropped(store, listed_at)
     restic(store, command, "check", capture=True)  # a damaged store must not replace a good copy
     added, added_bytes = mirror(store, copy, listed_at)
     lock.close()
@@ -288,9 +327,10 @@ def compare(vault, copy, command, excludes):
     taken = datetime.datetime.fromisoformat(when).timestamp()
     keep_in = os.path.expanduser("~/.cache/ai-brain-starter")
     os.makedirs(keep_in, exist_ok=True)
-    for left in glob.glob(os.path.join(glob.escape(keep_in), "restore-check-*")):
+    mine_only = f"restore-check-{os.path.basename(copy)}-"  # another vault may be checking at the same minute
+    for left in glob.glob(os.path.join(glob.escape(keep_in), glob.escape(mine_only) + "*")):
         shutil.rmtree(left, ignore_errors=True)  # a check that was killed leaves a readable copy
-    out = tempfile.mkdtemp(prefix="restore-check-", dir=keep_in)
+    out = tempfile.mkdtemp(prefix=mine_only, dir=keep_in)
 
     def inside(path):
         return os.path.relpath(path, vault).replace(os.sep, "/")
@@ -324,6 +364,8 @@ def compare(vault, copy, command, excludes):
                     continue
                 if stat.S_ISLNK(info.st_mode):
                     good = os.path.islink(back) and os.readlink(back) == os.readlink(path)
+                elif info.st_size > BIG:
+                    good = os.path.isfile(back) and filecmp.cmp(path, back, shallow=False)
                 else:
                     mine = content(path, info.st_size)
                     good = mine is not None and mine == content(back, info.st_size)
