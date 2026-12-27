@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""vault-backup.sh with restic, on real restic: what a member depends on after a broken computer (tickets#9182).
+
+Skipped, never passed, where restic is not installed.
+"""
+import glob
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "vault-backup.sh")
+spec = importlib.util.spec_from_file_location("vbr", os.path.join(HERE, "vault_backup_restic.py"))
+vbr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(vbr)
+
+
+@unittest.skipUnless(vbr.restic_path() and os.name != "nt", "restic is not installed")
+class Restic(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.vault, self.dest = os.path.join(self.tmp, "my vault"), os.path.join(self.tmp, "backups")
+        self.stores, self.conf = os.path.join(self.tmp, "stores"), os.path.join(self.tmp, "conf.json")
+        os.makedirs(self.dest)
+        for rel, data in (("Notes/día uno.md", b"uno"), ("Photos/big.jpg", os.urandom(3_000_000)),
+                          ("node_modules/x/y.js", b"cache"), ("Big Folder/out.txt", b"left out"),
+                          ("Notes/Big Folder/kept.txt", b"kept"), ("clip.MP4", b"video")):
+            self.write(rel, data)
+        os.symlink("Notes/día uno.md", os.path.join(self.vault, "link.md"))
+        passfile = os.path.join(self.tmp, "pass")
+        with open(passfile, "w", encoding="utf-8") as f:
+            f.write("test passphrase\n")
+        self.command = f'cat "{passfile}"'
+        with open(self.conf, "w", encoding="utf-8") as f:
+            json.dump({"vaults": {self.vault: {"dest": self.dest, "encrypt": True, "keep": 2, "keychain_account": "t",
+                                               "store_kind": f"file:{passfile}", "excludes": ["Big Folder"],
+                                               "exclude_exts": ["mp4"]}}}, f)
+        self.env = dict(os.environ, HOME=self.tmp, VAULT_BACKUP_CONF=self.conf, VAULT_BACKUP_STORE_DIR=self.stores,
+                        VAULT_BACKUP_MARKER=os.path.join(self.tmp, "marker"))
+        self.copy, self.store = os.path.join(self.dest, "restic-store-t"), os.path.join(self.stores, "t")
+        time.sleep(2.5)  # so the files are clearly older than the first night
+
+    def write(self, rel, data):
+        path = os.path.join(self.vault, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def sh(self, *args, ok=True):
+        done = subprocess.run(["bash", SCRIPT, *args, "--vault", self.vault], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=self.env, timeout=300)
+        if ok:
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done
+
+    def night(self):
+        out = self.sh("run").stdout
+        time.sleep(1.1)  # archives are named by the second
+        return out
+
+    def size(self, folder):
+        return sum(vbr.store_files(folder).values())
+
+    def archives(self):
+        return glob.glob(os.path.join(self.dest, "vault-backup-*"))
+
+    def restored(self):
+        out = os.path.join(self.tmp, "back")
+        shutil.rmtree(out, True)
+        env = dict(self.env, RESTIC_PASSWORD_COMMAND=self.command)
+        subprocess.run([vbr.restic_path(), "-r", self.copy, "restore", f"latest:{self.vault}", "--target", out],
+                       check=True, capture_output=True, env=env, timeout=300)
+        return out
+
+    def read(self, root, rel):
+        with open(os.path.join(root, rel), "rb") as f:
+            return f.read()
+
+    def proven(self):
+        self.sh("use", "trial")
+        self.assertIn("restic is proven", self.night())
+        self.sh("use", "restic")
+
+    def test_it_is_used_only_after_a_copy_was_restored_and_matched(self):
+        self.assertNotEqual(self.sh("use", "restic", ok=False).returncode, 0)
+        self.night()
+        self.assertEqual(len(self.archives()), 1)
+        self.assertFalse(os.path.exists(self.copy))  # nothing changes until asked
+        self.sh("use", "trial")
+        out = self.night()
+        self.assertIn("match the vault", out)
+        self.assertEqual(len(self.archives()), 2)  # the usual backup went on as before
+        self.sh("use", "restic")
+
+    def test_a_normal_night_sends_what_changed_and_the_copy_alone_restores_everything(self):
+        self.proven()
+        before, archives = self.size(self.copy), len(self.archives())
+        self.write("Notes/new.md", b"today")
+        self.night()
+        self.assertEqual(len(self.archives()), archives)  # no whole archive any more
+        self.assertLess(self.size(self.copy) - before, 200_000)  # not the 3 MB photo again
+        checking = importlib.util.spec_from_file_location("cvb", os.path.join(HERE, "check-vault-backup.py"))
+        checker = importlib.util.module_from_spec(checking)
+        checking.loader.exec_module(checker)
+        for archive in self.archives():
+            os.remove(archive)
+        with open(self.conf, encoding="utf-8") as f:
+            entry = json.load(f)["vaults"][self.vault]
+        self.assertLess(checker.check_vault_backup(entry), 1)  # not reported as a backup that stopped
+        shutil.rmtree(self.stores)  # the computer is gone
+        back = self.restored()
+        for rel in ("Notes/día uno.md", "Photos/big.jpg", "Notes/new.md", "Notes/Big Folder/kept.txt"):
+            self.assertEqual(self.read(back, rel), self.read(self.vault, rel), rel)
+        self.assertTrue(os.path.islink(os.path.join(back, "link.md")))
+        for rel in ("node_modules", "Big Folder/out.txt", "clip.MP4"):
+            self.assertFalse(os.path.exists(os.path.join(back, rel)), rel)
+        self.assertIn("gone but its copy exists", self.sh("run", ok=False).stderr)  # never started over on top of it
+
+    def test_old_nights_are_dropped_from_the_copy_too_and_the_rest_restores(self):
+        self.proven()
+        for n in range(4):
+            self.write("Photos/big.jpg", os.urandom(3_000_000))
+            self.night()
+        env = dict(self.env, RESTIC_PASSWORD_COMMAND=self.command)
+        listed = subprocess.run([vbr.restic_path(), "-r", self.copy, "snapshots", "--json", "--no-lock"],
+                                capture_output=True, check=True, env=env, timeout=300).stdout
+        self.assertEqual(len(json.loads(listed)), 2)
+        self.assertEqual(vbr.store_files(self.copy), vbr.store_files(self.store))
+        self.assertLess(self.size(self.copy), 10_000_000)  # the dropped photos left the copy
+        self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), self.read(self.vault, "Photos/big.jpg"))
+
+    def test_a_night_cut_short_leaves_the_night_before_restorable(self):
+        self.proven()
+        old = self.read(self.vault, "Photos/big.jpg")
+        self.write("Photos/big.jpg", os.urandom(3_000_000))
+        sent = []
+
+        def asleep(source, target):
+            if len(sent) == 1:
+                with open(target, "wb") as f:
+                    f.write(b"half")
+                raise OSError("the computer went to sleep")
+            sent.append(target)
+            shutil.copyfile(source, target)
+
+        env_before = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(env_before)))
+        os.environ["HOME"] = self.tmp
+        vbr.restic(self.store, self.command, "backup", "--host", vbr.HOST, self.vault, capture=True)
+        with self.assertRaises(OSError):
+            vbr.mirror(self.store, self.copy, self.store + ".sent.json", copy_file=asleep)
+        self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), old)
+        self.night()
+        self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), self.read(self.vault, "Photos/big.jpg"))
+
+    def test_a_damaged_piece_is_reported_and_a_lost_one_is_sent_again(self):
+        self.proven()
+        piece = max(glob.glob(os.path.join(self.copy, "data", "*", "*")), key=os.path.getsize)
+        with open(piece, "r+b") as f:
+            f.seek(os.path.getsize(piece) // 2)
+            f.write(b"\0" * 64)  # same size, wrong inside
+        done = self.sh("verify", ok=False)
+        self.assertNotEqual(done.returncode, 0, done.stdout)
+        os.remove(piece)
+        self.night()
+        self.sh("verify")
+
+    def test_the_store_may_not_lie_in_a_synced_folder(self):
+        self.sh("use", "trial")
+        self.env["VAULT_BACKUP_STORE_DIR"] = os.path.join(self.tmp, "Library", "Mobile Documents", "stores")
+        out = self.night()
+        self.assertIn("did not pass", out)
+        self.assertEqual(len(self.archives()), 1)  # the usual backup still happened
+        self.assertFalse(os.path.exists(self.copy))
+
+
+if __name__ == "__main__":
+    unittest.main()

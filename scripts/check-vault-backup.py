@@ -141,7 +141,16 @@ def check_vault_backup(conf_entry: dict | None) -> float | None:
     if not dest:
         return None
     stem = conf_entry.get("archive_stem") or "vault-backup"
-    return _archive_age_days(Path(dest).expanduser(), stem)
+    ages = [_archive_age_days(Path(dest).expanduser(), stem)]
+    if conf_entry.get("method") == "restic":  # no nightly archive then: the newest night in the restic copy counts
+        nights = Path(dest).expanduser() / f"restic-store-{conf_entry.get('keychain_account', '')}" / "snapshots"
+        try:
+            times = [night.stat().st_mtime for night in nights.iterdir()]
+        except OSError:
+            times = []
+        if times:
+            ages.append(max(0.0, (_now() - max(times)) / 86400.0))
+    return min((age for age in ages if age is not None), default=None)
 
 
 def check_time_machine() -> bool:
@@ -156,7 +165,7 @@ def check_time_machine() -> bool:
     try:
         out = subprocess.run(
             ["tmutil", "destinationinfo"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -179,14 +188,14 @@ def check_git_remote_pushed(vault: Path) -> bool:
     try:
         remotes = subprocess.run(
             ["git", "-C", str(vault), "remote"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
         )
         if remotes.returncode != 0 or not remotes.stdout.strip():
             return False
         # HEAD reachable from any remote-tracking branch == it has been pushed.
         contains = subprocess.run(
             ["git", "-C", str(vault), "branch", "-r", "--contains", "HEAD"],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
         )
         return contains.returncode == 0 and bool(contains.stdout.strip())
     except (OSError, subprocess.TimeoutExpired):
