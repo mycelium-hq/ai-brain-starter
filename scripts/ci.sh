@@ -1537,6 +1537,10 @@ echo "    OK - $unit_count scripts/ unit suite(s) passed"
 # fails the gate LOUD (the false-green class MYC-2922 closed for scripts/, MYC-2959
 # for hooks/+tests/). PY_DIRECT then runs the non-wrapped suites exactly once.
 PY_DIRECT=(
+  # One process for the checks around a shell command (tickets#1454): each made-up
+  # hook runs through its own shell line and through the runner, and they must mean
+  # the same; a crash or a hang is never a pass.
+  hooks/test_run_hooks_together.py
   # SessionStart restart witness for the auto-updater's deferred deploy
   # (MYC-4704 follow-up). Its ACTIVATION assertion is the only thing
   # proving the witness is not dead code: it has no hooks.json entry of
