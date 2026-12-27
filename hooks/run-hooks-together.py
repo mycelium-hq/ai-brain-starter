@@ -67,7 +67,7 @@ def _starts_as(exe):
     """The program an interpreter path ends up running: /usr/bin/python3 on a Mac is a stub for another one."""
     try:
         return subprocess.run([exe, "-c", "import sys; print(sys.executable)"], capture_output=True,
-                              text=True, timeout=60).stdout.strip()
+                              text=True, encoding="utf-8", errors="replace", timeout=60).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
 

@@ -77,7 +77,7 @@ class Together(unittest.TestCase):
         return WRAPPERS[wrapper].replace("{py}", PY).replace("{s}", os.path.join(self.root, script + ".py"))
 
     def alone(self, command, payload=None):
-        r = subprocess.run(["/bin/sh", "-c", command], input=payload or self.payload, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(["/bin/sh", "-c", command], input=payload or self.payload, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         return r.returncode, r.stdout, r.stderr
 
     def runner(self, entries, payload=None, event="PreToolUse"):
@@ -87,7 +87,7 @@ class Together(unittest.TestCase):
         with open(listed, "w") as f:
             json.dump({event: entries}, f)
         r = subprocess.run([PY, RUNNER, "run", event, "--list", listed], input=payload or self.payload,
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         return r.returncode, r.stdout, r.stderr
 
     def same(self, script, wrapper, payload=None):
@@ -265,7 +265,7 @@ class Switching(unittest.TestCase):
             settings, listed = os.path.join(root, "settings.json"), os.path.join(root, "list.json")
             with open(settings, "w") as f:
                 json.dump(self.settings(), f)
-            run = lambda *a: subprocess.run([PY, RUNNER, *a, "--settings", settings, "--list", listed], capture_output=True, text=True)
+            run = lambda *a: subprocess.run([PY, RUNNER, *a, "--settings", settings, "--list", listed], capture_output=True, text=True, encoding="utf-8", errors="replace")
             self.assertEqual(run("switch", "--dry-run").returncode, 0)
             self.assertEqual(sorted(os.listdir(root)), ["settings.json"])
             self.assertEqual(run("switch").returncode, 0)
@@ -308,7 +308,7 @@ class Installer(unittest.TestCase):
             settings = os.path.join(root, ".claude", "settings.json")
             os.makedirs(os.path.join(root, ".claude", "skills"))
             os.symlink(os.path.dirname(HERE), os.path.join(root, ".claude", "skills", "ai-brain-starter"))
-            run = lambda *a: subprocess.run([PY, *a], capture_output=True, text=True, env=env, timeout=300)
+            run = lambda *a: subprocess.run([PY, *a], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
             install = lambda *a: run(self.INSTALLER, "--settings", settings, "--quiet", *a)
             self.assertEqual(install().returncode, 0)
             _, plain = self.commands(root)
@@ -324,7 +324,7 @@ class Installer(unittest.TestCase):
             runner = together.installed_runner(os.path.join(root, ".claude", "hooks-together.json"))
             answer = subprocess.run(["/bin/sh", "-c", after_update["hooks"]["PreToolUse"][0]["hooks"][0]["command"]],
                                     input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "printenv"}, "cwd": root}),
-                                    capture_output=True, text=True, env=env, timeout=120)
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=120)
             self.assertTrue(os.path.isfile(runner))
             self.assertEqual(answer.returncode, 2, answer.stdout + answer.stderr)  # the env-dump guard, through the runner
             with open(settings) as f:
@@ -333,7 +333,7 @@ class Installer(unittest.TestCase):
             healed = run(os.path.join(hooks_dir, "scripts", "heal-journal-guard.py"))  # runs at every session start
             self.assertEqual(healed.returncode, 0, healed.stderr)
             behind = subprocess.run([PY, os.path.join(hooks_dir, "hooks", "surface-deployed-hooks-behind.py")], input="{}",
-                                    capture_output=True, text=True, env=env, timeout=120)
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=120)
             self.assertNotIn("not active", behind.stdout)
             with open(settings) as f:
                 self.assertEqual(f.read(), switched_text)
