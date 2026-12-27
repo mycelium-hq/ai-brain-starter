@@ -610,6 +610,39 @@ class Journal(unittest.TestCase):
                 self.answered()
                 self.assertCountEqual(quotes(self.entry()), kept)
 
+    def test_what_the_ai_wrote_before_a_second_message_is_never_deleted(self):
+        self.type(FIRST)
+        used = self.entries()[0]
+        self.ai_writes(used, self.entry() + "\nTexto de la respuesta.\n")
+        self.type(SECOND)  # while that answer is still running
+        self.hand_writes(used.with_name("Aparte.md"), "---\ntype: journal\ncreationDate: 2026-12-26T09:00\n---\n\nOtra cosa.\n")
+        self.answered()
+        self.assertIn("Texto de la respuesta.", text_of(used))
+        self.assertEqual(quotes(text_of(used)), [FIRST, SECOND])
+
+    def test_two_chats_in_two_entries_of_one_day_keep_apart(self):
+        self.session = "s-2"
+        self.type("/journal desde el otro chat")
+        first = self.entries()[0]
+        self.ai_writes(first, self.entry() + "\nTexto.\n")
+        second = first.with_name("2026-12-26 2.md")
+        self.hand_writes(second, "---\ntype: journal\ncreationDate: 2026-12-26T21:20\n---\n\nTexto.\n")
+        self.session = "s-1"
+        self.type("/journal " + FIRST)  # the day's newest entry
+        lock = self.home / ".claude" / "journal-words" / ".lock"
+        lock.write_text("", encoding="utf-8")
+        self.type(SECOND)
+        lock.unlink()
+        self.session = "s-2"
+        self.assertNotIn("systemMessage", self.type(THIRD), "nothing of this chat's was lost")
+        self.answered()
+        self.session = "s-1"
+        self.ask("leave")
+        self.session = "s-2"
+        self.answered()
+        self.assertEqual(quotes(text_of(first)), ["/journal desde el otro chat", THIRD])
+        self.assertEqual(quotes(text_of(second)), ["/journal " + FIRST])
+
     def test_a_cut_off_answer_is_still_said_after_a_busy_moment(self):
         self.type(FIRST)
         self.ai_writes(self.entries()[0], "---\ntype: journal\ncreationDate: 2026-12-26T21:10\n---\n\nTexto.\n")

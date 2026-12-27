@@ -560,7 +560,7 @@ def _deliver(waits: Path | None, note: dict, held: list = ()) -> tuple[Path, boo
         path, made = _put(note["day"], note["at"], came, journals, str(path) if path else None)
     if waits is not None:
         waits.unlink()
-    _tell_others("", note["day"], came, chat=note.get("chat"), entry=str(path))
+    _tell_others(note["day"], path, came, chat=note.get("chat"))
     return path, made
 
 
@@ -584,15 +584,34 @@ def _look(state: dict) -> None:
         state["held"] = quotes(_read(Path(state["entry"]))[0]) if state.get("entry") else []
 
 
-def _tell_others(session: str, day: str, came: list = (), went: str | None = None,
-                 chat: str | None = None, entry: str | None = None) -> None:
-    """Other chats look after the same entry: a message came into it, or was taken out. `chat`
-    typed it, and may not know its entry yet."""
+def _ours(state: dict) -> bool:
+    """Whether the entry is still just as this code left it: nobody else wrote in it. Asked before
+    a message goes in, or what the AI wrote meanwhile would count as ours, and could be deleted."""
+    with contextlib.suppress(OSError, ValueError, NotSaved):
+        return bool(state.get("made")) and _digest(_read(Path(state["entry"]))[0]) == state["made"]
+    return False
+
+
+def _in_use(entry: Path, other: dict) -> bool:
+    """Whether a chat writes in `entry`, or in one that is gone (renamed, or taken out): a day can
+    have two entries, and each chat looks after its own."""
+    own = other.get("entry")
+    if not own:
+        return False  # it looks once it has one
+    try:
+        return os.path.samefile(own, entry)
+    except OSError:
+        return not os.path.exists(own)
+
+
+def _tell_others(day: str, entry: Path, came: list = (), went: str | None = None, chat: str | None = None) -> None:
+    """The chats that look after `entry`: a message came into it, or was taken out. `chat` typed
+    it, and may not know its entry yet. The chat that is saving now writes its own record after."""
     for path, other in _others(day):
-        if path != _state_path(session) and other.get("held") is not None:
+        if path.name == chat and not other.get("entry"):
+            other["entry"] = str(entry)
+        if other.get("held") is not None and _in_use(entry, other):
             other["held"] += came
-            if path.name == chat:
-                other["entry"] = other.get("entry") or entry
             if went is not None:
                 other["held"] = _missing(other["held"], [["", went]])
             with contextlib.suppress(OSError):
@@ -723,6 +742,7 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
             waits = None
             with contextlib.suppress(OSError):
                 waits = _wait(note)
+            ours = _ours(state)
             for path, older in _waiting() if alone else ():  # in the order they were typed
                 if path != waits:
                     with contextlib.suppress(OSError, ValueError, NotSaved):
@@ -735,7 +755,7 @@ def keep(session: str, prompt: str, cwd: str | None, transcript: str | None = No
                 text = None
                 with contextlib.suppress(OSError, ValueError, NotSaved):
                     text = _read(path)[0]
-                untouched = text is not None and (made or bool(state.get("made")))
+                untouched = text is not None and (made or ours)
                 state.update(entry=str(path), made=_digest(text) if untouched else None, held=(state.get("held") or []) + came)
                 result["path"] = str(path)
             except (OSError, ValueError, NotSaved) as why:
@@ -809,7 +829,7 @@ def restore(session: str) -> str:
             back = _missing(lost["words"], quotes(_read(path)[0]) if path else [])
             if back:
                 path, _ = _put(lost["day"], now().strftime("%H:%M"), back, journals, str(path) if path else None)
-                _tell_others(session, lost["day"], back)
+                _tell_others(lost["day"], path, back)
             state["lost"].pop(0)
             _look(state)
             _save_state(session, state)
@@ -841,7 +861,7 @@ def leave(session: str) -> str:
                 entry.unlink()  # nothing else was ever in it
             else:
                 _write_entry(entry, without, windows)
-            _tell_others(session, state["day"], went=words)
+            _tell_others(state["day"], entry, went=words)
         _save_state(session, {**{key: state.get(key) for key in ("day", "last", "cwd", "transcript", "lost")}, "left": True})
         return "That message is out of the journal, and nothing more from this chat goes in until they journal again."
 
