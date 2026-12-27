@@ -97,6 +97,11 @@ class Restic(unittest.TestCase):
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(before)))
         os.environ.update(HOME=self.tmp, USERPROFILE=self.tmp)
 
+    def put_back(self, *rels):
+        for rel in rels:
+            os.makedirs(os.path.dirname(os.path.join(self.store, rel)), exist_ok=True)
+            shutil.copyfile(os.path.join(self.copy, rel), os.path.join(self.store, rel))
+
     def proven(self):
         self.sh("use", "trial")
         self.assertIn("restic is proven", self.night())
@@ -259,12 +264,10 @@ class Restic(unittest.TestCase):
         shutil.rmtree(self.store)  # then the store is gone, and putting it back stops half way
         self.assertIn("is gone but its copy exists", self.sh("run", ok=False).stderr)
         self.assertFalse(os.path.exists(pruning))
-        for rel in ["config", piece] + [r for r in full if r.startswith("keys/")]:
-            os.makedirs(os.path.dirname(os.path.join(self.store, rel)), exist_ok=True)
-            shutil.copyfile(os.path.join(self.copy, rel), os.path.join(self.store, rel))
+        self.put_back("config", piece, *[r for r in full if r.startswith("keys/")])
         stops_and_costs_nothing()
         shutil.rmtree(self.store)
-        shutil.copytree(self.copy, self.store)  # all of it
+        self.put_back(*full)  # all of it
         self.night()
         self.sh("verify")
 
