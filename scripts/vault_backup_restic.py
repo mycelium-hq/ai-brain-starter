@@ -2,8 +2,9 @@
 """Nightly backups that send only what changed, with restic (tickets#9182).
 
 The store restic writes to stays on this computer, outside every synced folder. Only its new files are copied to the
-backup folder, by exact path, and the ones restic dropped are removed there. So a normal night sends about what
-changed, and the backup folder alone is a complete restic repository:
+backup folder, by exact path, so a normal night sends about what changed and the folder alone is a complete restic
+repository. What restic dropped leaves the folder on a later night, once everything that replaced it is there (and, in
+iCloud, uploaded; in other folders, a week later):
 
     restic -r "<backup folder>/restic-store-<name>" restore latest:<vault path> --target <empty folder>
 
@@ -14,10 +15,11 @@ vault-backup.sh calls this. It never reads the passphrase: restic runs --passwor
     vault_backup_restic.py run     --vault V --store S --copy C --keep N --password-command CMD [--exclude=PATTERN]...
     vault_backup_restic.py compare --vault V --copy C --password-command CMD [--exclude=PATTERN]...
 """
+# exit-contract: ENFORCING
 import argparse
 import datetime
-import filecmp
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -26,7 +28,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+from _lib.safe_read import safe_read_bytes, safe_read_text  # noqa: E402
+HOLD_DAYS = 7  # where the folder cannot be asked what it has uploaded
 HOST = "vault-backup"  # one name for every night: a Mac changes its name, and old nights are counted per name
 SYNCED = ("/Library/Mobile Documents/", "/Library/CloudStorage/", "/Dropbox/", "/OneDrive", "/Google Drive/")
 # A restic repository is these. Copied in this order and removed in the reverse one, so the copy is whole at every
@@ -97,10 +103,12 @@ def _order(rel):
 
 
 def _load(path):
+    read = safe_read_text(path, max_bytes=100_000_000, timeout=60)
+    if not read.ok and read.status != "missing":  # taken as empty, everything would be sent again
+        raise Stop(f"could not read {path}: {read.status}")
     try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        return json.loads(read.text or "{}")
+    except ValueError:
         return {}
 
 
@@ -110,40 +118,67 @@ def _save(path, data):
     os.replace(path + ".tmp", path)
 
 
+def _size(path):
+    """A file iCloud freed still says its size."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return None
+
+
 def mirror(store, copy, listed_at, copy_file=shutil.copyfile):
-    """Make `copy` hold what `store` holds. `listed_at` records what was put there, since `copy` may not be listed."""
+    """Copy to `copy` what `store` holds and it lacks. Removes nothing (drop_old does).
+
+    `listed_at` records what was put there, since `copy` may not be listed."""
     have, sent = store_files(store), _load(listed_at)
     added = added_bytes = 0
     os.makedirs(copy, exist_ok=True)
     for rel in sorted(have, key=_order):
         target = os.path.join(copy, rel)
-        try:  # there and the right size (a file iCloud freed still says its size): nothing to send
-            if sent.get(rel) == have[rel] and os.path.getsize(target) == have[rel]:
-                continue
-        except OSError:
-            pass
+        if sent.get(rel) == have[rel] and _size(target) == have[rel]:
+            continue
         os.makedirs(os.path.dirname(target), exist_ok=True)
         partial = os.path.join(copy, ".partial-" + os.path.basename(rel))  # outside the repository's own folders
         copy_file(os.path.join(store, rel), partial)
-        if os.path.getsize(partial) != have[rel]:
+        if _size(partial) != have[rel]:
             raise Stop(f"the copy of {rel} came out the wrong size")
-        os.replace(partial, target)
-        sent[rel] = have[rel]
+        sent[rel] = have[rel]  # recorded before it is there: a file the record misses would stay for ever
         _save(listed_at, sent)
+        os.replace(partial, target)
         added += 1
         added_bytes += have[rel]
-    stuck = []
-    for rel in sorted((r for r in sent if r not in have), key=_order, reverse=True):
+    return added, added_bytes
+
+
+def drop_old(store, copy, listed_at, ask=None, now=None):
+    """Remove from `copy` what restic dropped from `store`, only once the copy can do without it.
+
+    Called before tonight's backup, while the store is as the last night left it. Nothing goes unless every file the
+    store holds is in the copy and, in iCloud, uploaded: uploads arrive in any order and a removal is quick. Where the
+    folder cannot be asked, a dropped file also stays HOLD_DAYS. Returns what could not be removed."""
+    have, sent = store_files(store), _load(listed_at)
+    gone = sorted((r for r in sent if r not in have), key=_order, reverse=True)  # snapshots, then index, then data
+    now = time.time() if now is None else now
+    since = _load(listed_at + ".dropped")
+    since = {r: since.get(r, now) for r in gone}
+    _save(listed_at + ".dropped", since)
+    if not gone or any(sent.get(r) != size or _size(os.path.join(copy, r)) != size for r, size in have.items()):
+        return []
+    up = (ask or uploaded)(copy, [os.path.join(copy, r) for r in have])
+    if up is None:
+        gone = [r for r in gone if now - since[r] >= HOLD_DAYS * 86400]
+    elif len(up) < len(have):
+        return []
+    for rel in gone:
         try:
             os.remove(os.path.join(copy, rel))
         except FileNotFoundError:
             pass
-        except OSError as problem:
-            stuck.append(f"{rel}: {problem.strerror}")
-            continue
+        except OSError as problem:  # stop here: what it depends on has to stay with it
+            return [f"{rel}: {problem.strerror}"]
         del sent[rel]
         _save(listed_at, sent)
-    return added, added_bytes, stuck
+    return []
 
 
 UPLOADED_JS = """ObjC.import('Foundation');
@@ -156,45 +191,73 @@ function run(argv) {
 }"""
 
 
-def free_uploaded(copy):
-    """Free the local copy of pieces iCloud says it has. Anything else stays on this computer."""
+def uploaded(copy, paths):
+    """The `paths` iCloud says it has, or None where that cannot be asked."""
     if sys.platform != "darwin" or "/Library/Mobile Documents/" not in os.path.realpath(copy) + "/":
-        return 0
-    pieces = [os.path.join(copy, rel) for rel in store_files(copy) if rel.startswith("data/")]
-    local = [p for p in pieces if os.stat(p).st_blocks]
-    freed = 0
-    for start in range(0, len(local), 100):
-        said = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", UPLOADED_JS, *local[start:start + 100]],
+        return None
+    there = []
+    for start in range(0, len(paths), 100):
+        said = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", UPLOADED_JS, *paths[start:start + 100]],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
-        for path in said.stdout.splitlines():
-            freed += subprocess.run(["/usr/bin/brctl", "evict", path], capture_output=True).returncode == 0
+        there += said.stdout.splitlines()
+    return there
+
+
+def free_uploaded(copy, listed_at):
+    """Free the local copy of pieces iCloud says it has. Anything else stays on this computer."""
+    pieces = [os.path.join(copy, r) for r in _load(listed_at) if r.startswith("data/")]  # never by listing the folder
+    local = [p for p in pieces if os.path.exists(p) and getattr(os.stat(p), "st_blocks", 0)]
+    freed = 0
+    for path in uploaded(copy, local) or []:
+        freed += subprocess.run(["/usr/bin/brctl", "evict", path], capture_output=True).returncode == 0
     return freed
+
+
+def one_at_a_time(lock_at):
+    """Held until the program ends."""
+    lock = open(lock_at, "a", encoding="utf-8")
+    try:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except ImportError:
+        pass
+    except OSError:
+        lock.close()
+        raise Stop("another backup of this vault is running")
+    return lock
 
 
 def run(vault, store, copy, keep, command, excludes):
     vault = os.path.realpath(vault)
     check_store_place(store, vault)
-    listed_at = store.rstrip("/\\") + ".sent.json"
+    store = store.rstrip("/\\")
+    listed_at = store + ".sent.json"
+    os.makedirs(os.path.dirname(store), exist_ok=True)
+    lock = one_at_a_time(store + ".lock")
     if not os.path.isfile(os.path.join(store, "config")):
-        if os.path.isfile(os.path.join(copy, "config")):
-            raise Stop(f"the store on this computer is gone but its copy exists. Put it back first:  cp -R \"{copy}\" \"{store}\"")
+        if any(os.path.exists(os.path.join(copy, name)) for name in ("config", ".config.icloud")):
+            raise Stop(f"the store on this computer is gone but its copy exists. Put it back first:  cp -R \"{copy}/.\" \"{store}\"")
         os.makedirs(store, mode=0o700, exist_ok=True)
         restic(store, command, "init", capture=True)
+    else:
+        for line in drop_old(store, copy, listed_at):
+            print(f"WARN could not remove from the backup folder, will try again: {line}")
     restic(store, command, "unlock", capture=True)  # a night cut short leaves its lock behind
-    # 3: some file could not be read. The rest is saved, as tar does today.
     done = restic(store, command, "backup", "--json", "--host", HOST, *restic_excludes(vault, excludes), vault,
                   ok=(0, 3), capture=True)
-    if done.returncode == 3:
-        print(f"WARN some files could not be read: {' '.join(done.stderr.split())[-300:]}")
-    new = next((json.loads(line).get("data_added", 0) for line in reversed(done.stdout.splitlines())
-                if '"summary"' in line), 0)
+    summary = next((json.loads(line) for line in reversed(done.stdout.splitlines()) if '"summary"' in line), {})
+    if done.returncode == 3:  # some file could not be read: like today's archive, the night does not count
+        if summary.get("snapshot_id"):
+            restic(store, command, "forget", summary["snapshot_id"], capture=True)  # or it would push a good one out
+        raise Stop("some files could not be read, so no night was saved or dropped: "
+                   + " ".join(done.stderr.split())[-300:])
     restic(store, command, "forget", "--group-by", "paths", "--keep-last", str(keep), "--prune",
            "--max-unused", "20%", capture=True)  # repacking more often would send old pieces again
     restic(store, command, "check", capture=True)  # a damaged store must not replace a good copy
-    added, added_bytes, stuck = mirror(store, copy, listed_at)
-    for line in stuck:
-        print(f"WARN could not remove from the backup folder, will try again: {line}")
-    print(f"OK   restic: {new / 1e6:.1f} MB new in the store, {added} files ({added_bytes / 1e6:.1f} MB) copied to the backup folder")
+    added, added_bytes = mirror(store, copy, listed_at)
+    lock.close()
+    print(f"OK   restic: {summary.get('data_added', 0) / 1e6:.1f} MB new in the store, "
+          f"{added} files ({added_bytes / 1e6:.1f} MB) copied to the backup folder")
 
 
 def _excluded(rel, excludes):
@@ -225,16 +288,30 @@ def compare(vault, copy, command, excludes):
     taken = datetime.datetime.fromisoformat(when).timestamp()
     keep_in = os.path.expanduser("~/.cache/ai-brain-starter")
     os.makedirs(keep_in, exist_ok=True)
+    for left in glob.glob(os.path.join(glob.escape(keep_in), "restore-check-*")):
+        shutil.rmtree(left, ignore_errors=True)  # a check that was killed leaves a readable copy
     out = tempfile.mkdtemp(prefix="restore-check-", dir=keep_in)
+
+    def inside(path):
+        return os.path.relpath(path, vault).replace(os.sep, "/")
+
+    def unread(problem):
+        raise Stop(f"could not look inside the vault: {problem.filename}: {problem.strerror}")
+
+    def content(path, size):
+        read = safe_read_bytes(path, max_bytes=size, timeout=600)
+        return read.data if read.ok else None
+
     try:
         restic(copy, command, "restore", f"latest:{vault}", "--no-lock", "--target", out, capture=True)
         same = changed = 0
         wrong = []
-        for folder, folders, names in os.walk(vault):
+        for folder, folders, names in os.walk(vault, onerror=unread):
+            folders[:] = [d for d in folders if not _excluded(inside(os.path.join(folder, d)), excludes)]
             links = [d for d in folders if os.path.islink(os.path.join(folder, d))]
             for name in names + links:
                 path = os.path.join(folder, name)
-                rel = os.path.relpath(path, vault).replace(os.sep, "/")
+                rel = inside(path)
                 info = os.lstat(path)
                 if _excluded(rel, excludes) or not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
                     continue
@@ -248,13 +325,14 @@ def compare(vault, copy, command, excludes):
                 if stat.S_ISLNK(info.st_mode):
                     good = os.path.islink(back) and os.readlink(back) == os.readlink(path)
                 else:
-                    good = os.path.isfile(back) and filecmp.cmp(path, back, shallow=False)
+                    mine = content(path, info.st_size)
+                    good = mine is not None and mine == content(back, info.st_size)
                 same += good
                 if not good:
                     wrong.append(rel)
         if wrong or not same:
-            raise Stop(f"the restore does NOT match the vault: {len(wrong)} files differ or are missing, {same} match. "
-                       f"First: {wrong[:5]}")
+            raise Stop(f"the restore does NOT match the vault: {len(wrong)} files differ, are missing or could not be "
+                       f"read, {same} match. First: {wrong[:5]}")
         print(f"OK   restored from the backup folder alone: {same} files match the vault ({changed} changed since).")
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -279,7 +357,7 @@ def main(argv=None):
         elif a.action == "compare":
             compare(a.vault, a.copy, a.password_command, a.exclude)
         else:
-            print(f"OK   freed {free_uploaded(a.copy)} uploaded pieces")
+            print(f"OK   freed {free_uploaded(a.copy, a.store.rstrip(chr(47)) + '.sent.json')} uploaded pieces")
     except (Stop, OSError) as problem:
         print(f"ERROR {problem}", file=sys.stderr)
         return 1

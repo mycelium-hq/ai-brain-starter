@@ -83,6 +83,20 @@ class Restic(unittest.TestCase):
         with open(os.path.join(root, rel), "rb") as f:
             return f.read()
 
+    def nights_listed(self):
+        env = dict(self.env, RESTIC_PASSWORD_COMMAND=self.command)
+        return json.loads(subprocess.run([vbr.restic_path(), "-r", self.copy, "snapshots", "--json", "--no-lock"],
+                                         capture_output=True, check=True, env=env, timeout=300).stdout)
+
+    def drop(self, later=0, ask=lambda copy, paths: None):
+        return vbr.drop_old(self.store, self.copy, self.store + ".sent.json", ask=ask, now=time.time() + later)
+
+    def as_the_script_would(self):
+        """For calling the module directly: it finds the excludes and HOME where the script would."""
+        before = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(before)))
+        os.environ["HOME"] = self.tmp
+
     def proven(self):
         self.sh("use", "trial")
         self.assertIn("restic is proven", self.night())
@@ -123,18 +137,79 @@ class Restic(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(back, rel)), rel)
         self.assertIn("gone but its copy exists", self.sh("run", ok=False).stderr)  # never started over on top of it
 
-    def test_old_nights_are_dropped_from_the_copy_too_and_the_rest_restores(self):
+    def test_old_nights_leave_the_copy_only_when_it_can_do_without_them(self):
         self.proven()
-        for n in range(4):
+        for _ in range(4):
             self.write("Photos/big.jpg", os.urandom(3_000_000))
             self.night()
-        env = dict(self.env, RESTIC_PASSWORD_COMMAND=self.command)
-        listed = subprocess.run([vbr.restic_path(), "-r", self.copy, "snapshots", "--json", "--no-lock"],
-                                capture_output=True, check=True, env=env, timeout=300).stdout
-        self.assertEqual(len(json.loads(listed)), 2)
+        self.as_the_script_would()
+        self.assertEqual(len(vbr.store_files(self.store)) < len(vbr.store_files(self.copy)), True)  # still held
+        full = vbr.store_files(self.copy)
+        week = 8 * 86400
+        self.drop()  # writes down when they were first seen as dropped
+        self.drop()
+        self.assertEqual(vbr.store_files(self.copy), full)  # a folder that cannot be asked: not before a week
+        self.assertEqual(self.drop(later=week, ask=lambda copy, paths: []), [])
+        self.assertEqual(vbr.store_files(self.copy), full)  # iCloud has not uploaded what replaced them
+        lacking = max((r for r in vbr.store_files(self.store) if r.startswith("data/")), key=len)
+        os.rename(os.path.join(self.copy, lacking), os.path.join(self.tmp, "aside"))
+        self.drop(later=week)
+        self.assertEqual(len(vbr.store_files(self.copy)), len(full) - 1)  # a copy that lacks a piece loses nothing more
+        os.rename(os.path.join(self.tmp, "aside"), os.path.join(self.copy, lacking))
+        self.drop(ask=lambda copy, paths: paths)  # iCloud says all of it is up: no waiting
         self.assertEqual(vbr.store_files(self.copy), vbr.store_files(self.store))
-        self.assertLess(self.size(self.copy), 10_000_000)  # the dropped photos left the copy
+        self.assertEqual(len(self.nights_listed()), 2)
+        env = dict(self.env, RESTIC_PASSWORD_COMMAND=self.command)
+        subprocess.run([vbr.restic_path(), "-r", self.copy, "check", "--read-data", "--no-lock"], check=True,
+                       capture_output=True, env=env, timeout=300)
         self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), self.read(self.vault, "Photos/big.jpg"))
+
+    def test_the_nightly_run_removes_what_has_waited_long_enough(self):
+        self.proven()
+        for _ in range(4):
+            self.write("Photos/big.jpg", os.urandom(3_000_000))
+            self.night()
+        held = self.size(self.copy)
+        with open(self.store + ".sent.json.dropped", encoding="utf-8") as f:
+            seen = json.load(f)
+        with open(self.store + ".sent.json.dropped", "w", encoding="utf-8") as f:
+            json.dump({rel: 0 for rel in seen}, f)
+        self.night()
+        self.assertLess(self.size(self.copy), held)
+        self.sh("verify")
+
+    @unittest.skipIf(getattr(os, "geteuid", lambda: 0)() == 0, "root reads and removes everything")
+    def test_a_refused_removal_keeps_what_depends_on_it(self):
+        self.proven()
+        for _ in range(3):
+            self.write("Photos/big.jpg", os.urandom(3_000_000))
+            self.night()
+        self.as_the_script_would()
+        full = vbr.store_files(self.copy)
+        nights = os.path.join(self.copy, "snapshots")
+        os.chmod(nights, 0o500)
+        self.addCleanup(os.chmod, nights, 0o700)
+        self.assertTrue(self.drop(ask=lambda copy, paths: paths))  # says what it could not remove
+        self.assertEqual(vbr.store_files(self.copy), full)  # and nothing those nights need is gone
+
+    @unittest.skipIf(getattr(os, "geteuid", lambda: 0)() == 0, "root reads and removes everything")
+    def test_a_night_with_an_unreadable_folder_does_not_count_and_costs_no_old_night(self):
+        self.proven()
+        self.write("Notes/more.md", b"x")
+        self.night()
+        nights = sorted(n["id"] for n in self.nights_listed())
+        locked = os.path.join(self.vault, "Photos")
+        os.chmod(locked, 0)
+        self.addCleanup(os.chmod, locked, 0o700)
+        for _ in range(3):  # more than keep
+            done = self.sh("run", ok=False)
+            self.assertNotEqual(done.returncode, 0, done.stdout)
+            self.assertIn("could not be read", done.stderr)
+        self.assertEqual(sorted(n["id"] for n in self.nights_listed()), nights)
+        self.assertNotEqual(self.sh("verify", ok=False).returncode, 0)  # nor does a check skip over it
+        os.chmod(locked, 0o700)
+        self.night()
+        self.assertTrue(os.path.isfile(os.path.join(self.restored(), "Photos/big.jpg")))
 
     def test_a_night_cut_short_leaves_the_night_before_restorable(self):
         self.proven()
@@ -150,13 +225,14 @@ class Restic(unittest.TestCase):
             sent.append(target)
             shutil.copyfile(source, target)
 
-        env_before = dict(os.environ)
-        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(env_before)))
-        os.environ["HOME"] = self.tmp
+        self.as_the_script_would()
         vbr.restic(self.store, self.command, "backup", "--host", vbr.HOST, self.vault, capture=True)
         with self.assertRaises(OSError):
             vbr.mirror(self.store, self.copy, self.store + ".sent.json", copy_file=asleep)
         self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), old)
+        kept = vbr.store_files(self.copy)
+        self.drop(later=8 * 86400, ask=lambda copy, paths: paths)
+        self.assertEqual(vbr.store_files(self.copy), kept)  # the store is ahead of the copy: nothing is removed
         self.night()
         self.assertEqual(self.read(self.restored(), "Photos/big.jpg"), self.read(self.vault, "Photos/big.jpg"))
 

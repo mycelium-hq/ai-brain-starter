@@ -145,7 +145,7 @@ def check_vault_backup(conf_entry: dict | None) -> float | None:
     if conf_entry.get("method") == "restic":  # no nightly archive then: the newest night in the restic copy counts
         nights = Path(dest).expanduser() / f"restic-store-{conf_entry.get('keychain_account', '')}" / "snapshots"
         try:
-            times = [night.stat().st_mtime for night in nights.iterdir()]
+            times = [night.stat().st_mtime for night in nights.iterdir() if len(night.name) == 64]  # not .DS_Store
         except OSError:
             times = []
         if times:

@@ -216,7 +216,7 @@ python3 ~/.claude/skills/ai-brain-starter/scripts/check-vault-backup.py "<vault-
 
 Every night the usual backup writes the whole vault again. With photos in it,
 that can be gigabytes uploaded for a few changed notes. With
-[restic](https://restic.net) installed (`brew install restic`) and an encrypted
+[restic](https://restic.net) 0.16 or newer installed (`brew install restic`) and an encrypted
 backup already set up:
 
 ```bash
@@ -227,8 +227,13 @@ bash vault-backup.sh use restic --vault "<vault-path>"   # only after it said "r
 
 restic's store stays on this computer, outside every synced folder
 (`~/.local/share/ai-brain-starter/backup-store`). Its new files are copied to
-your backup folder, in `restic-store-<name>`. Old nights are dropped by `--keep`.
-Your passphrase is the same one, so keep it somewhere that survives this computer.
+your backup folder, in `restic-store-<name>`. Old nights are dropped by `--keep`;
+their files leave the folder later, once what replaced them has uploaded (iCloud)
+or after a week (other folders). Run the trial yourself: on a Mac the nightly job
+may not list iCloud Drive, so it cannot restore-check there.
+A night on which any file could not be read does not count, as today.
+Your passphrase is the same one, so keep it somewhere that survives this computer,
+and use plain letters and numbers: macOS hands accents to restic in another form.
 
 **After a lost or broken computer**, that folder alone is enough, on any machine
 with restic. It asks for the passphrase:
