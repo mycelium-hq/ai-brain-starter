@@ -107,6 +107,16 @@ def _read_json(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _read_settings(path: Path) -> dict:
+    """settings.json with any checks that run-hooks-together.py moved into its list read back where they were, so a
+    moved guard counts as wired."""
+    settings = _read_json(path)
+    try:
+        return _load_installer(clone_root())._as_before_switching(path, settings)[0]
+    except Exception:
+        return settings
+
+
 def _settings_unreadable(path: Path) -> bool:
     """True iff the file EXISTS but does not parse as a JSON object.
 
@@ -440,6 +450,10 @@ def repair_registration(settings_path: Path, clone: Path) -> bool:
         if ihul._is_windows():
             minimal, _skipped = ihul.platformize_template_for_windows(minimal)
         existing = _read_json(settings_path) if settings_path.is_file() else {}
+        view = _read_settings(settings_path) if existing else existing
+        if view != existing:  # some checks run through run-hooks-together: adding those again would run them twice
+            have = healthy_matchers(view)
+            minimal["hooks"]["PreToolUse"] = [g for g in minimal["hooks"]["PreToolUse"] if g.get("matcher") not in have]
         merged, summary = ihul.merge_hooks(existing, minimal)
         if not summary.get("added") and not summary.get("updated"):
             return False  # already in sync
@@ -452,7 +466,7 @@ def repair_registration(settings_path: Path, clone: Path) -> bool:
 def _preflight_present(vault: str) -> bool:
     """True if journal-preflight.py is in the vault's meta scripts. Success is measured on
     the TARGET, never the subprocess exit code."""
-    resolved = vault or resolve_vault(_read_json(Path.home() / ".claude" / "settings.json"))
+    resolved = vault or resolve_vault(_read_settings(Path.home() / ".claude" / "settings.json"))
     if not resolved:
         return False
     for meta in ("⚙️ Meta", "Meta"):
@@ -551,7 +565,7 @@ def run_session_start() -> None:
     try:
         clone = clone_root()
         settings_path = Path.home() / ".claude" / "settings.json"
-        settings = _read_json(settings_path)
+        settings = _read_settings(settings_path)
         # The vault a person named, as --find-vault answers it.
         # vault-root-ok: only asks whether it is set; resolve_vault() reads it.
         named = "" if os.environ.get("VAULT_ROOT") else _recorded_vault()
@@ -652,7 +666,7 @@ def cmd_check_only(args) -> int:
         Path(args.settings).expanduser() if args.settings
         else Path.home() / ".claude" / "settings.json"
     )
-    report = diagnose(_read_json(settings_path), clone, args.vault)
+    report = diagnose(_read_settings(settings_path), clone, args.vault)
     gap = has_gap(report)
     print(
         "GAP" if gap else "OK",
@@ -676,7 +690,7 @@ def cmd_heal_now(args) -> int:
         Path(args.settings).expanduser() if args.settings
         else Path.home() / ".claude" / "settings.json"
     )
-    settings = _read_json(settings_path)
+    settings = _read_settings(settings_path)
     # --vault threads into the DIAGNOSIS too, not just the repair below. Before
     # MYC-3875 it reached only repair_preflight(), so the check could answer
     # 'no-vault' about one vault while the repair targeted another -- and since
@@ -885,7 +899,7 @@ def main() -> int:
     if args.self_test:
         return self_test()
     if args.find_vault:
-        settings = _read_json(Path.home() / ".claude" / "settings.json")
+        settings = _read_settings(Path.home() / ".claude" / "settings.json")
         # The record first: it is what a person named last, and the installed hooks can
         # still point at the vault they moved out of.
         print(_recorded_vault() or resolve_vault(settings) or _discover_vault())

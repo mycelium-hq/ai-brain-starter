@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -2118,6 +2119,30 @@ def backup_settings(settings_path: Path) -> Path | None:
         return None
 
 
+def _hooks_together(settings_path: Path):
+    """run-hooks-together.py, the one entry that runs the shell-command checks in one process (tickets#1454):
+    this kit's copy, or the one the switch put beside the settings."""
+    path = Path(__file__).resolve().parents[1] / "hooks" / "run-hooks-together.py"
+    if not path.is_file():
+        path = settings_path.parent / "hooks-together" / "run-hooks-together.py"
+    spec = importlib.util.spec_from_file_location("run_hooks_together", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _as_before_switching(settings_path: Path, settings):
+    """(the settings with each listed check back in its own entry, whether they were switched). The rest of this
+    installer reads that view, so it neither adds a listed check a second time nor misses it on removal."""
+    if not isinstance(settings, dict) or not _settings_shape_ok(settings) \
+            or "run-hooks-together.py" not in json.dumps(settings):
+        return settings, False
+    together = _hooks_together(settings_path)
+    if not together.is_switched(settings):
+        return settings, False
+    return together.restored(settings, together.read_list(str(settings_path.parent / "hooks-together.json"))), True
+
+
 def write_settings_with_verify(settings_path: Path, settings: dict, backup: Path | None) -> bool:
     """Write settings.json, verify it parses, rollback on failure.
 
@@ -2519,6 +2544,11 @@ def main() -> int:
                 return 2
         elif not args.quiet:
             print(f"NOTE: {settings_path} does not exist — nothing is wired yet.")
+        try:
+            current = _as_before_switching(settings_path, current)[0]
+        except ValueError as problem:
+            print(f"ERROR: {problem}", file=sys.stderr)
+            return 2
         return run_verification(
             current, fail_on_missing=args.fail_on_missing,
             template=_load_shipped_template(Path(args.hooks_source) if args.hooks_source else None,
@@ -2612,6 +2642,13 @@ def main() -> int:
             print(f"ERROR: cannot read {settings_path}: {e}", file=sys.stderr)
             print("Refusing to proceed. Nothing was changed.", file=sys.stderr)
             return 2
+
+    try:
+        existing, switched_on = _as_before_switching(settings_path, existing)
+    except ValueError as problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 2
+    together_list = settings_path.parent / "hooks-together.json"
 
     # Uninstall counts from here: with_script_names drops dead commands of ours,
     # and dropping them is a removal too.
@@ -2773,7 +2810,13 @@ def main() -> int:
         return 0
 
     backup = backup_settings(settings_path)
-    if write_settings_with_verify(settings_path, merged, backup):
+    to_write = merged
+    if switched_on:  # keep them switched, with anything this run added moved into the list
+        together = _hooks_together(settings_path)
+        to_write, listed = together.switched(merged, {}, str(together_list))
+        together.write_json(str(together_list), listed)
+        together.install_runner(str(together_list))
+    if write_settings_with_verify(settings_path, to_write, backup):
         if not args.quiet:
             print(f"\nWrote {settings_path}")
             if backup:

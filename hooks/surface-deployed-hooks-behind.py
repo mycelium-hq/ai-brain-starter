@@ -418,6 +418,10 @@ def _drift_message() -> str | None:
     # No committed source or no deployed target -> cannot prove drift -> silent.
     if template is None or settings is None:
         return None
+    try:  # a check that run-hooks-together.py moved into its list is still deployed
+        settings = installer._as_before_switching(settings_path, settings)[0]
+    except Exception:
+        pass
 
     # On Windows the installer drops hooks that are a bare .sh with no .py
     # (install-hooks-user-level.py, Windows rewrite), so never demand those there.
