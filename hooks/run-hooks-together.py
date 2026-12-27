@@ -76,6 +76,9 @@ def _child(plan, fds, held):
     """Inside the fork: become the script, as `python3 script` would."""
     for target, fd in enumerate(fds):
         os.dup2(fd, target)
+    for fd in fds:  # the originals too, or a process the check leaves behind keeps its pipes open
+        if fd > 2:
+            os.close(fd)
     # This check's own parent ends and every earlier check's pipes came along with the fork. Held open, one
     # check never sees the end of another's input until this one exits, and a hang here would take its answer too.
     for fd in held:
