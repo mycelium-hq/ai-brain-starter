@@ -171,7 +171,7 @@ deep_work: X                # blocks completed today
 [If they mentioned anything worth celebrating or a pattern worth noting, include a brief reflection — but in THEIR voice, not yours.]
 
 ### My responses to the panel (verbatim, every message I typed back in this session)
-*Required by the verbatim-capture rule. Every message the user typed during this journal session, word-for-word, in chronological order. Do not paraphrase, do not trim, do not fix typos. Each message gets a short italic context label, then the message as a blockquote.*
+*Required by the verbatim-capture rule. Every message the user typed during this journal session, word-for-word, in chronological order. Do not paraphrase, do not trim, do not fix typos. Each message is a blockquote under a short italic line: the time, or what it was about. When code keeps their words (a `[journal words]` note), leave this section to it.*
 
 *On [what this message was about]:*
 > [verbatim message 1]

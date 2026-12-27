@@ -277,7 +277,35 @@ def _maybe_sync_wearables(db, today: date) -> list[str]:
     return parts
 
 
+def _keep_journal_words() -> bool:
+    """The turn just ended: a message that dropped out of the entry goes back in, and one that
+    could not be saved is tried again (hooks/_lib/journal_words.py). True when it had to say
+    that something is not in the journal. Runs here because this is the Stop hook a journal already has, and the
+    Stop budget is full. No bypass: it is the person's own writing."""
+    try:
+        session = str(json.load(sys.stdin).get("session_id") or "")
+    except (ValueError, AttributeError):
+        return False
+    if not session:
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "_lib"))
+    try:
+        import journal_words
+        error = journal_words.check(session)
+    except Exception as why:  # noqa: BLE001 - said, not swallowed
+        error = f"{type(why).__name__}: {why}"
+    if not error:
+        return False
+    print(json.dumps({"continue": True, "systemMessage": (
+        f"Something you wrote may not be in your journal yet ({error}). It is still in the chat where you wrote it, and "
+        "it is tried again with your next message.\nPuede que algo de lo que escribiste todavía no esté en tu diario. Sigue en "
+        "el chat donde lo escribiste, y se vuelve a intentar con tu próximo mensaje.")}))
+    return True
+
+
 def main() -> int:
+    if _keep_journal_words():
+        return 0
     if os.environ.get("COACH_AUTO_PRESCRIBE_BYPASS") == "1":
         _emit_silent()
         return 0
