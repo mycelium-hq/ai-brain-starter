@@ -181,8 +181,11 @@ def drop_old(store, copy, listed_at, ask=None, now=None):
     Called before tonight's backup, while the store is as the last night left it. Nothing goes unless every file the
     store holds is in the copy and, in iCloud, uploaded: uploads arrive in any order and a removal is quick. Where the
     folder cannot be asked, a dropped file also stays HOLD_DAYS. Returns what could not be removed."""
-    have, sent, dropped = store_files(store), _load(listed_at), _load(listed_at + ".dropped")
-    gone = sorted((r for r in dropped if r in sent and r not in have), key=_order, reverse=True)  # snapshots first
+    have, sent, listed = store_files(store), _load(listed_at), _load(listed_at + ".dropped")
+    dropped = {r: t for r, t in listed.items() if r in sent and r not in have}  # one put back is not dropped
+    if dropped != listed:
+        _save(listed_at + ".dropped", dropped)
+    gone = sorted(dropped, key=_order, reverse=True)  # snapshots first
     if not gone or any(sent.get(r) != size or _size(os.path.join(copy, r)) != size for r, size in have.items()):
         return []
     now = time.time() if now is None else now
@@ -258,8 +261,10 @@ def run(vault, store, copy, keep, command, excludes):
     os.makedirs(os.path.dirname(store), exist_ok=True)
     lock = one_at_a_time(store + ".lock")
     if not os.path.isfile(os.path.join(store, "config")):
-        if any(os.path.exists(os.path.join(copy, name)) for name in ("config", ".config.icloud")):
-            raise Stop(f"the store on this computer is gone but its copy exists. Put it back first:  cp -R \"{copy}/.\" \"{store}\"")
+        if any(os.path.exists(os.path.join(copy, name)) for name in ORDER + (".config.icloud",)):
+            with contextlib.suppress(FileNotFoundError):  # a store put back is not the one restic was pruning
+                os.remove(listed_at + ".pruning")
+            raise Stop(f"the store on this computer is gone but its copy exists. Put it back first:  cp -Rf \"{copy}/.\" \"{store}\"")
         for kind in ("", ".dropped", ".pruning"):  # notes about a store and a copy that are both gone
             with contextlib.suppress(FileNotFoundError):
                 os.remove(listed_at + kind)
@@ -273,7 +278,7 @@ def run(vault, store, copy, keep, command, excludes):
         missing = lost(store, listed_at)
         if missing:
             raise Stop(f"the store on this computer is missing {len(missing)} files its copy has, so nothing was changed."
-                       f" Put them back first:  cp -R \"{copy}/.\" \"{store}\"")
+                       f" Put them back first:  cp -Rf \"{copy}/.\" \"{store}\"")
         for line in drop_old(store, copy, listed_at):
             print(f"WARN could not remove from the backup folder, will try again: {line}")
         waiting = [t for t in _load(listed_at + ".dropped").values() if time.time() - t > 14 * 86400]

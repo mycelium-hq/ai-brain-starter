@@ -253,7 +253,12 @@ class Restic(unittest.TestCase):
         piece = next(r for r in full if r.startswith("data/"))
         os.remove(os.path.join(self.store, piece))
         stops_and_costs_nothing()
+        pruning = self.store + ".sent.json.pruning"
+        with open(pruning, "w", encoding="utf-8") as f:  # a night was cut while restic was removing,
+            json.dump(sorted(full), f)
         shutil.rmtree(self.store)  # then the store is gone, and putting it back stops half way
+        self.assertIn("is gone but its copy exists", self.sh("run", ok=False).stderr)
+        self.assertFalse(os.path.exists(pruning))
         for rel in ["config", piece] + [r for r in full if r.startswith("keys/")]:
             os.makedirs(os.path.dirname(os.path.join(self.store, rel)), exist_ok=True)
             shutil.copyfile(os.path.join(self.copy, rel), os.path.join(self.store, rel))
