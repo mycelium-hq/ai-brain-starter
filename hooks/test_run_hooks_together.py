@@ -142,10 +142,29 @@ class Together(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("hang.py did not finish", out)
 
+    def test_a_hang_after_a_guard_that_reads_its_input_does_not_lose_the_block(self):
+        with open(os.path.join(self.root, "reader.py"), "w") as f:
+            f.write("import sys,json\njson.load(sys.stdin)\nprint('no: rule C', file=sys.stderr)\nsys.exit(2)\n")
+        with open(os.path.join(self.root, "hang.py"), "w") as f:
+            f.write("import time\ntime.sleep(60)\n")
+        code, out, err = self.runner([{"command": self.line("reader", "guarded"), "timeout": 3},
+                                      {"command": self.line("hang", "guarded"), "timeout": 3}])
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("rule C", err)
+        self.assertNotIn("reader.py did not finish", out)
+
+    def test_an_answer_of_the_wrong_shape_does_not_lose_the_others(self):
+        with open(os.path.join(self.root, "odd.py"), "w") as f:
+            f.write("print('{\"systemMessage\": {\"a\": 1}, \"hookSpecificOutput\": [1], \"reason\": 5}')\n")
+        code, out, err = self.runner([{"command": self.line(s, "guarded")} for s in ("odd", "block2", "warn")])
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("rule A", err)
+        self.assertIn("saw ls", out)
+
     def test_checks_run_side_by_side(self):
         for i in range(6):
             with open(os.path.join(self.root, f"slow{i}.py"), "w") as f:
-                f.write("import time\ntime.sleep(1)\n")
+                f.write("import sys,time\nsys.stdin.read()\ntime.sleep(1)\n")
         started = time.monotonic()
         self.runner([{"command": self.line(f"slow{i}", "guarded")} for i in range(6)])
         self.assertLess(time.monotonic() - started, 4)
@@ -250,9 +269,21 @@ class Switching(unittest.TestCase):
             self.assertEqual(run("switch", "--dry-run").returncode, 0)
             self.assertEqual(sorted(os.listdir(root)), ["settings.json"])
             self.assertEqual(run("switch").returncode, 0)
-            self.assertTrue([f for f in os.listdir(root) if f.startswith("settings.json.before-hooks-together")])
+            time.sleep(1.1)  # copies are named by the second
+            self.assertEqual(run("switch").returncode, 0)
+            before = sorted(f for f in os.listdir(root) if f.startswith("settings.json.before-hooks-together"))
+            with open(os.path.join(root, before[-1])) as f:  # the copy the runner's message names: the unswitched one
+                self.assertEqual(json.load(f), self.settings())
+            os.rename(listed, listed + ".away")
+            with open(settings) as f:
+                switched = f.read()
+            for action in ("restore", "switch"):  # with no list, neither may write "no checks"
+                self.assertEqual(run(action).returncode, 1, action)
+            with open(settings) as f:
+                self.assertEqual(f.read(), switched)
+            os.rename(listed + ".away", listed)
             self.assertEqual(run("restore").returncode, 0)
-            self.assertFalse(os.path.exists(listed))
+            self.assertTrue(os.path.exists(listed))  # a session still on the old line reads it
 
 
 @unittest.skipUnless(hasattr(os, "fork"), "the runner is Unix only: it forks")
@@ -296,13 +327,28 @@ class Installer(unittest.TestCase):
                                     capture_output=True, text=True, env=env, timeout=120)
             self.assertTrue(os.path.isfile(runner))
             self.assertEqual(answer.returncode, 2, answer.stdout + answer.stderr)  # the env-dump guard, through the runner
+            with open(settings) as f:
+                switched_text = f.read()
+            hooks_dir = os.path.join(HERE, "..")
+            healed = run(os.path.join(hooks_dir, "scripts", "heal-journal-guard.py"))  # runs at every session start
+            self.assertEqual(healed.returncode, 0, healed.stderr)
+            behind = subprocess.run([PY, os.path.join(hooks_dir, "hooks", "surface-deployed-hooks-behind.py")], input="{}",
+                                    capture_output=True, text=True, env=env, timeout=120)
+            self.assertNotIn("not active", behind.stdout)
+            with open(settings) as f:
+                self.assertEqual(f.read(), switched_text)
+            listed = os.path.join(root, ".claude", "hooks-together.json")
+            os.rename(listed, listed + ".away")
+            self.assertEqual(install().returncode, 2)  # an update must not rebuild from a list that is gone
+            with open(settings) as f:
+                self.assertEqual(f.read(), switched_text)
+            os.rename(listed + ".away", listed)
             removed = install("--uninstall")
             self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
             with open(settings) as f:
                 left = f.read()
             self.assertNotIn(together.NAME, left)
             self.assertNotIn("ai-brain-starter/hooks/observe-tool-calls.py", left)
-            self.assertFalse(os.path.exists(os.path.join(root, ".claude", "hooks-together.json")))
 
 
 if __name__ == "__main__":

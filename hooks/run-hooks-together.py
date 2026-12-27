@@ -74,17 +74,22 @@ def _starts_as(exe):
 
 def _child(plan, fds):
     """Inside the fork: become the script, as `python3 script` would."""
-    for target, fd in enumerate(fds["child"]):
+    for target, fd in enumerate(fds):
         os.dup2(fd, target)
-    for fd in fds["all"]:
-        if fd > 2:
-            os.close(fd)
+    # Every other check's pipes came along with the fork. Held open, one check never sees the end of another's
+    # input until this one exits, and a hang here would take that check's answer down with it.
+    for name in os.listdir("/dev/fd"):
+        if int(name) > 2:
+            try:
+                os.close(int(name))
+            except OSError:
+                pass
     code = 0
     try:
         enc, err = sys.__stdin__.encoding, sys.__stdin__.errors
         sys.stdin = sys.__stdin__ = open(0, "r", encoding=enc, errors=err, closefd=False)
         sys.stdout = sys.__stdout__ = open(1, "w", encoding=enc, errors=sys.__stdout__.errors, closefd=False)
-        sys.stderr = sys.__stderr__ = open(2, "w", encoding=enc, errors="backslashreplace", closefd=False)
+        sys.stderr = sys.__stderr__ = open(2, "w", 1, encoding=enc, errors="backslashreplace", closefd=False)
         script = plan["script"]
         sys.argv = [script]
         sys.path[0] = os.path.dirname(os.path.realpath(script))
@@ -133,7 +138,7 @@ class Check:
             sys.stdout.flush()
             self.pid = os.fork()
             if self.pid == 0:
-                _child(self.plan, {"child": (in_r, out_w, err_w), "all": (in_r, in_w, out_r, out_w, err_r, err_w)})
+                _child(self.plan, (in_r, out_w, err_w))
             for fd in (in_r, out_w, err_w):
                 os.close(fd)
             self.stdin, self.stdout, self.stderr = in_w, out_r, err_r
@@ -268,7 +273,13 @@ def combine(event, checks):
             data = json.loads(out.strip()) if out.strip().startswith("{") else {}
         except ValueError:
             data = {}
-        specific = data.get("hookSpecificOutput") or {}
+        data = data if isinstance(data, dict) else {}
+        specific = data.get("hookSpecificOutput")
+        specific = specific if isinstance(specific, dict) else {}
+        for holder in (data, specific):  # texts that are not text would break the joining
+            for k in ("reason", "stopReason", "systemMessage", "additionalContext", "permissionDecisionReason", "permissionDecision", "decision"):
+                if k in holder and not isinstance(holder[k], str):
+                    holder[k] = json.dumps(holder[k], ensure_ascii=False)
         if c.code == 2:
             blocking.append(err or specific.get("permissionDecisionReason") or data.get("reason") or f"{script} blocked this")
         elif c.code != 0 and not data:
@@ -364,8 +375,10 @@ def _entry_command(event, list_path, commands):
     where = "" if os.path.realpath(list_path) == os.path.realpath(LIST) else f" --list '{list_path}'"
     py = next((p["py"] for p in map(parse, commands) if p), None) or sys.executable  # the checks' own Python
     undo = "To undo: restore the newest settings.json.before-hooks-together copy."
+    # The kit's own scripts look for a check by its script's name in these lines (is it wired? put it back?).
+    names = " ".join(dict.fromkeys(w for c in commands for w in re.findall(r"[^\s\"';|&()\[\]]+\.py\b", c)))
     return (f"{py} {me} run {event}{where}; s=$?; [ $s -eq 0 ] || [ $s -eq 2 ] || "
-            f"{{ echo 'The checks could not run, so this was stopped. {undo}' >&2; s=2; }}; exit $s")
+            f"{{ echo 'The checks could not run, so this was stopped. {undo}' >&2; s=2; }}; exit $s  # runs: {names}")
 
 
 def switched(settings, listed, list_path, starts_as=_starts_as):
@@ -425,6 +438,9 @@ def restored(settings, listed):
     for event in EVENTS:
         groups = settings.get("hooks", {}).get(event, [])
         kept = [dict(g, hooks=[h for h in g.get("hooks", []) if not _is_runner(h)]) for g in groups]
+        if not listed.get(event) and any(_is_runner(h) for g in groups for h in g.get("hooks", [])):
+            raise ValueError(f"the settings are switched but the list of {event} checks is missing or empty. Nothing was "
+                             "changed: restore the newest settings.json.before-hooks-together copy by hand.")
         for entry in listed.get(event, []):
             matcher = entry.get("matcher") or "Bash"
             others = "|".join(t for t in matcher.split("|") if t != "Bash")
@@ -488,21 +504,26 @@ def main(argv):
     if action not in ("switch", "restore") or not hasattr(os, "fork"):
         print(__doc__, file=sys.stderr)
         return 1
-    settings, listed = _read(paths["--settings"]), _read(paths["--list"], {})
-    if action == "switch":
-        new, listed = switched(settings, listed, paths["--list"])
-    else:
-        new = restored(settings, listed)
+    settings = _read(paths["--settings"])
+    was_switched = is_switched(settings)
+    # A list left over from before a `restore` is history: only a switched install's list counts.
+    listed = _read(paths["--list"], {}) if was_switched else {}
+    try:
+        view = restored(settings, listed) if was_switched else settings  # refuses a switched install with no list
+    except ValueError as problem:
+        print(f"{action}: {problem}", file=sys.stderr)
+        return 1
+    new, listed = switched(view, {}, paths["--list"]) if action == "switch" else (view, listed)
     if dry:
         print(json.dumps({"hooks": {e: new.get("hooks", {}).get(e, []) for e in EVENTS}, "list": listed}, indent=2))
         return 0
-    shutil.copy2(paths["--settings"], f"{paths['--settings']}.before-hooks-together-{time.strftime('%Y%m%d-%H%M%S')}")
+    # "before" copies always hold settings that were not switched, so restoring the newest one undoes it.
+    label = "hooks-together-update" if was_switched else "before-hooks-together"
+    shutil.copy2(paths["--settings"], f"{paths['--settings']}.{label}-{time.strftime('%Y%m%d-%H%M%S')}")
     if action == "switch":  # first: the new entry must never point at a missing list or runner
         _write(paths["--list"], listed)
         install_runner(paths["--list"])
-    _write(paths["--settings"], new)
-    if action == "restore" and os.path.exists(paths["--list"]):
-        os.remove(paths["--list"])
+    _write(paths["--settings"], new)  # the list stays after `restore`: a session still on the old line needs it
     print(f"{action}: done. " + ", ".join(f"{e}: {len(listed.get(e, []))} checks" for e in EVENTS))
     return 0
 

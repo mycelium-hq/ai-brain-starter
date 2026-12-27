@@ -2544,8 +2544,13 @@ def main() -> int:
                 return 2
         elif not args.quiet:
             print(f"NOTE: {settings_path} does not exist — nothing is wired yet.")
+        try:
+            current = _as_before_switching(settings_path, current)[0]
+        except ValueError as problem:
+            print(f"ERROR: {problem}", file=sys.stderr)
+            return 2
         return run_verification(
-            _as_before_switching(settings_path, current)[0], fail_on_missing=args.fail_on_missing,
+            current, fail_on_missing=args.fail_on_missing,
             template=_load_shipped_template(Path(args.hooks_source) if args.hooks_source else None,
                                             left_out_hooks(settings_path.parent)))
 
@@ -2638,7 +2643,11 @@ def main() -> int:
             print("Refusing to proceed. Nothing was changed.", file=sys.stderr)
             return 2
 
-    existing, switched_on = _as_before_switching(settings_path, existing)
+    try:
+        existing, switched_on = _as_before_switching(settings_path, existing)
+    except ValueError as problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 2
     together_list = settings_path.parent / "hooks-together.json"
 
     # Uninstall counts from here: with_script_names drops dead commands of ours,
@@ -2696,8 +2705,6 @@ def main() -> int:
             return 0
         backup = backup_settings(settings_path)
         if write_settings_with_verify(settings_path, put_back_their_hooks(cleaned, aside), backup):
-            if switched_on:
-                together_list.unlink(missing_ok=True)
             if not args.quiet:
                 print(f"Removed {removed} ai-brain-starter hook(s) from {settings_path}")
                 if backup:

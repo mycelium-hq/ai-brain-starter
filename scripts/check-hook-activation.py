@@ -81,6 +81,12 @@ ABS_SHIPPED_RE = re.compile(r"ai-brain-starter/(?:hooks|scripts)/([\w.-]+\.py)")
 # fine" -- an entry whose reason you cannot verify belongs in the baseline
 # below, honestly labelled, not here.
 TEMPLATE_ONLY: Dict[str, str] = {
+    "run-hooks-together.py":
+        "not a hook of its own: it runs the Bash checks settings.json already "
+        "lists, in one process per event. Deliberately switched on by hand "
+        "(`run-hooks-together.py switch`, undone with `restore`), never by an "
+        "install or an update; install-hooks-user-level.py keeps a switched "
+        "install switched. Enforced by hooks/test_run_hooks_together.py.",
     "surface-stalled-git-operation.py":
         "not a hook: a report BUILDER (build_report) called by "
         "surface-stranded-session-artifacts.py, plus a standalone --test "
