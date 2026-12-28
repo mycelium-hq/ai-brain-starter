@@ -3,8 +3,10 @@
 
 Skipped, never passed, where restic is not installed.
 """
+import contextlib
 import glob
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -117,6 +119,42 @@ class Restic(unittest.TestCase):
         self.assertIn("match the vault", out)
         self.assertEqual(len(self.archives()), 2)  # the usual backup went on as before
         self.sh("use", "restic")
+
+    def test_a_note_rewritten_since_with_its_old_date_is_not_a_failed_restore(self):
+        self.proven()
+        note = os.path.join(self.vault, "Notes/día uno.md")
+        real, damaged = vbr.restic, []
+
+        def check():
+            vbr.compare(self.vault, self.copy, self.command, ["./Big Folder", "*.mp4", "*.MP4", "node_modules"])
+
+        def damaging(repo, command, *args, **more):
+            done = real(repo, command, *args, **more)
+            if args[0] == "restore":
+                with open(os.path.join(args[args.index("--target") + 1], "Notes/día uno.md"), "wb") as f:
+                    f.write(b"bad")
+                damaged.append(1)
+            return done
+
+        self.as_the_script_would()
+        check()
+        vbr.restic = damaging
+        self.addCleanup(setattr, vbr, "restic", real)
+        with self.assertRaisesRegex(vbr.Stop, "does NOT match"):  # untouched since the night: a bad restore
+            check()
+        self.assertTrue(damaged)
+        vbr.restic = real
+        old = os.stat(note)
+        self.write("Notes/día uno.md", b"uno, with a label")
+        os.utime(note, ns=(old.st_atime_ns, old.st_mtime_ns))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            check()
+        self.assertIn("(1 changed since)", said.getvalue())
+        os.chmod(note, 0)  # also newer than the night, but nobody can say it matches
+        self.addCleanup(os.chmod, note, 0o600)
+        with self.assertRaisesRegex(vbr.Stop, "does NOT match"):
+            check()
 
     def test_a_normal_night_sends_what_changed_and_the_copy_alone_restores_everything(self):
         self.proven()

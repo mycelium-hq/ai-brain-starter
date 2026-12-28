@@ -364,7 +364,8 @@ def compare(vault, copy, command, excludes):
                     changed += 1
                     continue
                 back = os.path.join(out, rel)
-                if not os.path.lexists(back) and info.st_ctime > taken - 2:  # moved in since, with an old date
+                since = info.st_ctime > taken - 2  # moved in or rewritten since, with its old date
+                if since and not os.path.lexists(back):
                     changed += 1
                     continue
                 if stat.S_ISLNK(info.st_mode):
@@ -374,8 +375,11 @@ def compare(vault, copy, command, excludes):
                 else:
                     mine = content(path, info.st_size)
                     good = mine is not None and mine == content(back, info.st_size)
+                    since = since and mine is not None  # nobody can say what an unreadable file holds
                 same += good
-                if not good:
+                if since and not good:
+                    changed += 1
+                elif not good:
                     wrong.append(rel)
         if wrong or not same:
             raise Stop(f"the restore does NOT match the vault: {len(wrong)} files differ, are missing or could not be "
