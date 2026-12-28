@@ -52,6 +52,9 @@ class Restic(unittest.TestCase):
     def write(self, rel, data):
         path = os.path.join(self.vault, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.fill(path, data)
+
+    def fill(self, path, data):
         with open(path, "wb") as f:
             f.write(data)
 
@@ -120,29 +123,31 @@ class Restic(unittest.TestCase):
         self.assertEqual(len(self.archives()), 2)  # the usual backup went on as before
         self.sh("use", "restic")
 
+    @unittest.skipIf(getattr(os, "geteuid", lambda: 0)() == 0, "root reads and removes everything")
     def test_a_note_rewritten_since_with_its_old_date_is_not_a_failed_restore(self):
         self.proven()
         note = os.path.join(self.vault, "Notes/día uno.md")
         real, damaged = vbr.restic, []
+        as_bad, as_unreadable = (lambda path: self.fill(path, b"bad")), (lambda path: os.chmod(path, 0))
 
         def check():
             vbr.compare(self.vault, self.copy, self.command, ["./Big Folder", "*.mp4", "*.MP4", "node_modules"])
 
-        def damaging(repo, command, *args, **more):
-            done = real(repo, command, *args, **more)
-            if args[0] == "restore":
-                with open(os.path.join(args[args.index("--target") + 1], "Notes/día uno.md"), "wb") as f:
-                    f.write(b"bad")
-                damaged.append(1)
-            return done
+        def damaging(how):
+            def restic(repo, command, *args, **more):
+                done = real(repo, command, *args, **more)
+                if args[0] == "restore":
+                    how(os.path.join(args[args.index("--target") + 1], "Notes/día uno.md"))
+                    damaged.append(1)
+                return done
+            return restic
 
         self.as_the_script_would()
         check()
-        vbr.restic = damaging
+        vbr.restic = damaging(as_bad)
         self.addCleanup(setattr, vbr, "restic", real)
         with self.assertRaisesRegex(vbr.Stop, "does NOT match"):  # untouched since the night: a bad restore
             check()
-        self.assertTrue(damaged)
         vbr.restic = real
         old = os.stat(note)
         self.write("Notes/día uno.md", b"uno, with a label")
@@ -150,10 +155,20 @@ class Restic(unittest.TestCase):
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             check()
-        self.assertIn("(1 changed since)", said.getvalue())
+        self.assertIn("(1 touched since that night, not counted)", said.getvalue())
+        vbr.restic = damaging(as_unreadable)
+        with self.assertRaisesRegex(vbr.Stop, "does NOT match"):  # the copy's own file cannot be read
+            check()
+        self.assertEqual(len(damaged), 2)
+        vbr.restic = real
         os.chmod(note, 0)  # also newer than the night, but nobody can say it matches
         self.addCleanup(os.chmod, note, 0o600)
         with self.assertRaisesRegex(vbr.Stop, "does NOT match"):
+            check()
+        os.chmod(note, 0o600)
+        for rel in ("Photos/big.jpg", "Notes/Big Folder/kept.txt"):
+            self.write(rel, b"other")
+        with self.assertRaisesRegex(vbr.Stop, "too little could be compared"):  # says nothing about the copy
             check()
 
     def test_a_normal_night_sends_what_changed_and_the_copy_alone_restores_everything(self):

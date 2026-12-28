@@ -327,9 +327,8 @@ def compare(vault, copy, command, excludes):
     latest = json.loads(restic(copy, command, "snapshots", "--no-lock", "--json", capture=True).stdout)
     if not latest:
         raise Stop("the backup folder holds no night yet")
-    when = max(s["time"] for s in latest)
-    when = re.sub(r"\.\d+", "", when).replace("Z", "+00:00")
-    taken = datetime.datetime.fromisoformat(when).timestamp()
+    taken = max(datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00")).timestamp()
+                for s in latest)  # as moments, never as text: a laptop travels through time zones
     keep_in = os.path.expanduser("~/.cache/ai-brain-starter")
     os.makedirs(keep_in, exist_ok=True)
     mine_only = f"restore-check-{os.path.basename(copy)}-"  # another vault may be checking at the same minute
@@ -374,17 +373,22 @@ def compare(vault, copy, command, excludes):
                     good = os.path.isfile(back) and filecmp.cmp(path, back, shallow=False)
                 else:
                     mine = content(path, info.st_size)
-                    good = mine is not None and mine == content(back, info.st_size)
-                    since = since and mine is not None  # nobody can say what an unreadable file holds
+                    theirs = content(back, os.path.getsize(back)) if os.path.isfile(back) else None
+                    good = mine is not None and mine == theirs
+                    since = since and mine is not None and theirs is not None  # unreadable is never «changed»
                 same += good
                 if since and not good:
                     changed += 1
                 elif not good:
                     wrong.append(rel)
-        if wrong or not same:
+        if wrong:
             raise Stop(f"the restore does NOT match the vault: {len(wrong)} files differ, are missing or could not be "
                        f"read, {same} match. First: {wrong[:5]}")
-        print(f"OK   restored from the backup folder alone: {same} files match the vault ({changed} changed since).")
+        if not same or changed > same:
+            raise Stop(f"too little could be compared: {same} files match, {changed} were touched since that night. "
+                       "Make a new copy and check again")
+        print(f"OK   restored from the backup folder alone: {same} files match the vault "
+              f"({changed} touched since that night, not counted).")
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
