@@ -290,12 +290,12 @@ get_passphrase() { # <slug> <store-kind> -> passphrase on stdout (non-interactiv
 }
 
 # ---------- the archive ----------
-make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -> echoes final path
-  local vault="$1" outbase="$2" enc="$3" acct="$4" kind="$5"
-  local excl=() e
-  for e in "${EXCLUDES[@]}"; do excl+=("--exclude=$e"); done
+build_excludes() { # <vault> -> fills EXCL with what stays out of every backup, as tar options
+  local vault="$1"
+  EXCL=(); local e
+  for e in "${EXCLUDES[@]}"; do EXCL+=("--exclude=$e"); done
   # Always exclude any prior archives that happen to live under the vault.
-  excl+=("--exclude=./*.tar.gz" "--exclude=./*.tar.gz.gpg" "--exclude=./*.tar.gz.enc")
+  EXCL+=("--exclude=./*.tar.gz" "--exclude=./*.tar.gz.gpg" "--exclude=./*.tar.gz.enc")
 
   # This vault's own excludes from the config, anchored at the vault root: leaving
   # out "Big Folder" must not also drop "Notes/Big Folder". GNU tar already anchors
@@ -311,7 +311,7 @@ make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -
     rel="$(normalize_exclude "$e" "$vault")" \
       || { warn "ignoring the excludes entry '$e' (reason above)" >&2; continue; }
     [ -e "$vault/$rel" ] || warn "excluded path is not in the vault (typo, or already gone?): $rel" >&2
-    excl+=("--exclude=$anchor./$rel")
+    EXCL+=("--exclude=$anchor./$rel")
   done < <(conf_get_excludes "$vault")
 
   # File types left out (exclude_exts): a pattern on the file NAME, so it holds at
@@ -320,7 +320,7 @@ make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -
     [ -n "$e" ] || continue
     rel="$(normalize_exclude_ext "$e")" \
       || { warn "ignoring the exclude_exts entry '$e' (reason above)" >&2; continue; }
-    excl+=("--exclude=$(exclude_ext_pattern "$rel")")
+    EXCL+=("--exclude=$(exclude_ext_pattern "$rel")")
   done < <(conf_get_excludes "$vault" exclude_exts)
 
   # FOREIGN CHECKOUTS NESTED IN THE VAULT — excluded by PROPERTY, not by name.
@@ -342,13 +342,18 @@ make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -
           --relative --exclude-file "$nested" >/dev/null; then
     while IFS= read -r line; do
       case "$line" in ''|'#'*) continue;; esac
-      excl+=("--exclude=$line")
+      EXCL+=("--exclude=$line")
     done < "$nested"
   else
     warn "nested-checkout scan unavailable — a foreign git checkout under a new"
     warn "directory name would be included in this archive."
   fi
   rm -f "$nested"
+}
+
+make_archive() { # <vault> <out-base-no-ext> <encrypt 0|1> <slug> <store-kind> -> echoes final path
+  local vault="$1" outbase="$2" enc="$3" acct="$4" kind="$5"
+  build_excludes "$vault"; local excl=("${EXCL[@]}")
 
   # Capture the encryption tool's stderr to a temp file so a failure surfaces the
   # REAL error (gpg/openssl/tar) instead of dying with a bare "encryption failed".
@@ -446,8 +451,8 @@ rotate() { # <dest> <keep>
       if [ "$n" -le "$keep" ]; then
         kept="$kept$f
 "
-      elif ! rm -f "$f" 2>/dev/null || [ -e "$f" ]; then
-        warn "could not delete old snapshot: $f"
+      elif ! err="$(rm -f "$f" 2>&1)" || [ -e "$f" ]; then
+        warn "could not delete old snapshot: $f (${err##*: })"
         kept="$kept$f
 "
       fi
@@ -607,6 +612,55 @@ cmd_setup() {
   say "    bash $0 verify --vault \"$vault\""
 }
 
+# ---------- only what changed, with restic (tickets#9182) ----------
+# method: archive (default) | trial (archive as always, plus a restic copy that is restored and compared)
+#         | restic (restic only; allowed once a trial has restored and matched).
+pass_command() { # <slug> <store-kind> -> the command restic runs itself to read the passphrase
+  case "$2" in
+    keychain)    printf 'security find-generic-password -a "%s" -s "%s" -w' "$1" "$KEYCHAIN_SERVICE";;
+    secret-tool) printf 'secret-tool lookup service "%s" account "%s"' "$KEYCHAIN_SERVICE" "$1";;
+    file:*)      printf 'cat "%s"' "${2#file:}";;
+    *)           return 1;;
+  esac
+}
+
+restic_py() { # <run|compare|free> <vault> -> 0 ok, 3 restic not installed, 1 failed
+  local action="$1" vault="$2" dest slug kind cmd keep name e args=()
+  dest="$(conf_get "$vault" dest)"; kind="$(conf_get "$vault" store_kind)"
+  slug="$(conf_get "$vault" keychain_account)"; [ -n "$slug" ] || slug="$(slug_for "$vault")"
+  cmd="$(pass_command "$slug" "$kind")" || { warn "restic needs an encrypted backup: re-run setup with --encrypt" >&2; return 1; }
+  keep="$(conf_get "$vault" keep)"; [ -n "$keep" ] || keep=7
+  build_excludes "$vault"
+  for e in "${EXCL[@]}"; do args+=("--exclude=${e#--exclude=}"); done
+  name="restic-store-$slug"  # never "$ARCHIVE_STEM-*": rotate() counts those
+  python3 "$SCRIPT_DIR/vault_backup_restic.py" "$action" --vault "$vault" --copy "$dest/$name" \
+    --store "${VAULT_BACKUP_STORE_DIR:-$HOME/.local/share/ai-brain-starter/backup-store}/$slug" \
+    --keep "$keep" --password-command "$cmd" "${args[@]}"
+}
+
+restic_trial() { # <vault>: copy with restic, restore it from the copy alone, compare. Never fails the night.
+  local vault="$1"
+  restic_py run "$vault" && restic_py compare "$vault" \
+    && { conf_set "$vault" "restic_proven=$(iso_now)"; ok "restic is proven for this vault. To use it: bash $0 use restic --vault \"$vault\""; return 0; }
+  warn "the restic trial did not pass (above). The usual backup is not affected."
+  return 1
+}
+
+cmd_use() {
+  local method="${1:-}" vault=""; shift 2>/dev/null || true
+  while [ $# -gt 0 ]; do case "$1" in --vault) vault="$2"; shift 2;; *) shift;; esac; done
+  vault="$(resolve_vault "$vault")"
+  [ -n "$(conf_get "$vault" dest)" ] || die "vault not configured. Run setup first."
+  case "$method" in
+    archive|trial) ;;
+    restic) [ -n "$(conf_get "$vault" restic_proven)" ] \
+              || die "not yet: a restic copy has to be restored and match first. Run: bash $0 use trial, then bash $0 run";;
+    *) die "use archive, trial or restic";;
+  esac
+  conf_set "$vault" "method=$method"
+  ok "Method for $vault: $method"
+}
+
 cmd_run() {
   local vault=""
   while [ $# -gt 0 ]; do case "$1" in --vault) vault="$2"; shift 2;; *) shift;; esac; done
@@ -619,6 +673,19 @@ cmd_run() {
   keep="$(conf_get "$vault" keep)"; [ -n "$keep" ] || keep=7
   slug="$(conf_get "$vault" keychain_account)"; [ -n "$slug" ] || slug="$(slug_for "$vault")"
   kind="$(conf_get "$vault" store_kind)"
+
+  local method; method="$(conf_get "$vault" method)"
+  if [ "$method" = "restic" ]; then
+    local rc=0; restic_py run "$vault" || rc=$?
+    if [ "$rc" = 0 ]; then
+      restic_py free "$vault" || true
+      conf_set "$vault" "last=$(iso_now)"
+      ( umask 077; iso_now > "$MARKER" ) 2>/dev/null || true
+      return 0
+    fi
+    [ "$rc" = 3 ] || exit 1
+    warn "restic is missing, so tonight's backup is a whole archive as before."
+  fi
 
   local stamp outbase out
   stamp="$(date +%Y%m%d-%H%M%S)"
@@ -648,6 +715,7 @@ cmd_run() {
   conf_set "$vault" "last=$(iso_now)"
   ( umask 077; iso_now > "$MARKER" ) 2>/dev/null || true
   ok "Snapshot: $out ($sz)"
+  [ "$method" != "trial" ] || restic_trial "$vault" || true
 }
 
 cmd_verify() {
@@ -656,6 +724,10 @@ cmd_verify() {
   vault="$(resolve_vault "$vault")"
   local dest; dest="$(conf_get "$vault" dest)"
   [ -n "$dest" ] || die "vault not configured. Run setup first."
+  if [ "$(conf_get "$vault" method)" = "restic" ]; then
+    restic_py compare "$vault" && { conf_set "$vault" "last_verify=$(iso_now)"; return 0; }
+    die "restore FAILED (above)"
+  fi
   local newest
   newest="$(ls -1t "$dest"/$ARCHIVE_STEM-* 2>/dev/null | head -1)"
   [ -n "$newest" ] || die "no snapshot found in $dest. Run: bash $0 run --vault \"$vault\""
@@ -765,6 +837,8 @@ cmd_status() {
     last="$(conf_get "$vault" last)"; lastv="$(conf_get "$vault" last_verify)"
     n="$(ls -1 "$dest"/$ARCHIVE_STEM-* 2>/dev/null | wc -l | tr -d ' ')"
     say "${B}Snapshots:${N}   ${n:-0} in destination"
+    local m; m="$(conf_get "$vault" method)"
+    [ -z "$m" ] || say "${B}Method:${N}      $m (restic proven: $(conf_get "$vault" restic_proven | grep . || echo never))"
     say "${B}Last run:${N}    ${last:-never}"
     say "${B}Last verify:${N} ${lastv:-never  (run: bash $0 verify)}"
   fi
@@ -1012,8 +1086,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     verify)   cmd_verify "$@";;
     status)   cmd_status "$@";;
     schedule) cmd_schedule "$@";;
+    use)      cmd_use "$@";;
     -h|--help|help)
       sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//' ;;
-    *) die "unknown command: $CMD (use setup|run|verify|status|schedule)";;
+    *) die "unknown command: $CMD (use setup|run|verify|status|schedule|use)";;
   esac
 fi

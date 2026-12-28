@@ -833,5 +833,7 @@ jobs:
           git config --global user.name "ci"
       - name: install ruff (exercise the F821 block path in session-coordination-guards)
         run: pipx install ruff || python3 -m pip install --user ruff || true
+      - name: install restic (the backup tests are skipped without it)
+        run: command -v restic >/dev/null || { sudo apt-get update && sudo apt-get install -y restic; }
       - name: run the canonical CI gate
         run: bash scripts/ci.sh

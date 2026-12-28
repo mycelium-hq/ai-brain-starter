@@ -1520,7 +1520,7 @@ unit_count=0
 while IFS= read -r -d '' t; do
   unit_count=$((unit_count + 1))
   echo "--- $t"
-  "$PY" "$t"
+  "$PY" "$t" </dev/null  # a test that reads stdin would swallow the rest of this list, silently
 done < <(git ls-files -z -- 'scripts/test_*.py')
 if [ "$unit_count" -eq 0 ]; then
   echo "::error::no scripts/test_*.py matched - the unit-test glob is empty (did the suites move or get renamed?)"
