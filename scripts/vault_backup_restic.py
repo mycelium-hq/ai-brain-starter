@@ -375,7 +375,7 @@ def compare(vault, copy, command, excludes):
                     mine = content(path, info.st_size)
                     theirs = content(back, os.path.getsize(back)) if os.path.isfile(back) else None
                     good = mine is not None and mine == theirs
-                    since = since and mine is not None and theirs is not None  # unreadable is never «changed»
+                    since = since and mine is not None and theirs is not None  # unreadable is never excused
                 same += good
                 if since and not good:
                     changed += 1
