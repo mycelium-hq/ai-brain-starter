@@ -63,6 +63,14 @@ Then `setup`:
 Provider-agnostic: the destination is just a folder path. Nothing is hard-wired
 to one cloud.
 
+In iCloud Drive, macOS also keeps every snapshot in full on the Mac. So after each
+run, on macOS 14 or newer, the newest two stay on the disk and the Mac's copy of the
+older ones is freed. They stay in iCloud, and opening one fetches it again. Only a
+snapshot iCloud says it has, with no upload running or failed, is freed; if macOS
+doesn't say, it stays and the run tells you. If macOS won't free them, turn on
+"Optimize Mac Storage" (System Settings > iCloud > Drive). `status` shows how many are
+on the Mac and how many only in iCloud.
+
 ### A folder that is too big, or already safe somewhere else
 
 Some folders do not belong in a daily archive: a pile of raw video, or a copy of a
