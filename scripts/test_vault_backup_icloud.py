@@ -133,7 +133,8 @@ class TheNightlyRun(unittest.TestCase):
         conf = os.path.join(self.tmp, "conf.json")
         with open(conf, "w", encoding="utf-8") as f:
             json.dump({"vaults": {self.vault: {"dest": self.dest, "encrypt": False, "keep": 4}}}, f)
-        self.env = dict(os.environ, HOME=self.tmp, VAULT_BACKUP_CONF=conf, VAULT_BACKUP_MARKER=os.path.join(self.tmp, "marker"))
+        self.env = dict(os.environ, HOME=self.tmp, USERPROFILE=self.tmp, VAULT_BACKUP_CONF=conf,
+                        VAULT_BACKUP_MARKER=os.path.join(self.tmp, "marker"))
         for day in range(1, 6):
             old = os.path.join(self.dest, f"vault-backup-2026010{day}-030000.tar.gz")
             with open(old, "wb") as f:
