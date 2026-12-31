@@ -34,6 +34,8 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
 from _lib.safe_read import safe_read_bytes, safe_read_text  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from vault_backup_icloud import evict, on_this_mac, uploaded  # noqa: E402
 HOLD_DAYS = 7  # where the folder cannot be asked what it has uploaded
 BIG = 64_000_000  # above this, a file and its restored copy are not both held in memory
 HOST = "vault-backup"  # one name for every night: a Mac changes its name, and old nights are counted per name
@@ -207,36 +209,10 @@ def drop_old(store, copy, listed_at, ask=None, now=None):
     return []
 
 
-UPLOADED_JS = """ObjC.import('Foundation');
-function run(argv) {
-  return argv.filter(function (p) {
-    var value = Ref(), error = Ref();
-    $.NSURL.fileURLWithPath(p).getResourceValueForKeyError(value, $.NSURLUbiquitousItemIsUploadedKey, error);
-    return value[0] !== undefined && ObjC.unwrap(value[0]) === true;
-  }).join('\\n');
-}"""
-
-
-def uploaded(copy, paths):
-    """The `paths` iCloud says it has, or None where that cannot be asked."""
-    if sys.platform != "darwin" or "/Library/Mobile Documents/" not in os.path.realpath(copy) + "/":
-        return None
-    there = []
-    for start in range(0, len(paths), 100):
-        said = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", UPLOADED_JS, *paths[start:start + 100]],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
-        there += said.stdout.splitlines()
-    return there
-
-
 def free_uploaded(copy, listed_at):
     """Free the local copy of pieces iCloud says it has. Anything else stays on this computer."""
     pieces = [os.path.join(copy, r) for r in _load(listed_at) if r.startswith("data/")]  # never by listing the folder
-    local = [p for p in pieces if os.path.exists(p) and getattr(os.stat(p), "st_blocks", 0)]
-    freed = 0
-    for path in uploaded(copy, local) or []:
-        freed += subprocess.run(["/usr/bin/brctl", "evict", path], capture_output=True).returncode == 0
-    return freed
+    return sum(evict(path) for path in uploaded(copy, [p for p in pieces if on_this_mac(p)]) or [])
 
 
 def one_at_a_time(lock_at):

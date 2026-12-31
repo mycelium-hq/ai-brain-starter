@@ -426,17 +426,13 @@ record_snapshot() { # <dest> <path>
   ( umask 077; printf '%s\n' "$2" >> "$(record_file "$1")" ) 2>/dev/null || true
 }
 
-rotate() { # <dest> <keep>
-  # Candidates: what a listing of $dest can see PLUS every snapshot this tool
-  # recorded. A launchd job on macOS cannot list iCloud Drive (the glob matches
-  # nothing, silently) but can stat and delete a file by its exact path, so
-  # without the record a scheduled run kept every snapshot: 18 of keep=7,
-  # 62 GB, on 2026-11-14 (tickets#6500). Newest first by mtime; delete past
-  # $keep by exact path; rewrite this folder's record with what is left.
-  local dest="$1" keep="$2" rec tmp
-  valid_keep "$keep" || { warn "keep must be a whole number of at least 1 (got '$keep'); nothing deleted"; return 0; }
-  rec="$(record_file "$dest")"
-  tmp="$rec.tmp.$$"
+our_snapshots() { # <dest> -> every snapshot there, one path per line, newest first by mtime
+  # What a listing of $dest can see PLUS every snapshot this tool recorded. A
+  # launchd job on macOS cannot list iCloud Drive (the glob matches nothing,
+  # silently) but can stat and delete a file by its exact path, so without the
+  # record a scheduled run kept every snapshot: 18 of keep=7, 62 GB, on
+  # 2026-11-14 (tickets#6500).
+  local dest="$1" rec; rec="$(record_file "$1")"
   {
     ls -1 "$dest"/$ARCHIVE_STEM-* 2>/dev/null
     if [ -f "$rec" ]; then cat "$rec"; fi
@@ -444,7 +440,16 @@ rotate() { # <dest> <keep>
     if is_our_snapshot "$dest" "$f" && [ -e "$f" ]; then
       printf '%s\t%s\n' "$(mtime_of "$f")" "$f"
     fi
-  done | sort -rn | cut -f2- | {
+  done | sort -rn | cut -f2-
+}
+
+rotate() { # <dest> <keep>
+  # Delete past $keep by exact path; rewrite this folder's record with what is left.
+  local dest="$1" keep="$2" rec tmp
+  valid_keep "$keep" || { warn "keep must be a whole number of at least 1 (got '$keep'); nothing deleted"; return 0; }
+  rec="$(record_file "$dest")"
+  tmp="$rec.tmp.$$"
+  our_snapshots "$dest" | {
     n=0; kept=""
     while IFS= read -r f; do
       n=$((n+1))
@@ -712,6 +717,9 @@ cmd_run() {
 
   record_snapshot "$dest" "$out"
   rotate "$dest" "$keep"
+  # In iCloud Drive every snapshot is on this Mac in full as well: a week of them
+  # filled a disk twice (tickets#9182). Never fails the night.
+  our_snapshots "$dest" | python3 "$SCRIPT_DIR/vault_backup_icloud.py" free "$dest" || true
   conf_set "$vault" "last=$(iso_now)"
   ( umask 077; iso_now > "$MARKER" ) 2>/dev/null || true
   ok "Snapshot: $out ($sz)"
@@ -836,7 +844,8 @@ cmd_status() {
     local last lastv n
     last="$(conf_get "$vault" last)"; lastv="$(conf_get "$vault" last_verify)"
     n="$(ls -1 "$dest"/$ARCHIVE_STEM-* 2>/dev/null | wc -l | tr -d ' ')"
-    say "${B}Snapshots:${N}   ${n:-0} in destination"
+    local where; where="$(our_snapshots "$dest" | python3 "$SCRIPT_DIR/vault_backup_icloud.py" count "$dest" 2>/dev/null)"
+    say "${B}Snapshots:${N}   ${n:-0} in destination${where:+ ($where)}"
     local m; m="$(conf_get "$vault" method)"
     [ -z "$m" ] || say "${B}Method:${N}      $m (restic proven: $(conf_get "$vault" restic_proven | grep . || echo never))"
     say "${B}Last run:${N}    ${last:-never}"
