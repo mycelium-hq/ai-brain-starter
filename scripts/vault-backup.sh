@@ -478,6 +478,13 @@ rotate() { # <dest> <keep>
   return 0
 }
 
+free_old_copies() { # <dest>
+  # In iCloud Drive every snapshot is on this Mac in full as well: a week of them
+  # filled a disk twice (tickets#9182). Never fails the night, and runs once the
+  # night is written down.
+  our_snapshots "$1" | python3 "$SCRIPT_DIR/vault_backup_icloud.py" free "$1" || true
+}
+
 human_size() { # <file>
   # Byte size of $1, cross-platform. GNU/Linux `stat -c %s` first, then
   # BSD/macOS `stat -f %z`, validated -- see PORTABILITY.md #1. A `uname`
@@ -686,6 +693,7 @@ cmd_run() {
       restic_py free "$vault" || true
       conf_set "$vault" "last=$(iso_now)"
       ( umask 077; iso_now > "$MARKER" ) 2>/dev/null || true
+      free_old_copies "$dest"  # the whole archives from before
       return 0
     fi
     [ "$rc" = 3 ] || exit 1
@@ -717,12 +725,10 @@ cmd_run() {
 
   record_snapshot "$dest" "$out"
   rotate "$dest" "$keep"
-  # In iCloud Drive every snapshot is on this Mac in full as well: a week of them
-  # filled a disk twice (tickets#9182). Never fails the night.
-  our_snapshots "$dest" | python3 "$SCRIPT_DIR/vault_backup_icloud.py" free "$dest" || true
   conf_set "$vault" "last=$(iso_now)"
   ( umask 077; iso_now > "$MARKER" ) 2>/dev/null || true
   ok "Snapshot: $out ($sz)"
+  free_old_copies "$dest"
   [ "$method" != "trial" ] || restic_trial "$vault" || true
 }
 

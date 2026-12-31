@@ -4,7 +4,8 @@
 iCloud Drive keeps every backup in full on the Mac too, so a week of nightly backups fills the disk. This frees the
 Mac's copy of the older ones (`brctl evict`). It never deletes a backup: each stays in iCloud, and macOS fetches it
 again when it is opened. Nothing is freed unless macOS says, for that very file, that it is uploaded, is not being
-uploaded and has no upload error. The newest two on the disk always stay there.
+uploaded and has no upload error. The newest two on the disk always stay there. Only on macOS 14 or newer: before it, a
+freed file goes by another name (a hidden `.icloud` stub), so the backup could not find it again to delete it in time.
 
     vault_backup_icloud.py free  <backup folder>   snapshot paths on stdin, newest first
     vault_backup_icloud.py count <backup folder>   the same, only counted
@@ -14,6 +15,7 @@ Nothing is listed here: a macOS scheduled job may not list iCloud Drive (tickets
 # exit-contract: NOT-A-CHECKER -- frees disk space after a backup; exit codes: 0 done or nothing to do, 2 wrong usage
 import json
 import os
+import platform
 import subprocess
 import sys
 
@@ -37,6 +39,12 @@ function run(argv) {
 
 def in_icloud(folder):
     return sys.platform == "darwin" and "/Library/Mobile Documents/" in os.path.realpath(folder) + "/"
+
+
+def can_free(folder):
+    """Whether a file freed in this folder keeps its name (macOS 14). A version that can't be read is a no."""
+    major = platform.mac_ver()[0].split(".")[0]
+    return in_icloud(folder) and major.isdigit() and int(major) >= 14
 
 
 def verdict(answer):
@@ -92,7 +100,7 @@ def on_this_mac(path):
 
 def free(folder, newest_first):
     """Free the Mac's copy of all but the newest two that are on it. Returns what to tell the person, line by line."""
-    if not in_icloud(folder):
+    if not can_free(folder):
         return []
     older = [p for p in newest_first if on_this_mac(p)][STAY:]
     said = ask(older)
@@ -107,7 +115,8 @@ def free(folder, newest_first):
     if freed:
         lines.append(f"OK   Freed this Mac's copy of {freed} older snapshot(s). They stay in iCloud.")
     if refused:
-        lines.append(f"WARN macOS did not free {refused} older snapshot(s), so they still take room on this Mac.")
+        lines.append(f"WARN macOS did not free {refused} older snapshot(s), so they still take room on this Mac. "
+                     "If \"Optimize Mac Storage\" is off in System Settings > iCloud > Drive, turning it on can help.")
     if said.count(False):
         lines.append(f"     {said.count(False)} older snapshot(s) stay on this Mac: iCloud does not have all of them yet.")
     if said.count(None):

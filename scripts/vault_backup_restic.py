@@ -35,7 +35,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
 from _lib.safe_read import safe_read_bytes, safe_read_text  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vault_backup_icloud import evict, on_this_mac, uploaded  # noqa: E402
+from vault_backup_icloud import can_free, evict, on_this_mac, uploaded  # noqa: E402
 HOLD_DAYS = 7  # where the folder cannot be asked what it has uploaded
 BIG = 64_000_000  # above this, a file and its restored copy are not both held in memory
 HOST = "vault-backup"  # one name for every night: a Mac changes its name, and old nights are counted per name
@@ -211,6 +211,8 @@ def drop_old(store, copy, listed_at, ask=None, now=None):
 
 def free_uploaded(copy, listed_at):
     """Free the local copy of pieces iCloud says it has. Anything else stays on this computer."""
+    if not can_free(copy):
+        return 0
     pieces = [os.path.join(copy, r) for r in _load(listed_at) if r.startswith("data/")]  # never by listing the folder
     return sum(evict(path) for path in uploaded(copy, [p for p in pieces if on_this_mac(p)]) or [])
 

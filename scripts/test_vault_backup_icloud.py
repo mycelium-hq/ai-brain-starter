@@ -27,7 +27,9 @@ class PretendMac(unittest.TestCase):
         self.states, self.freed, self.asked, self.refuses = {}, [], [], False
         self.osascript = None  # an answer of its own, in place of the states
         self.only_in_cloud = set()
+        self.macos = "14.0"
         for patch in (mock.patch.object(icloud.sys, "platform", "darwin"),
+                      mock.patch.object(icloud.platform, "mac_ver", lambda: (self.macos, ("", "", ""), "")),
                       mock.patch.object(icloud.subprocess, "run", self.mac),
                       mock.patch.object(icloud, "on_this_mac", lambda p: os.path.exists(p) and p not in self.only_in_cloud)):
             patch.start()
@@ -92,6 +94,12 @@ class PretendMac(unittest.TestCase):
         self.assertIn("did not free 1", told)
         self.assertNotIn("Freed", told)
 
+    def test_where_a_freed_file_would_change_its_name_nothing_is_freed(self):
+        for self.macos in ("13.7", "10.16", ""):
+            self.assertEqual(self.night(UP, UP, UP, UP), "")
+        self.assertEqual((self.asked, self.freed), ([], []))
+        self.assertEqual(icloud.count(self.folder, self.paths), ["4 on this Mac, 0 only in iCloud"])
+
     def test_another_folder_is_left_alone(self):
         self.folder = os.path.join(self.tmp, "External disk")
         os.makedirs(self.folder)
@@ -113,9 +121,9 @@ class TheNightlyRun(unittest.TestCase):
             os.makedirs(folder)
         self.script = os.path.join(scripts, "vault-backup.sh")
         for name in os.listdir(HERE):
-            if name.startswith(("vault", "check-vault")) and os.path.isfile(os.path.join(HERE, name)):
-                shutil.copy(os.path.join(HERE, name), scripts)
-        shutil.copytree(os.path.join(HERE, "..", "hooks"), os.path.join(self.tmp, "hooks"))
+            if name.startswith(("vault", "check-vault")) and name != "vault_backup_icloud.py":
+                os.symlink(os.path.join(HERE, name), os.path.join(scripts, name))
+        os.symlink(os.path.join(HERE, "..", "hooks"), os.path.join(self.tmp, "hooks"))
         self.given = os.path.join(self.tmp, "given")
         with open(os.path.join(scripts, "vault_backup_icloud.py"), "w", encoding="utf-8") as f:
             f.write(f"import json, sys\njson.dump([sys.argv[1:], sys.stdin.read().splitlines()], open({self.given!r}, 'w'))\n"
